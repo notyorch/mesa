@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="es-MX" data-theme="dia">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../bundle.css">
+<title>Mesa — Portada y logotipo</title>
+<style>
+  html, body { margin: 0; }
+  body { background: var(--fondo); color: var(--tinta); font-family: var(--font-ui); padding: var(--espacio-5); }
+  .cover { position: relative; width: 960px; height: 288px; overflow: hidden; border: 2px solid var(--linea-control); border-radius: var(--radio-l); background: var(--fondo); }
+  .art { position: absolute; top: 0; left: 480px; width: 480px; height: 288px; overflow: hidden; }
+  .art svg { display: block; width: 480px; height: 288px; }
+  .o { stroke: var(--linea-control); stroke-width: 3; }
+  .sombra { fill: var(--linea-control); }
+  .uva { fill: var(--primario); }
+  .rosa { fill: var(--rosa); }
+  .mango { fill: var(--mango); }
+  .alberca { fill: var(--alberca); }
+  .limon { fill: var(--limon); }
+  .raya { fill: var(--sobre-acento); }
+  .av1 { fill: var(--avatar-1); } .av3 { fill: var(--avatar-3); } .av4 { fill: var(--avatar-4); }
+  .palomita { fill: none; stroke: var(--sobre-acento); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+  .words { position: absolute; left: var(--espacio-6); bottom: var(--espacio-6); max-width: 440px; }
+  .name { margin: 0; font-family: var(--font-display); font-size: 120px; line-height: .9; font-weight: 800; letter-spacing: -0.04em; color: var(--tinta); }
+  .tag { margin: var(--espacio-3) 0 0 4px; font-size: 18px; line-height: 24px; font-weight: 700; color: var(--tinta); }
+  .tag mark { background: var(--mango); color: var(--sobre-acento); padding: 0 6px; border-radius: 6px; }
+  .tema { margin-top: var(--espacio-4); }
+</style>
+</head>
+<body>
+<!-- Portada del sistema de diseño de Mesa. Composición: losa uva (la marca), disco rosa,
+     bloque alberca rayado (mantel), pastilla mango (la mesa) con tres avatares (Ana, Beto y Carla)
+     y una sola pastilla limón con palomita (limón solo significa "pagado"). -->
+<div class="cover">
+<div class="art" aria-hidden="true">
+<svg viewBox="0 0 480 288" width="480" height="288">
+<defs>
+<pattern id="rayas" patternUnits="userSpaceOnUse" width="16" height="16" patternTransform="rotate(45)"><rect class="raya" width="6" height="16"/></pattern>
+</defs>
+<rect class="sombra" x="342" y="-10" width="160" height="136" rx="24"/>
+<rect class="alberca o" x="336" y="-16" width="160" height="136" rx="24"/>
+<rect x="336" y="-16" width="160" height="136" rx="24" fill="url(#rayas)" opacity=".28"/>
+<rect class="sombra" x="22" y="38" width="168" height="232" rx="24"/>
+<rect class="uva o" x="16" y="32" width="168" height="232" rx="24"/>
+<circle class="sombra" cx="266" cy="82" r="56"/>
+<circle class="rosa o" cx="260" cy="76" r="56"/>
+<rect class="sombra" x="206" y="166" width="296" height="96" rx="48"/>
+<rect class="mango o" x="200" y="160" width="296" height="96" rx="48"/>
+<circle class="av1 o" cx="264" cy="208" r="26"/>
+<circle class="av3 o" cx="328" cy="208" r="26"/>
+<circle class="av4 o" cx="392" cy="208" r="26"/>
+<rect class="sombra" x="46" y="70" width="120" height="40" rx="20"/>
+<rect class="limon o" x="40" y="64" width="120" height="40" rx="20"/>
+<path class="palomita" d="M84 84 l10 10 l20 -20"/>
+</svg>
+</div>
+<div class="words">
+<h1 class="name">Mesa</h1>
+<p class="tag">Una cuenta, y <mark>cada quien paga lo suyo.</mark></p>
+</div>
+</div>
+<button class="m-boton m-boton--secundario tema" onclick="var h=document.documentElement;h.dataset.theme=h.dataset.theme==='noche'?'dia':'noche'">Cambiar tema Día / Noche</button>
+</body>
+</html>

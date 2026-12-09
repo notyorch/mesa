@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../bundle.css">
+<script src="../bundle.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CampoMonto — Mesa</title>
+<style>
+.d { padding: var(--espacio-5); display: grid; gap: var(--espacio-5); }
+.d-fila { display: flex; flex-wrap: wrap; gap: var(--espacio-5); align-items: flex-start; }
+.d-caso { display: grid; gap: var(--espacio-2); align-content: start; }
+.d-col { width: 360px; display: grid; gap: var(--espacio-3); align-content: start; }
+.d-ancha { width: 520px; display: grid; gap: var(--espacio-3); align-content: start; }
+.d-et { margin: 0; font-size: 13px; line-height: 18px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--tinta-suave); }
+</style>
+</head>
+<body>
+
+<div class="d"><div class="d-fila">
+ <div class="d-caso d-col"><p class="d-et">Vacío</p><label class="m-campo"><span class="m-campo__etiqueta">Propina en pesos</span><span class="m-campo__caja"><span class="m-campo__prefijo">$</span><input class="m-campo__entrada" inputmode="decimal" placeholder="0.00"><span class="m-campo__sufijo">MXN</span></span></label></div>
+ <div class="d-caso d-col"><p class="d-et">Con foco y valor</p><label class="m-campo" data-estado="foco"><span class="m-campo__etiqueta">Propina en pesos</span><span class="m-campo__caja"><span class="m-campo__prefijo">$</span><input class="m-campo__entrada" inputmode="decimal" placeholder="0.00" value="25.00"><span class="m-campo__sufijo">MXN</span></span></label></div>
+ <div class="d-caso d-col"><p class="d-et">Error</p><label class="m-campo" data-estado="error"><span class="m-campo__etiqueta">Propina en pesos</span><span class="m-campo__caja"><span class="m-campo__prefijo">$</span><input class="m-campo__entrada" inputmode="decimal" placeholder="0.00" value="25,5,0" aria-invalid="true" aria-describedby="err"><span class="m-campo__sufijo">MXN</span></span><span class="m-ayuda m-ayuda--error" id="err"><span data-icono="error"></span>Escribe un monto válido, por ejemplo 25.50.</span></label></div>
+ <div class="d-caso d-col"><p class="d-et">Guardando</p><label class="m-campo"><span class="m-campo__etiqueta">Hamburguesa (mesero)</span><span class="m-campo__caja"><span class="m-campo__prefijo">$</span><input class="m-campo__entrada" inputmode="decimal" placeholder="0.00" value="150.00"><span class="m-giro" aria-hidden="true" style="color:var(--tinta-suave)"></span><span class="m-campo__sufijo">MXN</span></span></label></div>
+ <div class="d-caso d-col"><p class="d-et">Deshabilitado (bloqueado tras Listo)</p><label class="m-campo" data-estado="deshabilitado"><span class="m-campo__etiqueta">Propina en pesos</span><span class="m-campo__caja"><span class="m-campo__prefijo">$</span><input class="m-campo__entrada" inputmode="decimal" placeholder="0.00" value="18.50" disabled><span class="m-campo__sufijo">MXN</span></span><span class="m-ayuda"><span data-icono="candado"></span>Tu selección está bloqueada.</span></label></div>
+</div></div>
+<script>
+Mesa.pintarIconos();
+
+</script>
+</body>
+</html>

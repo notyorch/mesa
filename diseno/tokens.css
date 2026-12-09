@@ -1,0 +1,124 @@
+/* Mesa — Sistema de diseño — generated from tokens.json */
+:root, [data-theme="dia"] {
+  --fondo: #f6f1ff;
+  --superficie: #ffffff;
+  --superficie-hundida: #ece4fa;
+  --linea: #ddd3ee;
+  --linea-control: var(--tinta);
+  --tinta: #1c1233;
+  --tinta-suave: #564c6e;
+  --tinta-deshabilitada: #a79fb9;
+  --primario: #6a2bd8;
+  --primario-presionado: #5420b3;
+  --sobre-primario: #ffffff;
+  --primario-suave: #ebdfff;
+  --rosa: #ff4f96;
+  --mango: #ffc233;
+  --alberca: #3d7bff;
+  --limon: #22d883;
+  --sobre-acento: #1c1233;
+  --foco: var(--alberca);
+  --velo: rgba(28,18,51,0.6);
+  --qr-fondo: #ffffff;
+  --qr-tinta: #000000;
+  --pendiente: #1f45c9;
+  --pendiente-fondo: #d3deff;
+  --pagado: #00703f;
+  --pagado-fondo: #b9f3d4;
+  --faltante: #8a4b00;
+  --faltante-fondo: #ffe28f;
+  --cancelado: #564c6e;
+  --cancelado-fondo: #e6dff2;
+  --error: #b00f35;
+  --error-fondo: #ffd0da;
+  --avatar-1: #ff8dba;
+  --avatar-2: #ffc233;
+  --avatar-3: #8eb1ff;
+  --avatar-4: #4fe39e;
+  --avatar-5: #c4a6ff;
+  --avatar-6: #ff9a5c;
+  --sombra-1: 3px 3px 0 #1c1233;
+  --sombra-2: 6px 6px 0 #1c1233;
+  --sombra-flotante: 0 12px 32px rgba(28,18,51,0.18);
+}
+[data-theme="noche"] {
+  --fondo: #130b24;
+  --superficie: #1e1436;
+  --superficie-hundida: #0c0618;
+  --linea: #3a2c5c;
+  --linea-control: var(--tinta);
+  --tinta: #f7f2ff;
+  --tinta-suave: #c6bbdf;
+  --tinta-deshabilitada: #5e5379;
+  --primario: #b18bff;
+  --primario-presionado: #c9aeff;
+  --sobre-primario: #1c1233;
+  --primario-suave: #33235a;
+  --rosa: #ff6fa8;
+  --mango: #ffcb4d;
+  --alberca: #6f9bff;
+  --limon: #3ee495;
+  --sobre-acento: #1c1233;
+  --foco: var(--alberca);
+  --velo: rgba(0,0,0,0.7);
+  --qr-fondo: #ffffff;
+  --qr-tinta: #000000;
+  --pendiente: #9cb6ff;
+  --pendiente-fondo: #1b2552;
+  --pagado: #5fe3a1;
+  --pagado-fondo: #0e3324;
+  --faltante: #ffc75a;
+  --faltante-fondo: #3a2a08;
+  --cancelado: #c6bbdf;
+  --cancelado-fondo: #2a2140;
+  --error: #ff8fa6;
+  --error-fondo: #4a1222;
+  --avatar-1: #ff8dba;
+  --avatar-2: #ffc233;
+  --avatar-3: #8eb1ff;
+  --avatar-4: #4fe39e;
+  --avatar-5: #c4a6ff;
+  --avatar-6: #ff9a5c;
+  --sombra-1: 3px 3px 0 #6a2bd8;
+  --sombra-2: 6px 6px 0 #6a2bd8;
+  --sombra-flotante: 0 12px 32px rgba(0,0,0,0.6);
+}
+:root {
+  --espacio-1: 4px;
+  --espacio-2: 8px;
+  --espacio-3: 12px;
+  --espacio-4: 16px;
+  --espacio-5: 24px;
+  --espacio-6: 32px;
+  --espacio-7: 48px;
+  --radio-s: 10px;
+  --radio-m: 16px;
+  --radio-l: 24px;
+  --radio-pildora: 999px;
+  --tactil-minimo: 48px;
+  --tactil-principal: 56px;
+  --tactil-mesero: 64px;
+  --duracion-rapida: 120ms;
+  --duracion-base: 220ms;
+  --duracion-lenta: 420ms;
+  --curva-salida: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --curva-rebote: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ancho-comensal: 430px;
+  --ancho-mesero: 1280px;
+  --font-ui: Figtree, system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque", Figtree, system-ui, sans-serif;
+}
+.movil-titulo { font-family: var(--font-display); font-size: 30px; line-height: 32px; font-weight: 800; }
+.movil-monto-grande { font-family: var(--font-display); font-size: 48px; line-height: 52px; font-weight: 800; }
+.movil-contador { font-family: var(--font-display); font-size: 36px; line-height: 40px; font-weight: 800; }
+.movil-subtitulo { font-family: var(--font-ui); font-size: 18px; line-height: 24px; font-weight: 800; }
+.movil-cuerpo { font-family: var(--font-ui); font-size: 16px; line-height: 24px; font-weight: 500; }
+.movil-cuerpo-fuerte { font-family: var(--font-ui); font-size: 16px; line-height: 24px; font-weight: 700; }
+.movil-etiqueta { font-family: var(--font-ui); font-size: 14px; line-height: 20px; font-weight: 700; }
+.movil-nota { font-family: var(--font-ui); font-size: 14px; line-height: 20px; font-weight: 500; }
+.mesero-titulo { font-family: var(--font-display); font-size: 36px; line-height: 40px; font-weight: 800; }
+.mesero-monto-grande { font-family: var(--font-display); font-size: 60px; line-height: 64px; font-weight: 800; }
+.mesero-monto { font-family: var(--font-ui); font-size: 26px; line-height: 32px; font-weight: 800; }
+.mesero-fila { font-family: var(--font-ui); font-size: 22px; line-height: 28px; font-weight: 800; }
+.mesero-cuerpo { font-family: var(--font-ui); font-size: 18px; line-height: 26px; font-weight: 500; }
+.mesero-etiqueta { font-family: var(--font-ui); font-size: 16px; line-height: 22px; font-weight: 700; }

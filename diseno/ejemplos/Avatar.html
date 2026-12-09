@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../bundle.css">
+<script src="../bundle.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Avatar — Mesa</title>
+<style>
+.d { padding: var(--espacio-5); display: grid; gap: var(--espacio-5); }
+.d-fila { display: flex; flex-wrap: wrap; gap: var(--espacio-5); align-items: flex-start; }
+.d-caso { display: grid; gap: var(--espacio-2); align-content: start; }
+.d-col { width: 360px; display: grid; gap: var(--espacio-3); align-content: start; }
+.d-ancha { width: 520px; display: grid; gap: var(--espacio-3); align-content: start; }
+.d-et { margin: 0; font-size: 13px; line-height: 18px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--tinta-suave); }
+</style>
+</head>
+<body>
+
+<div class="d">
+ <div class="d-fila"><div class="d-caso"><p class="d-et">Seis colores por orden de llegada</p><div class="m-chips"><span class="m-avatar" data-color="1">A</span><span class="m-avatar" data-color="2">B</span><span class="m-avatar" data-color="3">C</span><span class="m-avatar" data-color="4">D</span><span class="m-avatar" data-color="5">E</span><span class="m-avatar" data-color="6">F</span></div></div></div>
+ <div class="d-fila">
+  <div class="d-caso"><p class="d-et">Chico (28px, en platillos)</p><div class="m-chips"><span class="m-avatar m-avatar--chico" data-color="1">A</span><span class="m-avatar m-avatar--chico" data-color="2">B</span></div></div>
+  <div class="d-caso"><p class="d-et">Normal (40px)</p><span class="m-avatar" data-color="1">AS</span></div>
+  <div class="d-caso"><p class="d-et">Grande (56px, al unirse)</p><span class="m-avatar m-avatar--grande" data-color="3">C</span></div>
+  <div class="d-caso"><p class="d-et">Grupo con "+2"</p><span class="m-avatares" role="img" aria-label="Ana, Beto, Carla y 2 más"><span class="m-avatar" data-color="1">A</span><span class="m-avatar" data-color="2">B</span><span class="m-avatar" data-color="3">C</span><span class="m-avatar m-avatar--mas">+2</span></span></div>
+  <div class="d-caso"><p class="d-et">Con nombre</p><span style="display:inline-flex;align-items:center;gap:var(--espacio-2)"><span class="m-avatar" data-color="2">B</span><strong>Beto</strong></span></div>
+ </div>
+</div>
+<script>
+Mesa.pintarIconos();
+
+</script>
+</body>
+</html>

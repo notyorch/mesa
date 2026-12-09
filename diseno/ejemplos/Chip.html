@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../bundle.css">
+<script src="../bundle.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chip — Mesa</title>
+<style>
+.d { padding: var(--espacio-5); display: grid; gap: var(--espacio-5); }
+.d-fila { display: flex; flex-wrap: wrap; gap: var(--espacio-5); align-items: flex-start; }
+.d-caso { display: grid; gap: var(--espacio-2); align-content: start; }
+.d-col { width: 360px; display: grid; gap: var(--espacio-3); align-content: start; }
+.d-ancha { width: 520px; display: grid; gap: var(--espacio-3); align-content: start; }
+.d-et { margin: 0; font-size: 13px; line-height: 18px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--tinta-suave); }
+</style>
+</head>
+<body>
+
+<div class="d">
+ <div class="d-fila">
+  <div class="d-caso"><p class="d-et">Seleccionable · normal</p><button class="m-chip" aria-pressed="false"><span class="m-chip__marca"><span data-icono="check"></span></span>15%</button></div>
+  <div class="d-caso"><p class="d-et">Seleccionado</p><button class="m-chip" aria-pressed="true"><span class="m-chip__marca"><span data-icono="check"></span></span>10%</button></div>
+  <div class="d-caso"><p class="d-et">Presionado</p><button class="m-chip es-presionado" aria-pressed="false"><span class="m-chip__marca"><span data-icono="check"></span></span>Otra</button></div>
+  <div class="d-caso"><p class="d-et">Deshabilitado</p><button class="m-chip" aria-pressed="false" disabled><span class="m-chip__marca"><span data-icono="check"></span></span>0%</button></div>
+ </div>
+ <div class="d-caso"><p class="d-et">Estado de pago (comensal, 14px)</p><div class="m-chips"><span class="m-estado m-estado--neutro"><span data-icono="persona"></span>Eligiendo</span><span class="m-estado m-estado--pendiente"><span data-icono="reloj"></span>Esperando pago</span><span class="m-estado m-estado--pagado"><span data-icono="pagado"></span>Pagado</span><span class="m-estado m-estado--faltante"><span data-icono="alerta"></span>Vencido · falta</span><span class="m-estado m-estado--cancelado"><span data-icono="cancelado"></span>Cancelado</span><span class="m-estado m-estado--error"><span data-icono="error"></span>Rechazado</span></div></div>
+ <div class="d-caso"><p class="d-et">Estado de pago (mesero, grande)</p><div class="m-chips"><span class="m-estado m-estado--grande m-estado--pendiente"><span data-icono="reloj"></span>Esperando pago · 6:12</span><span class="m-estado m-estado--grande m-estado--pagado"><span data-icono="pagado"></span>Pagado</span><span class="m-estado m-estado--grande m-estado--faltante"><span data-icono="alerta"></span>Vencido · falta</span><span class="m-estado m-estado--grande m-estado--error"><span data-icono="error"></span>Rechazado</span></div></div>
+</div>
+<script>
+Mesa.pintarIconos();
+
+</script>
+</body>
+</html>

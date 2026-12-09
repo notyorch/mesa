@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../bundle.css">
+<script src="../bundle.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TarjetaPlatillo — Mesa</title>
+<style>
+.d { padding: var(--espacio-5); display: grid; gap: var(--espacio-5); }
+.d-fila { display: flex; flex-wrap: wrap; gap: var(--espacio-5); align-items: flex-start; }
+.d-caso { display: grid; gap: var(--espacio-2); align-content: start; }
+.d-col { width: 360px; display: grid; gap: var(--espacio-3); align-content: start; }
+.d-ancha { width: 520px; display: grid; gap: var(--espacio-3); align-content: start; }
+.d-et { margin: 0; font-size: 13px; line-height: 18px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--tinta-suave); }
+</style>
+</head>
+<body>
+
+<div class="d"><div class="d-fila">
+ <div class="d-col">
+  <div class="d-caso"><p class="d-et">Sin reclamar</p><button class="m-platillo" aria-pressed="false"><span class="m-platillo__nombre"><span class="m-platillo__marca"><span data-icono="check"></span></span>Postre</span><span class="m-platillo__precio m-monto">$60.00</span><span class="m-platillo__detalle">Nadie lo ha reclamado · se reparte entre los 3<span class="m-platillo__parte m-monto">$20.00 c/u</span></span></button></div>
+  <div class="d-caso"><p class="d-et">Mío, solo</p><button class="m-platillo" aria-pressed="true"><span class="m-platillo__nombre"><span class="m-platillo__marca"><span data-icono="check"></span></span>Tacos</span><span class="m-platillo__precio m-monto">$120.00</span><span class="m-platillo__detalle"><span class="m-avatares"><span class="m-avatar m-avatar--chico" data-color="1">A</span></span>Solo tú<span class="m-platillo__parte m-monto">Tu parte $120.00</span></span></button></div>
+  <div class="d-caso"><p class="d-et">Mío, compartido con 1</p><button class="m-platillo" aria-pressed="true"><span class="m-platillo__nombre"><span class="m-platillo__marca"><span data-icono="check"></span></span>Nachos</span><span class="m-platillo__precio m-monto">$90.00</span><span class="m-platillo__detalle"><span class="m-avatares"><span class="m-avatar m-avatar--chico" data-color="1">A</span><span class="m-avatar m-avatar--chico" data-color="2">B</span></span>Tú y Beto<span class="m-platillo__parte m-monto">Tu parte $45.00</span></span></button></div>
+  <div class="d-caso"><p class="d-et">De otra persona</p><button class="m-platillo" aria-pressed="false"><span class="m-platillo__nombre"><span class="m-platillo__marca"><span data-icono="check"></span></span>Hamburguesa</span><span class="m-platillo__precio m-monto">$150.00</span><span class="m-platillo__detalle"><span class="m-avatares"><span class="m-avatar m-avatar--chico" data-color="2">B</span></span>Beto · ¿también comiste? Tócalo</span></button></div>
+  <div class="d-caso"><p class="d-et">Para toda la mesa</p><div class="m-platillo m-platillo--todos"><span class="m-platillo__nombre">Guacamole</span><span class="m-platillo__precio m-monto">$95.00</span><span class="m-platillo__detalle"><span data-icono="grupo"></span>Para toda la mesa · entre los 3<span class="m-platillo__parte m-monto">$31.67 c/u</span></span></div></div>
+ </div>
+ <div class="d-col">
+  <div class="d-caso"><p class="d-et">Presionado</p><button class="m-platillo es-presionado" aria-pressed="false"><span class="m-platillo__nombre"><span class="m-platillo__marca"><span data-icono="check"></span></span>Ensalada</span><span class="m-platillo__precio m-monto">$110.00</span><span class="m-platillo__detalle"><span class="m-avatares"><span class="m-avatar m-avatar--chico" data-color="3">C</span></span>Carla</span></button></div>
+  <div class="d-caso"><p class="d-et">Guardando</p><button class="m-platillo" aria-pressed="true" aria-busy="true"><span class="m-platillo__nombre"><span class="m-platillo__marca"><span data-icono="check"></span></span>Ensalada</span><span class="m-platillo__precio m-monto">$110.00</span><span class="m-platillo__detalle">Guardando…</span></button></div>
+  <div class="d-caso"><p class="d-et">Error al guardar</p><button class="m-platillo" aria-pressed="false" data-estado="error"><span class="m-platillo__nombre"><span class="m-platillo__marca"><span data-icono="check"></span></span>Ensalada</span><span class="m-platillo__precio m-monto">$110.00</span><span class="m-platillo__detalle"><span data-icono="error"></span>No se guardó. Toca para intentar de nuevo.</span></button></div>
+  <div class="d-caso"><p class="d-et">Bloqueado tras "Listo"</p><button class="m-platillo" aria-pressed="true" aria-disabled="true"><span class="m-platillo__nombre"><span class="m-platillo__marca"><span data-icono="check"></span></span>Tacos</span><span class="m-platillo__precio m-monto">$120.00</span><span class="m-platillo__detalle"><span data-icono="candado"></span>Tu selección está bloqueada<span class="m-platillo__parte m-monto">Tu parte $120.00</span></span></button></div>
+  <p class="m-nota">"Para toda la mesa": quién y cómo mueve un platillo a esa sección está <strong>pendiente</strong>; el ejemplo de Guacamole es ilustrativo.</p>
+ </div>
+</div></div>
+<script>
+Mesa.pintarIconos();
+
+</script>
+</body>
+</html>

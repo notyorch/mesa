@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../bundle.css">
+<script src="../bundle.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SelectorPropina — Mesa</title>
+<style>
+.d { padding: var(--espacio-5); display: grid; gap: var(--espacio-5); }
+.d-fila { display: flex; flex-wrap: wrap; gap: var(--espacio-5); align-items: flex-start; }
+.d-caso { display: grid; gap: var(--espacio-2); align-content: start; }
+.d-col { width: 360px; display: grid; gap: var(--espacio-3); align-content: start; }
+.d-ancha { width: 520px; display: grid; gap: var(--espacio-3); align-content: start; }
+.d-et { margin: 0; font-size: 13px; line-height: 18px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--tinta-suave); }
+</style>
+</head>
+<body>
+
+<div class="d"><div class="d-fila">
+ <div class="d-col">
+  <div class="d-caso"><p class="d-et">Por omisión: 10% (interactivo, consumo $185.00)</p><div class="m-propina" id="p"><div class="m-propina__cabeza"><p class="m-propina__titulo" id="p-t">Propina</p><span class="m-propina__monto m-monto" aria-live="polite">$18.50</span></div><div class="m-chips" role="radiogroup" aria-labelledby="p-t"><button class="m-chip" role="radio" aria-checked="false" data-v="0"><span class="m-chip__marca"><span data-icono="check"></span></span>0%</button><button class="m-chip" role="radio" aria-checked="true" data-v="10"><span class="m-chip__marca"><span data-icono="check"></span></span>10%</button><button class="m-chip" role="radio" aria-checked="false" data-v="15"><span class="m-chip__marca"><span data-icono="check"></span></span>15%</button><button class="m-chip" role="radio" aria-checked="false" data-v="otra"><span class="m-chip__marca"><span data-icono="check"></span></span>Otra</button></div><p class="m-nota">Sugerimos 10% de propina. Puedes cambiarla o dejarla en $0.</p></div></div>
+  <div class="d-caso"><p class="d-et">Sin propina</p><div class="m-propina" id="p0"><div class="m-propina__cabeza"><p class="m-propina__titulo" id="p0-t">Propina</p><span class="m-propina__monto m-monto" aria-live="polite">$0.00</span></div><div class="m-chips" role="radiogroup" aria-labelledby="p0-t"><button class="m-chip" role="radio" aria-checked="true" data-v="0"><span class="m-chip__marca"><span data-icono="check"></span></span>0%</button><button class="m-chip" role="radio" aria-checked="false" data-v="10"><span class="m-chip__marca"><span data-icono="check"></span></span>10%</button><button class="m-chip" role="radio" aria-checked="false" data-v="15"><span class="m-chip__marca"><span data-icono="check"></span></span>15%</button><button class="m-chip" role="radio" aria-checked="false" data-v="otra"><span class="m-chip__marca"><span data-icono="check"></span></span>Otra</button></div><p class="m-nota">Sugerimos 10% de propina. Puedes cambiarla o dejarla en $0.</p></div></div>
+ </div>
+ <div class="d-col">
+  <div class="d-caso"><p class="d-et">Otra cantidad</p><div class="m-propina" id="p2"><div class="m-propina__cabeza"><p class="m-propina__titulo" id="p2-t">Propina</p><span class="m-propina__monto m-monto" aria-live="polite">$25.00</span></div><div class="m-chips" role="radiogroup" aria-labelledby="p2-t"><button class="m-chip" role="radio" aria-checked="false" data-v="0"><span class="m-chip__marca"><span data-icono="check"></span></span>0%</button><button class="m-chip" role="radio" aria-checked="false" data-v="10"><span class="m-chip__marca"><span data-icono="check"></span></span>10%</button><button class="m-chip" role="radio" aria-checked="false" data-v="15"><span class="m-chip__marca"><span data-icono="check"></span></span>15%</button><button class="m-chip" role="radio" aria-checked="true" data-v="otra"><span class="m-chip__marca"><span data-icono="check"></span></span>Otra</button></div><label class="m-campo"><span class="m-campo__etiqueta">Propina en pesos</span><span class="m-campo__caja"><span class="m-campo__prefijo">$</span><input class="m-campo__entrada" inputmode="decimal" placeholder="0.00" value="25.00"><span class="m-campo__sufijo">MXN</span></span></label><p class="m-nota">Sugerimos 10% de propina. Puedes cambiarla o dejarla en $0.</p></div></div>
+  <div class="d-caso"><p class="d-et">Error</p><div class="m-propina" id="p3"><div class="m-propina__cabeza"><p class="m-propina__titulo" id="p3-t">Propina</p><span class="m-propina__monto m-monto" aria-live="polite">—</span></div><div class="m-chips" role="radiogroup" aria-labelledby="p3-t"><button class="m-chip" role="radio" aria-checked="false" data-v="0"><span class="m-chip__marca"><span data-icono="check"></span></span>0%</button><button class="m-chip" role="radio" aria-checked="false" data-v="10"><span class="m-chip__marca"><span data-icono="check"></span></span>10%</button><button class="m-chip" role="radio" aria-checked="false" data-v="15"><span class="m-chip__marca"><span data-icono="check"></span></span>15%</button><button class="m-chip" role="radio" aria-checked="true" data-v="otra"><span class="m-chip__marca"><span data-icono="check"></span></span>Otra</button></div><label class="m-campo" data-estado="error"><span class="m-campo__etiqueta">Propina en pesos</span><span class="m-campo__caja"><span class="m-campo__prefijo">$</span><input class="m-campo__entrada" inputmode="decimal" placeholder="0.00" value="25,5,0" aria-invalid="true" aria-describedby="err"><span class="m-campo__sufijo">MXN</span></span><span class="m-ayuda m-ayuda--error" id="err"><span data-icono="error"></span>Escribe un monto válido, por ejemplo 25.50.</span></label><p class="m-nota">Sugerimos 10% de propina. Puedes cambiarla o dejarla en $0.</p></div></div>
+  <div class="d-caso"><p class="d-et">Bloqueado</p><div class="m-propina" id="p4"><div class="m-propina__cabeza"><p class="m-propina__titulo" id="p4-t">Propina</p><span class="m-propina__monto m-monto" aria-live="polite">$18.50</span></div><div class="m-chips" role="radiogroup" aria-labelledby="p4-t"><button class="m-chip" role="radio" aria-checked="false" data-v="0" disabled><span class="m-chip__marca"><span data-icono="check"></span></span>0%</button><button class="m-chip" role="radio" aria-checked="true" data-v="10" disabled><span class="m-chip__marca"><span data-icono="check"></span></span>10%</button><button class="m-chip" role="radio" aria-checked="false" data-v="15" disabled><span class="m-chip__marca"><span data-icono="check"></span></span>15%</button><button class="m-chip" role="radio" aria-checked="false" data-v="otra" disabled><span class="m-chip__marca"><span data-icono="check"></span></span>Otra</button></div><p class="m-bloqueo"><span data-icono="candado"></span>Tu selección está bloqueada.</p></div></div>
+ </div>
+</div></div>
+<script>
+Mesa.pintarIconos();
+
+document.querySelectorAll('#p [role=radio]').forEach(function (b) {
+  b.addEventListener('click', function () {
+    document.querySelectorAll('#p [role=radio]').forEach(function (o) { o.setAttribute('aria-checked', o === b ? 'true' : 'false'); });
+    var v = b.getAttribute('data-v'), pct = v === 'otra' ? 0 : Number(v);
+    document.querySelector('#p .m-propina__monto').textContent = Mesa.dineroDeCentavos(Math.round(18500 * pct / 100));
+  });
+});
+</script>
+</body>
+</html>

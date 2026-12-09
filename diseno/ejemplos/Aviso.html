@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../bundle.css">
+<script src="../bundle.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aviso — Mesa</title>
+<style>
+.d { padding: var(--espacio-5); display: grid; gap: var(--espacio-5); }
+.d-fila { display: flex; flex-wrap: wrap; gap: var(--espacio-5); align-items: flex-start; }
+.d-caso { display: grid; gap: var(--espacio-2); align-content: start; }
+.d-col { width: 360px; display: grid; gap: var(--espacio-3); align-content: start; }
+.d-ancha { width: 520px; display: grid; gap: var(--espacio-3); align-content: start; }
+.d-et { margin: 0; font-size: 13px; line-height: 18px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--tinta-suave); }
+</style>
+</head>
+<body>
+
+<div class="d"><div class="d-fila">
+ <div class="d-col">
+  <div class="d-caso"><p class="d-et">Éxito</p><div class="m-aviso m-aviso--exito" role="status"><span data-icono="pagado"></span><p class="m-aviso__texto">¡Beto ya pagó su parte!</p></div></div>
+  <div class="d-caso"><p class="d-et">Información</p><div class="m-aviso m-aviso--info" role="status"><span data-icono="reloj"></span><p class="m-aviso__texto">Carla cambió su selección.</p></div></div>
+  <div class="d-caso"><p class="d-et">Neutro</p><div class="m-aviso m-aviso--" role="status"><span data-icono="check"></span><p class="m-aviso__texto">Enlace copiado.</p></div></div>
+ </div>
+ <div class="d-col">
+  <div class="d-caso"><p class="d-et">Atención</p><div class="m-aviso m-aviso--atencion" role="status"><span data-icono="alerta"></span><p class="m-aviso__texto"><strong>El cobro de Carla venció.</strong>Falta $143.00 para cerrar la mesa.</p></div></div>
+  <div class="d-caso"><p class="d-et">Error (no se cierra solo)</p><div class="m-aviso m-aviso--error" role="alert"><span data-icono="error"></span><p class="m-aviso__texto"><strong>No pudimos generar tu cobro.</strong>No se te cobró nada.</p><button class="m-boton m-boton--fantasma" style="margin:-8px -8px -8px 0">Reintentar</button></div></div>
+ </div>
+</div></div>
+<script>
+Mesa.pintarIconos();
+
+</script>
+</body>
+</html>

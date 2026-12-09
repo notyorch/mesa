@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../bundle.css">
+<script src="../bundle.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Iconos — Mesa</title>
+<style>
+.d { padding: var(--espacio-5); display: grid; gap: var(--espacio-5); }
+.d-fila { display: flex; flex-wrap: wrap; gap: var(--espacio-5); align-items: flex-start; }
+.d-caso { display: grid; gap: var(--espacio-2); align-content: start; }
+.d-col { width: 360px; display: grid; gap: var(--espacio-3); align-content: start; }
+.d-ancha { width: 520px; display: grid; gap: var(--espacio-3); align-content: start; }
+.d-et { margin: 0; font-size: 13px; line-height: 18px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--tinta-suave); }
+</style>
+</head>
+<body>
+
+<div class="d"><div id="rejilla" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:var(--espacio-3)"></div>
+<p class="m-nota">24×24, trazo de 2.5px, puntas redondeadas, color con <code>currentColor</code>. Uso: <code>&lt;span data-icono="reloj"&gt;&lt;/span&gt;</code> o <code>Mesa.icono('reloj')</code>.</p></div>
+<script>
+Mesa.pintarIconos();
+
+var r = document.getElementById('rejilla');
+Mesa.iconos.forEach(function (n) {
+  var d = document.createElement('div');
+  d.style.cssText = 'display:grid;justify-items:center;gap:6px;padding:12px;border:2px solid var(--linea-control);border-radius:var(--radio-m);background:var(--superficie)';
+  d.innerHTML = Mesa.icono(n) + '<code style="font-size:14px;color:var(--tinta-suave)">' + n + '</code>';
+  r.appendChild(d);
+});
+</script>
+</body>
+</html>

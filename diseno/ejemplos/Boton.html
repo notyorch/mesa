@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../bundle.css">
+<script src="../bundle.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boton — Mesa</title>
+<style>
+.d { padding: var(--espacio-5); display: grid; gap: var(--espacio-5); }
+.d-fila { display: flex; flex-wrap: wrap; gap: var(--espacio-5); align-items: flex-start; }
+.d-caso { display: grid; gap: var(--espacio-2); align-content: start; }
+.d-col { width: 360px; display: grid; gap: var(--espacio-3); align-content: start; }
+.d-ancha { width: 520px; display: grid; gap: var(--espacio-3); align-content: start; }
+.d-et { margin: 0; font-size: 13px; line-height: 18px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--tinta-suave); }
+</style>
+</head>
+<body>
+
+<div class="d">
+ <div class="d-fila">
+  <div class="d-caso"><p class="d-et">Primario · normal</p><button class="m-boton m-boton--primario">Entrar a la mesa</button></div>
+  <div class="d-caso"><p class="d-et">Presionado</p><button class="m-boton m-boton--primario es-presionado">Entrar a la mesa</button></div>
+  <div class="d-caso"><p class="d-et">Deshabilitado</p><button class="m-boton m-boton--primario" disabled>Entrar a la mesa</button></div>
+  <div class="d-caso"><p class="d-et">Cargando</p><button class="m-boton m-boton--primario" aria-busy="true"><span class="m-giro" aria-hidden="true"></span>Generando tu cobro…</button></div>
+  <div class="d-caso"><p class="d-et">Error</p><div><button class="m-boton m-boton--primario">Reintentar</button><p class="m-ayuda m-ayuda--error" role="alert"><span data-icono="error"></span>No pudimos generar tu cobro. No se te cobró nada.</p></div></div>
+ </div>
+ <div class="d-fila">
+  <div class="d-caso"><p class="d-et">Secundario</p><button class="m-boton m-boton--secundario"><span data-icono="copiar"></span>Copiar enlace</button></div>
+  <div class="d-caso"><p class="d-et">Presionado</p><button class="m-boton m-boton--secundario es-presionado"><span data-icono="copiar"></span>Copiar enlace</button></div>
+  <div class="d-caso"><p class="d-et">Deshabilitado</p><button class="m-boton m-boton--secundario" disabled><span data-icono="copiar"></span>Copiar enlace</button></div>
+  <div class="d-caso"><p class="d-et">Fantasma</p><button class="m-boton m-boton--fantasma"><span data-icono="qr"></span>Mostrar QR</button></div>
+  <div class="d-caso"><p class="d-et">Solo icono (con etiqueta)</p><button class="m-boton m-boton--secundario" aria-label="Cambiar a tema Día" style="padding:0;width:48px"><span data-icono="sol"></span></button></div>
+ </div>
+ <div class="d-fila">
+  <div class="d-caso d-col"><p class="d-et">Grande (comensal, barra inferior)</p><button class="m-boton m-boton--primario m-boton--grande">Listo, generar mi cobro</button></div>
+  <div class="d-caso"><p class="d-et">Mesero (64px)</p><button class="m-boton m-boton--primario m-boton--mesero">Cerrar mesa</button></div>
+ </div>
+</div>
+<script>
+Mesa.pintarIconos();
+
+</script>
+</body>
+</html>

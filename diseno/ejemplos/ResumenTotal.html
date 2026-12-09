@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../bundle.css">
+<script src="../bundle.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ResumenTotal — Mesa</title>
+<style>
+.d { padding: var(--espacio-5); display: grid; gap: var(--espacio-5); }
+.d-fila { display: flex; flex-wrap: wrap; gap: var(--espacio-5); align-items: flex-start; }
+.d-caso { display: grid; gap: var(--espacio-2); align-content: start; }
+.d-col { width: 360px; display: grid; gap: var(--espacio-3); align-content: start; }
+.d-ancha { width: 520px; display: grid; gap: var(--espacio-3); align-content: start; }
+.d-et { margin: 0; font-size: 13px; line-height: 18px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--tinta-suave); }
+</style>
+</head>
+<body>
+
+<div class="d"><div class="d-fila">
+ <div class="d-col">
+  <div class="d-caso"><p class="d-et">Normal</p><section class="m-resumen" aria-label="Tu total"><details open><summary>Ver desglose</summary><div class="m-resumen__fila m-resumen__fila--suave"><span>Tacos</span><span class="m-monto">$120.00</span></div><div class="m-resumen__fila m-resumen__fila--suave"><span>Nachos · ½ con Beto</span><span class="m-monto">$45.00</span></div><div class="m-resumen__fila m-resumen__fila--suave"><span>Postre · ⅓ sin reclamar</span><span class="m-monto">$20.00</span></div></details><div class="m-resumen__fila"><span>Consumo</span><span class="m-monto">$185.00</span></div><div class="m-resumen__fila"><span>Propina · 10%</span><span class="m-monto">$18.50</span></div><div class="m-resumen__total"><span class="m-resumen__total-etiqueta">Total a pagar</span><span class="m-resumen__total-monto m-monto">$203.50</span></div></section><div class="m-barra-accion" style="position:static"><p class="m-bloqueo"><span data-icono="candado"></span>Al tocar Listo, tu selección se bloquea.</p><button class="m-boton m-boton--primario m-boton--grande">Listo, generar mi cobro</button></div></div>
+ </div>
+ <div class="d-col">
+  <div class="d-caso"><p class="d-et">Botón presionado</p><div class="m-barra-accion" style="position:static"><button class="m-boton m-boton--primario m-boton--grande es-presionado">Listo, generar mi cobro</button></div></div>
+  <div class="d-caso"><p class="d-et">Botón deshabilitado</p><div class="m-barra-accion" style="position:static"><p class="m-nota" id="sin">Elige al menos un platillo para ver tu total.</p><button class="m-boton m-boton--primario m-boton--grande" disabled aria-describedby="sin">Listo, generar mi cobro</button></div></div>
+  <div class="d-caso"><p class="d-et">Cargando</p><div class="m-barra-accion" style="position:static"><button class="m-boton m-boton--primario m-boton--grande" aria-busy="true"><span class="m-giro" aria-hidden="true"></span>Generando tu cobro…</button></div></div>
+  <div class="d-caso"><p class="d-et">Error</p><div class="m-barra-accion" style="position:static"><p class="m-ayuda m-ayuda--error" role="alert" style="margin:0"><span data-icono="error"></span>No pudimos generar tu cobro. No se te cobró nada.</p><button class="m-boton m-boton--primario m-boton--grande">Reintentar</button></div></div>
+  <div class="d-caso"><p class="d-et">Actualizando montos</p><section class="m-resumen" aria-busy="true"><div class="m-resumen__fila"><span>Consumo</span><span class="m-esqueleto" style="width:72px;height:20px"></span></div><div class="m-resumen__fila"><span>Propina · 10%</span><span class="m-esqueleto" style="width:56px;height:20px"></span></div><div class="m-resumen__total"><span class="m-resumen__total-etiqueta">Total a pagar</span><span class="m-esqueleto" style="width:140px;height:40px"></span></div></section></div>
+ </div>
+ <div class="d-col">
+  <div class="d-caso"><p class="d-et">Bloqueado (después de Listo)</p><section class="m-resumen" data-estado="bloqueado" aria-label="Tu total"><details open><summary>Ver desglose</summary><div class="m-resumen__fila m-resumen__fila--suave"><span>Tacos</span><span class="m-monto">$120.00</span></div><div class="m-resumen__fila m-resumen__fila--suave"><span>Nachos · ½ con Beto</span><span class="m-monto">$45.00</span></div><div class="m-resumen__fila m-resumen__fila--suave"><span>Postre · ⅓ sin reclamar</span><span class="m-monto">$20.00</span></div></details><div class="m-resumen__fila"><span>Consumo</span><span class="m-monto">$185.00</span></div><div class="m-resumen__fila"><span>Propina · 10%</span><span class="m-monto">$18.50</span></div><div class="m-resumen__total"><span class="m-resumen__total-etiqueta">Total a pagar</span><span class="m-resumen__total-monto m-monto">$203.50</span></div><p class="m-bloqueo"><span data-icono="candado"></span>Tu selección está bloqueada: ya generaste tu cobro.</p></section></div>
+ </div>
+</div></div>
+<script>
+Mesa.pintarIconos();
+
+</script>
+</body>
+</html>

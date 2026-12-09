@@ -1,0 +1,25 @@
+# Secretos: nunca al repo (es público)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Archivos de traspaso y notas del equipo
+contexto.md
+_to_delete/
+
+# Dependencias y builds
+node_modules/
+dist/
+build/
+.next/
+.venv/
+__pycache__/
+
+# Sistema y editores
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log

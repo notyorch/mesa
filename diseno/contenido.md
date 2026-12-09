@@ -1,0 +1,105 @@
+# Reglas de contenido
+
+## Dinero
+
+- Formato: **`$1,234.50`**. Signo de pesos pegado, coma de miles, punto decimal, siempre dos decimales (`$45.00`, no `$45`). Usa `Mesa.dinero()`, que aplica `Intl.NumberFormat('es-MX')`.
+- Agrega **MXN** solo donde el monto se lee fuera de contexto: el monto del cobro en la pantalla de pago (`$203.50 MXN`) y el total de la mesa en el panel. En listas y desgloses, sin MXN.
+- Calcula y guarda en **centavos enteros**; formatea solo al mostrar (`Mesa.dineroDeCentavos(20350)` → `$203.50`).
+- Nunca redondees en pantalla. Si un platillo compartido no se divide exacto, muestra los centavos reales de cada parte (la regla R8, el centavo sobrante, está **pendiente**).
+- Porcentajes sin decimales: `10%`, `15%`. Fracciones de platillo con su parte en pesos: "Nachos · ½ · $45.00".
+- Horas en el formato de 12 horas de México: `9:34 p. m.`. En el panel, mejor tiempo relativo: "hace 2 min".
+- Cuenta regresiva en `m:ss`: `9:41`, `0:58`.
+
+## Tono: juguetón en lo que celebra, claro en lo que cobra
+
+| Momento | Tono | Ejemplo |
+|---|---|---|
+| Unirse, elegir platillos | Amistoso, con preguntas | "¡Hola! Estás en la Mesa 7" · "¿Qué te comiste?" |
+| Cargas cortas | Ligero | "Poniendo la mesa…" · "La cuenta viene en camino" |
+| Montos, propina y cobro | Sobrio y exacto, sin exclamaciones | "Total a pagar $203.50" · "Paga con CoDi desde la app de tu banco." |
+| Pago confirmado, mesa completa | Festivo | "¡Listo, pagaste tu parte!" · "¡La mesa quedó pagada! Gracias." |
+| Errores y vencimientos | Calmado y concreto, nunca chistoso | "Tu banco rechazó el pago. No se te cobró nada." |
+
+Sin emojis, sin juegos de palabras en botones y sin culpar a nadie. Una exclamación por pantalla, como máximo.
+
+## Palabras que usamos
+
+| Decimos | No decimos |
+|---|---|
+| tu parte, tu cobro, la cuenta, la mesa | transacción, orden, ticket (para el cobro) |
+| pagar, pagaste | liquidar, abonar |
+| reclamar, "es mío", "lo compartimos" | asignar, adjudicar |
+| falta $X | saldo pendiente, deuda, adeudo |
+| vencido | expirado, caducado |
+| tu banco rechazó el pago | transacción declinada, fallo |
+| sin conexión | error de red, offline |
+| comensal (en el panel), tú (al comensal) | usuario, cliente |
+
+"CoDi" se escribe así y solo como método de pago en texto: "Paga con CoDi desde la app de tu banco". Sin logos ni colores de CoDi, Pey o Banxico.
+
+## La regla de la mesa: microcopy de "la mesa se cierra al 100%"
+
+| Dónde | Texto |
+|---|---|
+| Al unirse (comensal) | "Cada quien paga lo suyo. La mesa se cierra cuando se cubre toda la cuenta." |
+| Platillo sin reclamar | "Nadie lo ha reclamado · se reparte entre los 3." |
+| Sección "Para toda la mesa" | "Lo que compartieron todos. Se divide entre los 3." |
+| Al revisar el total | "Tu parte incluye lo que reclamaste y lo que se reparte entre todos." |
+| Después de pagar | "Pagaste tu parte. A la mesa le faltan $379.50 para cerrarse." |
+| Mesa completa (comensal) | "¡La mesa quedó pagada! Gracias." |
+| Panel, mesa abierta | "Falta $379.50" (grande) · "Pagado $203.50 de $583.00" |
+| Panel, botón de cierre deshabilitado | "Cerrar mesa" + ayuda: "Se cierra al llegar al 100%. Falta $379.50." |
+| Panel, mesa completa | "Cubierta al 100%" · "¡Todo pagado! Ya puedes cerrar la mesa." |
+| Panel, mesa cerrada | "Mesa cerrada · $583.00 pagados · 9:42 p. m." |
+
+## Textos por estado (comensal)
+
+| Estado | Título | Texto | Acción |
+|---|---|---|---|
+| Unirse | "¡Hola! Estás en la Mesa 7" | "Escribe tu nombre para que el mesero sepa quién pagó. No necesitas cuenta ni app." | "Entrar a la mesa" |
+| Eligiendo | "¿Qué te comiste?" | "Toca tus platillos. Si compartiste algo, tócalo también: se divide entre quienes lo toquen." | "Revisar mi total" |
+| Sin platillos elegidos | — | "Elige al menos un platillo para ver tu total." | Botón deshabilitado |
+| Revisar total | "Tu total" | "Sugerimos 10% de propina. Puedes cambiarla o dejarla en $0." | "Listo, generar mi cobro" |
+| Generando cobro | — | "Generando tu cobro…" | Botón en carga |
+| Esperando pago | "Paga tu parte" | "Paga con CoDi desde la app de tu banco. Tu cobro vence en 9:41." | "Pagar con mi banco" |
+| Menos de 2 minutos | — | "Quedan menos de 2 minutos." | — |
+| Pagaste, esperando confirmación | "Confirmando tu pago…" | "Tu banco ya lo procesó; en unos segundos aparece aquí." | — |
+| Pagado | "¡Listo, pagaste tu parte!" | "Pagaste $203.50. A la mesa le faltan $379.50 para cerrarse." | — |
+| Mesa cerrada | "La mesa está cerrada" | "Ya se pagó la cuenta completa. Gracias por comer en grupo." | — |
+
+## Textos por estado (mesero)
+
+| Estado | Insignia | Detalle en la fila |
+|---|---|---|
+| Eligiendo | "Eligiendo" | "Aún no genera su cobro" |
+| Pendiente | "Esperando pago" | "Vence en 6:12" |
+| Pagado | "Pagado" | "9:34 p. m." |
+| Vencido | "Vencido · falta" | "Su cobro venció hace 2 min" |
+| Cancelado | "Cancelado" | "Cambió su selección; generará otro cobro" |
+| Rechazado | "Rechazado" | "Su banco rechazó el pago; puede intentar otra vez" |
+| Cubierto por otro | "Pagado" | "Lo cubrió Beto" (**pendiente** de la decisión sobre cubrir a otro) |
+| Cobro tradicional | "Pagado" | "Cobrado en efectivo" o "Cobrado con tarjeta" |
+
+## Errores
+
+Cada error dice **qué pasó, si se cobró dinero y qué hacer**, en ese orden. Nunca culpes a la persona ni muestres códigos técnicos en pantalla.
+
+| Caso | Título | Texto | Acción |
+|---|---|---|---|
+| Cobro vencido (comensal) | "Tu cobro venció" | "No se te cobró nada. Genera uno nuevo para pagar tu parte." | "Generar un cobro nuevo" |
+| Pago rechazado | "Tu banco rechazó el pago" | "No se te cobró nada. Revisa tu saldo o intenta con otra cuenta." | "Intentar de nuevo" |
+| No se pudo generar el cobro | "No pudimos generar tu cobro" | "No se te cobró nada. Intenta de nuevo en unos segundos." | "Reintentar" |
+| Sin conexión | "Sin conexión" | "Revisa tu internet. Si ya pagaste en tu banco, tu pago no se pierde: lo verás al reconectar." | Reintenta solo |
+| Reconectando | "Reconectando…" | — | — |
+| Selección bloqueada tras "Listo" | "Tu selección está bloqueada" | "Ya generaste tu cobro. Si necesitas cambiar algo, cancela tu cobro y genera otro." | "Cancelar mi cobro y editar" (R9, **propuesto**) |
+| No se guardó un platillo | — | "No se guardó. Toca para intentar de nuevo." | Tocar la tarjeta |
+| Monto inválido | — | "Escribe un monto válido, por ejemplo 25.50." | — |
+| Propina negativa | — | "La propina no puede ser menor a $0.00." | — |
+| Mesa no encontrada (QR viejo) | "Esta mesa ya no está abierta" | "Pídele al mesero el QR de tu mesa." | — |
+| Cobro tradicional no registrado (mesero) | "No se registró el cobro" | "Revisa tu conexión e intenta otra vez. La mesa sigue abierta." | "Reintentar" |
+
+## Avisos (toasts)
+
+Cortos, en pasado, sin acción obligatoria; desaparecen solos a los 4 segundos, salvo los de error.
+
+- "Beto pagó su parte." · "Tu propina quedó en $20.00." · "Enlace copiado." · "Carla cambió su selección."

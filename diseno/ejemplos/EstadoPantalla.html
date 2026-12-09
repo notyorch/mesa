@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../bundle.css">
+<script src="../bundle.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EstadoPantalla — Mesa</title>
+<style>
+.d { padding: var(--espacio-5); display: grid; gap: var(--espacio-5); }
+.d-fila { display: flex; flex-wrap: wrap; gap: var(--espacio-5); align-items: flex-start; }
+.d-caso { display: grid; gap: var(--espacio-2); align-content: start; }
+.d-col { width: 360px; display: grid; gap: var(--espacio-3); align-content: start; }
+.d-ancha { width: 520px; display: grid; gap: var(--espacio-3); align-content: start; }
+.d-et { margin: 0; font-size: 13px; line-height: 18px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--tinta-suave); }
+</style>
+</head>
+<body>
+
+<div class="d"><div class="d-fila">
+ <div class="d-caso d-col"><p class="d-et">Carga de la mesa</p><div aria-busy="true" aria-label="Cargando la cuenta" style="display:grid;gap:var(--espacio-2)"><div class="m-esqueleto" style="height:32px;width:55%"></div><div class="m-esqueleto" style="height:76px"></div><div class="m-esqueleto" style="height:76px"></div><div class="m-esqueleto" style="height:76px"></div></div></div>
+ <div class="d-caso d-col"><p class="d-et">Carga de pantalla completa</p><div class="m-pantalla-estado" role="status"><span class="m-giro" style="width:32px;height:32px;color:var(--primario)" aria-hidden="true"></span><p class="m-pantalla-estado__titulo">Poniendo la mesa…</p></div></div>
+ <div class="d-caso d-col"><p class="d-et">Sin conexión y reconectando</p><div style="display:grid;gap:var(--espacio-2)"><div class="m-barra-red" role="alert"><span data-icono="sin-red"></span><span><strong>Sin conexión.</strong> Revisa tu internet. Si ya pagaste en tu banco, tu pago no se pierde.</span></div><div class="m-barra-red m-barra-red--reconectando" role="status"><span class="m-giro" aria-hidden="true" style="width:18px;height:18px;color:var(--pendiente)"></span>Reconectando…</div></div></div>
+</div><div class="d-fila">
+ <div class="d-caso d-col"><p class="d-et">Vacío</p><div class="m-pantalla-estado"><span class="m-pantalla-estado__icono"><span data-icono="mesa"></span></span><p class="m-pantalla-estado__titulo">La cuenta viene en camino</p><p class="m-pantalla-estado__texto">El mesero está capturando los platillos. Aparecen aquí en un momento.</p></div></div>
+ <div class="d-caso d-col"><p class="d-et">Error (mesa no encontrada)</p><div class="m-pantalla-estado" role="alert"><span class="m-pantalla-estado__icono" style="background:var(--error-fondo);color:var(--error)"><span data-icono="error"></span></span><p class="m-pantalla-estado__titulo">Esta mesa ya no está abierta</p><p class="m-pantalla-estado__texto">Pídele al mesero el QR de tu mesa.</p></div></div>
+</div></div>
+<script>
+Mesa.pintarIconos();
+
+</script>
+</body>
+</html>

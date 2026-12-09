@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../bundle.css">
+<script src="../bundle.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FilaComensal — Mesa</title>
+<style>
+.d { padding: var(--espacio-5); display: grid; gap: var(--espacio-5); }
+.d-fila { display: flex; flex-wrap: wrap; gap: var(--espacio-5); align-items: flex-start; }
+.d-caso { display: grid; gap: var(--espacio-2); align-content: start; }
+.d-col { width: 360px; display: grid; gap: var(--espacio-3); align-content: start; }
+.d-ancha { width: 520px; display: grid; gap: var(--espacio-3); align-content: start; }
+.d-et { margin: 0; font-size: 13px; line-height: 18px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--tinta-suave); }
+</style>
+</head>
+<body>
+
+<div class="d">
+ <ul class="m-lista" aria-label="Comensales de la mesa 7">
+  <li class="m-fila" data-estado="pagado"><span class="m-avatar" data-color="1">A</span><div><p class="m-fila__nombre">Ana</p><p class="m-fila__detalle">Tacos, ½ Nachos, ⅓ Postre · pagó 9:34 p. m.</p></div><span class="m-estado m-estado--grande m-estado--pagado"><span data-icono="pagado"></span>Pagado</span><span class="m-fila__monto m-monto">$203.50</span></li>
+  <li class="m-fila" data-estado="pendiente"><span class="m-avatar" data-color="2">B</span><div><p class="m-fila__nombre">Beto</p><p class="m-fila__detalle">Hamburguesa, ½ Nachos, ⅓ Postre · vence en 6:12</p></div><span class="m-estado m-estado--grande m-estado--pendiente"><span data-icono="reloj"></span>Esperando pago</span><span class="m-fila__monto m-monto">$236.50</span></li>
+  <li class="m-fila" data-estado="faltante"><span class="m-avatar" data-color="3">C</span><div><p class="m-fila__nombre">Carla</p><p class="m-fila__detalle">Ensalada, ⅓ Postre · su cobro venció hace 2 min</p></div><span class="m-estado m-estado--grande m-estado--faltante"><span data-icono="alerta"></span>Vencido · falta</span><span class="m-fila__monto m-monto">$143.00</span></li>
+ </ul>
+ <p class="d-et">Otros estados (ejemplos ilustrativos)</p>
+ <ul class="m-lista">
+  <li class="m-fila"><span class="m-avatar" data-color="4">D</span><div><p class="m-fila__nombre">Diego</p><p class="m-fila__detalle">Aún no genera su cobro</p></div><span class="m-estado m-estado--grande m-estado--neutro"><span data-icono="persona"></span>Eligiendo</span><span class="m-fila__monto m-monto">—</span></li>
+  <li class="m-fila" data-estado="cancelado"><span class="m-avatar" data-color="5">E</span><div><p class="m-fila__nombre">Eva</p><p class="m-fila__detalle">Cambió su selección; generará otro cobro</p></div><span class="m-estado m-estado--grande m-estado--cancelado"><span data-icono="cancelado"></span>Cancelado</span><span class="m-fila__monto m-monto">$98.00</span></li>
+  <li class="m-fila" data-estado="error"><span class="m-avatar" data-color="6">F</span><div><p class="m-fila__nombre">Fer</p><p class="m-fila__detalle">Su banco rechazó el pago; puede intentar otra vez</p></div><span class="m-estado m-estado--grande m-estado--error"><span data-icono="error"></span>Rechazado</span><span class="m-fila__monto m-monto">$121.50</span></li>
+  <li><button class="m-fila es-presionado" data-estado="pendiente"><span class="m-avatar" data-color="2">B</span><div><p class="m-fila__nombre">Beto</p><p class="m-fila__detalle">Presionada: abre el detalle</p></div><span class="m-estado m-estado--grande m-estado--pendiente"><span data-icono="reloj"></span>Esperando pago</span><span class="m-fila__monto m-monto">$236.50</span></button></li>
+  <li class="m-fila" aria-busy="true"><span class="m-esqueleto" style="width:40px;height:40px;border-radius:999px"></span><div style="display:grid;gap:6px"><span class="m-esqueleto" style="width:120px;height:22px"></span><span class="m-esqueleto" style="width:240px;height:16px"></span></div><span class="m-esqueleto" style="width:140px;height:34px"></span><span class="m-esqueleto" style="width:100px;height:30px"></span></li>
+ </ul>
+</div>
+<script>
+Mesa.pintarIconos();
+
+</script>
+</body>
+</html>

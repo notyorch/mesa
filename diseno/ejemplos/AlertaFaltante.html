@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../bundle.css">
+<script src="../bundle.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AlertaFaltante — Mesa</title>
+<style>
+.d { padding: var(--espacio-5); display: grid; gap: var(--espacio-5); }
+.d-fila { display: flex; flex-wrap: wrap; gap: var(--espacio-5); align-items: flex-start; }
+.d-caso { display: grid; gap: var(--espacio-2); align-content: start; }
+.d-col { width: 360px; display: grid; gap: var(--espacio-3); align-content: start; }
+.d-ancha { width: 520px; display: grid; gap: var(--espacio-3); align-content: start; }
+.d-et { margin: 0; font-size: 13px; line-height: 18px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--tinta-suave); }
+</style>
+</head>
+<body>
+
+<div class="d">
+ <div class="d-caso"><p class="d-et">Normal</p><section class="m-alerta" role="alert"><span data-icono="alerta"></span><p class="m-alerta__titulo">Faltante: Carla · $143.00</p><p class="m-alerta__texto">Su cobro venció hace 2 min. Otro comensal puede cubrirlo, o puedes cobrarlo en efectivo o tarjeta.</p><div class="m-alerta__acciones"><button class="m-boton m-boton--secundario m-boton--mesero"><span data-icono="efectivo"></span>Cobrar de forma tradicional</button></div></section></div>
+ <div class="d-caso"><p class="d-et">Presionado</p><section class="m-alerta" role="alert"><span data-icono="alerta"></span><p class="m-alerta__titulo">Faltante: Carla · $143.00</p><p class="m-alerta__texto">Su cobro venció hace 2 min. Otro comensal puede cubrirlo, o puedes cobrarlo en efectivo o tarjeta.</p><div class="m-alerta__acciones"><button class="m-boton m-boton--secundario m-boton--mesero es-presionado"><span data-icono="efectivo"></span>Cobrar de forma tradicional</button></div></section></div>
+ <div class="d-caso"><p class="d-et">Confirmar cómo se cobró</p><section class="m-alerta" role="alert"><span data-icono="alerta"></span><p class="m-alerta__titulo">¿Cómo cobraste los $143.00 de Carla?</p><p class="m-alerta__texto">Confírmalo solo cuando ya tengas el dinero.</p><div class="m-alerta__acciones"><div role="radiogroup" aria-label="Cómo lo cobraste" class="m-chips" style="width:100%"><button class="m-chip" role="radio" aria-checked="true"><span class="m-chip__marca"><span data-icono="check"></span></span><span data-icono="efectivo"></span>Efectivo</button><button class="m-chip" role="radio" aria-checked="false"><span class="m-chip__marca"><span data-icono="check"></span></span><span data-icono="tarjeta"></span>Tarjeta</button></div><button class="m-boton m-boton--primario m-boton--mesero">Ya cobré $143.00</button><button class="m-boton m-boton--fantasma m-boton--mesero">Cancelar</button></div></section></div>
+ <div class="d-caso"><p class="d-et">Registrando</p><section class="m-alerta" role="alert"><span data-icono="alerta"></span><p class="m-alerta__titulo">Faltante: Carla · $143.00</p><p class="m-alerta__texto">Su cobro venció hace 2 min. Otro comensal puede cubrirlo, o puedes cobrarlo en efectivo o tarjeta.</p><div class="m-alerta__acciones"><button class="m-boton m-boton--primario m-boton--mesero" aria-busy="true"><span class="m-giro" aria-hidden="true"></span>Registrando…</button></div></section></div>
+ <div class="d-caso"><p class="d-et">Resuelto</p><section class="m-alerta" data-estado="resuelto" role="status"><span data-icono="pagado"></span><p class="m-alerta__titulo">Faltante cobrado en efectivo · $143.00</p><p class="m-alerta__texto">La parte de Carla ya cuenta para cerrar la mesa.</p><div class="m-alerta__acciones"></div></section></div>
+ <div class="d-caso"><p class="d-et">Error</p><section class="m-alerta" data-estado="error" role="alert"><span data-icono="error"></span><p class="m-alerta__titulo">No se registró el cobro</p><p class="m-alerta__texto">Revisa tu conexión e intenta otra vez. La mesa sigue abierta.</p><div class="m-alerta__acciones"><button class="m-boton m-boton--primario m-boton--mesero">Reintentar</button></div></section></div>
+ <span class="m-insignia-pendiente"><span data-icono="alerta"></span>Pendiente: cómo registra el backend el cobro tradicional para el cierre (R6)</span>
+</div>
+<script>
+Mesa.pintarIconos();
+
+</script>
+</body>
+</html>

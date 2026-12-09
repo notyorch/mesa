@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../bundle.css">
+<script src="../bundle.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BarraProgreso — Mesa</title>
+<style>
+.d { padding: var(--espacio-5); display: grid; gap: var(--espacio-5); }
+.d-fila { display: flex; flex-wrap: wrap; gap: var(--espacio-5); align-items: flex-start; }
+.d-caso { display: grid; gap: var(--espacio-2); align-content: start; }
+.d-col { width: 360px; display: grid; gap: var(--espacio-3); align-content: start; }
+.d-ancha { width: 520px; display: grid; gap: var(--espacio-3); align-content: start; }
+.d-et { margin: 0; font-size: 13px; line-height: 18px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--tinta-suave); }
+</style>
+</head>
+<body>
+
+<div class="d"><div class="d-fila">
+ <div class="d-col">
+  <div class="d-caso"><p class="d-et">Comensal (después de pagar)</p><div class="m-progreso"><div class="m-progreso__cabeza"><p class="m-progreso__falta m-monto">Falta $379.50</p><span class="m-nota m-monto">Pagado $203.50 de $583.00 · 35%</span></div><div class="m-progreso__pista" role="progressbar" aria-label="Pago de la mesa" aria-valuemin="0" aria-valuemax="58300" aria-valuenow="20350" aria-valuetext="Pagado $203.50 de $583.00. Falta $379.50."><span class="m-progreso__pagado" style="width:34.91%"></span><span class="m-progreso__espera" style="width:40.57%"></span></div><ul class="m-progreso__leyenda"><li><span class="m-muestra m-muestra--pagado"></span>Pagado $203.50</li><li><span class="m-muestra m-muestra--espera"></span>En espera $236.50</li><li><span class="m-muestra m-muestra--falta"></span>Sin cobro $143.00</li></ul></div></div>
+  <div class="d-caso"><p class="d-et">Nadie ha pagado</p><div class="m-progreso"><div class="m-progreso__cabeza"><p class="m-progreso__falta m-monto">Falta $583.00</p><span class="m-nota m-monto">Pagado $0.00 de $583.00 · 0%</span></div><div class="m-progreso__pista" role="progressbar" aria-label="Pago de la mesa" aria-valuemin="0" aria-valuemax="58300" aria-valuenow="0" aria-valuetext="Pagado $0.00 de $583.00. Falta $583.00."><span class="m-progreso__pagado" style="width:0.00%"></span><span class="m-progreso__espera" style="width:0.00%"></span></div><ul class="m-progreso__leyenda"><li><span class="m-muestra m-muestra--pagado"></span>Pagado $0.00</li><li><span class="m-muestra m-muestra--espera"></span>En espera $0.00</li><li><span class="m-muestra m-muestra--falta"></span>Sin cobro $583.00</li></ul></div></div>
+  <div class="d-caso"><p class="d-et">Cargando</p><div class="m-progreso" aria-busy="true"><span class="m-esqueleto" style="width:60%;height:30px"></span><span class="m-esqueleto" style="height:16px;border-radius:999px"></span></div></div>
+ </div>
+ <div class="d-ancha">
+  <div class="d-caso"><p class="d-et">Mesero</p><div class="m-progreso m-progreso--mesero"><div class="m-progreso__cabeza"><p class="m-progreso__falta m-monto">Falta $379.50</p><span class="m-nota m-monto">Pagado $203.50 de $583.00 · 35%</span></div><div class="m-progreso__pista" role="progressbar" aria-label="Pago de la mesa" aria-valuemin="0" aria-valuemax="58300" aria-valuenow="20350" aria-valuetext="Pagado $203.50 de $583.00. Falta $379.50."><span class="m-progreso__pagado" style="width:34.91%"></span><span class="m-progreso__espera" style="width:40.57%"></span></div><ul class="m-progreso__leyenda"><li><span class="m-muestra m-muestra--pagado"></span>Pagado $203.50</li><li><span class="m-muestra m-muestra--espera"></span>En espera $236.50</li><li><span class="m-muestra m-muestra--falta"></span>Sin cobro $143.00</li></ul></div></div>
+  <div class="d-caso"><p class="d-et">Completa (100%)</p><div class="m-progreso m-progreso--mesero" data-estado="completo"><div class="m-progreso__cabeza"><p class="m-progreso__falta m-monto">Falta $0.00</p><span class="m-nota m-monto">Pagado $583.00 de $583.00 · 100%</span></div><div class="m-progreso__pista" role="progressbar" aria-label="Pago de la mesa" aria-valuemin="0" aria-valuemax="58300" aria-valuenow="58300" aria-valuetext="Pagado $583.00 de $583.00. Falta $0.00."><span class="m-progreso__pagado" style="width:100.00%"></span><span class="m-progreso__espera" style="width:0.00%"></span></div><ul class="m-progreso__leyenda"><li><span class="m-muestra m-muestra--pagado"></span>Pagado $583.00</li><li><span class="m-muestra m-muestra--espera"></span>En espera $0.00</li><li><span class="m-muestra m-muestra--falta"></span>Sin cobro $0.00</li></ul></div></div>
+ </div>
+</div></div>
+<script>
+Mesa.pintarIconos();
+
+</script>
+</body>
+</html>

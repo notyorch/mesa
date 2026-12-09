@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../bundle.css">
+<script src="../bundle.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cobro — Mesa</title>
+<style>
+.d { padding: var(--espacio-5); display: grid; gap: var(--espacio-5); }
+.d-fila { display: flex; flex-wrap: wrap; gap: var(--espacio-5); align-items: flex-start; }
+.d-caso { display: grid; gap: var(--espacio-2); align-content: start; }
+.d-col { width: 360px; display: grid; gap: var(--espacio-3); align-content: start; }
+.d-ancha { width: 520px; display: grid; gap: var(--espacio-3); align-content: start; }
+.d-et { margin: 0; font-size: 13px; line-height: 18px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--tinta-suave); }
+</style>
+</head>
+<body>
+
+<div class="d">
+ <span class="m-insignia-pendiente"><span data-icono="alerta"></span>Pendiente: canal de pago (QR, push o enlace) según lo que confirme el API de Pey</span>
+ <div class="d-fila">
+  <div class="d-caso d-col"><p class="d-et">Esperando pago (cuenta regresiva real)</p><section class="m-cobro"><p class="m-nota">Tu cobro · Mesa 7</p><p class="m-cobro__monto m-monto">$203.50 <span class="movil-etiqueta">MXN</span></p><div class="m-cuenta" id="c-a"><div class="m-cuenta__fila"><span data-icono="reloj"></span>Esperando tu pago</div><div class="m-cuenta__fila"><span class="m-cuenta__vence">Vence en</span><span class="m-cuenta__tiempo" role="timer" id="t-a">9:41</span></div><div class="m-cuenta__pista"><div class="m-cuenta__avance" id="b-a" style="width:97%"></div></div></div><div class="m-cobro__acciones"><a class="m-boton m-boton--primario m-boton--grande" href="#"><span data-icono="banco"></span>Pagar con mi banco</a><button class="m-boton m-boton--secundario"><span data-icono="copiar"></span>Copiar enlace de pago</button><button class="m-boton m-boton--fantasma"><span data-icono="qr"></span>Mostrar QR para otro celular</button></div><p class="m-nota">Paga con CoDi desde la app de tu banco. Si no pagas a tiempo, no se te cobra nada.</p></section></div>
+  <div class="d-caso d-col"><p class="d-et">QR para otro celular</p><section class="m-cobro"><p class="m-nota">Tu cobro · Mesa 7</p><p class="m-cobro__monto m-monto">$203.50 <span class="movil-etiqueta">MXN</span></p><div class="m-cuenta" id="c-b"><div class="m-cuenta__fila"><span data-icono="reloj"></span>Esperando tu pago</div><div class="m-cuenta__fila"><span class="m-cuenta__vence">Vence en</span><span class="m-cuenta__tiempo" role="timer" id="t-b">9:41</span></div><div class="m-cuenta__pista"><div class="m-cuenta__avance" id="b-b" style="width:97%"></div></div></div><div class="m-qr" id="qr-b"></div><p class="m-nota">Escanéalo desde la app de tu banco en otro celular.</p><div class="m-cobro__acciones"><a class="m-boton m-boton--primario m-boton--grande" href="#"><span data-icono="banco"></span>Pagar con mi banco</a><button class="m-boton m-boton--secundario"><span data-icono="copiar"></span>Copiar enlace de pago</button><button class="m-boton m-boton--fantasma"><span data-icono="cerrar"></span>Ocultar QR</button></div><p class="m-nota">Paga con CoDi desde la app de tu banco. Si no pagas a tiempo, no se te cobra nada.</p></section></div>
+  <div class="d-caso d-col"><p class="d-et">Menos de 2 minutos</p><section class="m-cobro"><p class="m-nota">Tu cobro · Mesa 7</p><p class="m-cobro__monto m-monto">$203.50 <span class="movil-etiqueta">MXN</span></p><div class="m-cuenta" data-urgente="true" id="c-c"><div class="m-cuenta__fila"><span data-icono="alerta"></span>Quedan menos de 2 minutos</div><div class="m-cuenta__fila"><span class="m-cuenta__vence">Vence en</span><span class="m-cuenta__tiempo" role="timer" id="t-c">9:41</span></div><div class="m-cuenta__pista"><div class="m-cuenta__avance" id="b-c" style="width:18%"></div></div></div><div class="m-cobro__acciones"><a class="m-boton m-boton--primario m-boton--grande" href="#"><span data-icono="banco"></span>Pagar con mi banco</a><button class="m-boton m-boton--secundario"><span data-icono="copiar"></span>Copiar enlace de pago</button><button class="m-boton m-boton--fantasma"><span data-icono="qr"></span>Mostrar QR para otro celular</button></div><p class="m-nota">Paga con CoDi desde la app de tu banco. Si no pagas a tiempo, no se te cobra nada.</p></section></div>
+ </div>
+ <div class="d-fila">
+  <div class="d-caso d-col"><p class="d-et">Confirmando</p><section class="m-resultado m-resultado--espera" role="status"><span class="m-resultado__icono"><span class="m-giro" style="width:40px;height:40px;border-width:4px" aria-hidden="true"></span></span><h2 class="m-resultado__titulo">Confirmando tu pago…</h2><p class="m-resultado__texto">Tu banco ya lo procesó; en unos segundos aparece aquí.</p></section></div>
+  <div class="d-caso d-col"><p class="d-et">Pagado</p><section class="m-resultado m-resultado--pagado" role="status"><span class="m-resultado__icono"><span data-icono="check"></span></span><h2 class="m-resultado__titulo">¡Listo, pagaste tu parte!</h2><p class="m-resultado__texto">Pagaste <strong class="m-monto">$203.50</strong>. A la mesa le faltan <strong class="m-monto">$379.50</strong> para cerrarse.</p></section></div>
+  <div class="d-caso d-col"><p class="d-et">Vencido</p><section class="m-resultado m-resultado--vencido" role="alert"><span class="m-resultado__icono"><span data-icono="alerta"></span></span><h2 class="m-resultado__titulo">Tu cobro venció</h2><p class="m-resultado__texto">No se te cobró nada. Genera uno nuevo para pagar tu parte.</p><button class="m-boton m-boton--primario m-boton--grande">Generar un cobro nuevo</button></section></div>
+  <div class="d-caso d-col"><p class="d-et">Rechazado por el banco</p><section class="m-resultado m-resultado--error" role="alert"><span class="m-resultado__icono"><span data-icono="error"></span></span><h2 class="m-resultado__titulo">Tu banco rechazó el pago</h2><p class="m-resultado__texto">No se te cobró nada. Revisa tu saldo o intenta con otra cuenta.</p><button class="m-boton m-boton--primario m-boton--grande">Intentar de nuevo</button></section></div>
+ </div>
+</div>
+<script>
+Mesa.pintarIconos();
+
+['a','b','c'].forEach(function (k, i) {
+  var total = 600000, resta = k === 'c' ? 108000 : 581000;
+  Mesa.cuentaRegresiva(document.getElementById('t-' + k), Date.now() + resta, { total: total, barra: document.getElementById('b-' + k), contenedor: document.getElementById('c-' + k) });
+});
+document.getElementById('qr-b').innerHTML = Mesa.maquetaQR('cobro-ana-203.50');
+</script>
+</body>
+</html>

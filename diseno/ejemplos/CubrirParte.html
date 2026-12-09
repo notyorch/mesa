@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../bundle.css">
+<script src="../bundle.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CubrirParte — Mesa</title>
+<style>
+.d { padding: var(--espacio-5); display: grid; gap: var(--espacio-5); }
+.d-fila { display: flex; flex-wrap: wrap; gap: var(--espacio-5); align-items: flex-start; }
+.d-caso { display: grid; gap: var(--espacio-2); align-content: start; }
+.d-col { width: 360px; display: grid; gap: var(--espacio-3); align-content: start; }
+.d-ancha { width: 520px; display: grid; gap: var(--espacio-3); align-content: start; }
+.d-et { margin: 0; font-size: 13px; line-height: 18px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--tinta-suave); }
+</style>
+</head>
+<body>
+
+<div class="d">
+ <span class="m-insignia-pendiente"><span data-icono="alerta"></span>Pendiente: cubrir a otro contradice "nadie adelanta"; opcional hasta decidir</span>
+ <div class="d-fila">
+ <div class="d-col">
+  <div class="d-caso"><p class="d-et">Normal</p><section class="m-cubrir" aria-live="polite"><div class="m-cubrir__cabeza"><span data-icono="alerta"></span><span class="m-avatar" data-color="3">C</span><p class="m-cubrir__titulo">A Carla se le venció su cobro</p></div><p class="m-nota" style="color:var(--tinta)">Faltan <strong class="m-monto">$143.00</strong> para cerrar la mesa. Si nadie la cubre, el mesero la cobra en efectivo o tarjeta.</p><button class="m-boton m-boton--primario m-boton--grande">Cubrir esta parte · $143.00</button></section></div>
+  <div class="d-caso"><p class="d-et">Presionado</p><section class="m-cubrir" aria-live="polite"><div class="m-cubrir__cabeza"><span data-icono="alerta"></span><span class="m-avatar" data-color="3">C</span><p class="m-cubrir__titulo">A Carla se le venció su cobro</p></div><p class="m-nota" style="color:var(--tinta)">Faltan <strong class="m-monto">$143.00</strong> para cerrar la mesa. Si nadie la cubre, el mesero la cobra en efectivo o tarjeta.</p><button class="m-boton m-boton--primario m-boton--grande es-presionado">Cubrir esta parte · $143.00</button></section></div>
+  <div class="d-caso"><p class="d-et">Cargando</p><section class="m-cubrir" aria-live="polite"><div class="m-cubrir__cabeza"><span data-icono="alerta"></span><span class="m-avatar" data-color="3">C</span><p class="m-cubrir__titulo">A Carla se le venció su cobro</p></div><p class="m-nota" style="color:var(--tinta)">Faltan <strong class="m-monto">$143.00</strong> para cerrar la mesa. Si nadie la cubre, el mesero la cobra en efectivo o tarjeta.</p><button class="m-boton m-boton--primario m-boton--grande" aria-busy="true"><span class="m-giro" aria-hidden="true"></span>Generando tu cobro…</button></section></div>
+ </div>
+ <div class="d-col">
+  <div class="d-caso"><p class="d-et">Deshabilitado (otra persona lo está cubriendo)</p><section class="m-cubrir" aria-live="polite"><div class="m-cubrir__cabeza"><span data-icono="alerta"></span><span class="m-avatar" data-color="3">C</span><p class="m-cubrir__titulo">A Carla se le venció su cobro</p></div><p class="m-nota" style="color:var(--tinta)">Faltan <strong class="m-monto">$143.00</strong> para cerrar la mesa. Si nadie la cubre, el mesero la cobra en efectivo o tarjeta.</p><button class="m-boton m-boton--primario m-boton--grande" disabled>Cubrir esta parte · $143.00</button><p class="m-nota" style="color:var(--tinta)">Beto está cubriendo esta parte.</p></section></div>
+  <div class="d-caso"><p class="d-et">Error</p><section class="m-cubrir" aria-live="polite"><div class="m-cubrir__cabeza"><span data-icono="alerta"></span><span class="m-avatar" data-color="3">C</span><p class="m-cubrir__titulo">A Carla se le venció su cobro</p></div><p class="m-nota" style="color:var(--tinta)">Faltan <strong class="m-monto">$143.00</strong> para cerrar la mesa. Si nadie la cubre, el mesero la cobra en efectivo o tarjeta.</p><button class="m-boton m-boton--primario m-boton--grande">Reintentar</button><p class="m-ayuda m-ayuda--error" role="alert" style="margin:0"><span data-icono="error"></span>No pudimos generar el cobro. No se te cobró nada.</p></section></div>
+  <div class="d-caso"><p class="d-et">Cubierto</p><section class="m-cubrir" data-estado="cubierto" aria-live="polite"><div class="m-cubrir__cabeza"><span data-icono="pagado"></span><span class="m-avatar" data-color="3">C</span><p class="m-cubrir__titulo">¡Beto cubrió la parte de Carla!</p></div><p class="m-nota" style="color:var(--tinta)">La mesa ya no tiene faltantes.</p></section></div>
+ </div>
+ </div>
+</div>
+<script>
+Mesa.pintarIconos();
+
+</script>
+</body>
+</html>
