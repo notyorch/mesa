@@ -2,10 +2,10 @@
 
 Este archivo es la fuente de contexto para cualquier agente de IA (Kiro, Claude u otro) y para cualquier persona del equipo que trabaje en este repositorio. Léelo completo antes de escribir código o documentación.
 
-- **Versión actual:** 1.3 (8 de diciembre de 2026). Ver el historial de versiones al final de este archivo.
+- **Versión actual:** 1.4 (8 de diciembre de 2026). Ver el historial de versiones al final de este archivo.
 - **Última actualización:** 8 de diciembre de 2026, después de la llamada de arranque del equipo.
 - **Cómo versionar:** cada vez que alguien (persona o agente) modifique este archivo, debe subir la versión y agregar una fila a la tabla de la sección 14, diciendo qué cambió. Cambios menores (redacción, ortografía) suben el segundo número (1.1 → 1.2). Cambios de reglas, alcance, roles o plan suben el primero (1.x → 2.0).
-- **Estado del repo:** recién creado y vacío. Todavía no hay código ni stack definido.
+- **Estado del repo:** tiene `AGENTS.md`, `.gitignore` y el sistema de diseño en `diseno/`. Todavía no hay código ni stack definido.
 - **Idioma de trabajo:** español de México. La interfaz, la documentación y los commits van en español.
 - **Regla de oro:** si algo de este archivo contradice lo que te piden, pregunta antes de seguir. Lo marcado como **Propuesto** o **Pendiente** no está decidido; no lo presentes como acuerdo.
 
@@ -286,7 +286,7 @@ Fuentes: ayuda de Toast, Square y SpotOn; Qlub; Xataka (BBVA Grupo de gastos); E
 - **Repositorio:** https://github.com/notyorch/mesa (público). Rama principal: `main`. Lo administra Jorge.
 - **Tareas = issues de GitHub.** Jorge asigna el trabajo como issues. Antes de empezar, revisa los que tienes asignados: `gh issue list --assignee @me`.
 - **GitHub CLI:** instálalo (en Windows: `winget install --id GitHub.cli --source winget`) e inicia sesión con `gh auth login` (github.com, HTTPS, autenticación por navegador). Así Kiro u otro agente puede leer los issues y el contexto del proyecto.
-- **Propuesto, por confirmar:** una rama por issue (`issue-<número>-<descripcion-corta>`), commits en español que mencionen el issue (`Refs #12`), y pull request a `main` revisado por otra persona del equipo.
+- **Convenciones (confirmadas por Jorge, 8 dic):** una rama por issue (`issue-<número>-<descripcion-corta>`), commits en español que mencionen el issue (`Refs #12`), y pull request a `main` revisado por otra persona del equipo.
 - **Al probar una interfaz:** levanta el proyecto, pide la URL o el puerto local, revisa cómo se ve y pide cambios de uno en uno.
 - **Contexto de la llamada:** las notas, transcripciones y archivos de traspaso (como `contexto.md`) se comparten con el equipo; no se suben a este repositorio. `contexto.md` está en `.gitignore`.
 
@@ -354,3 +354,4 @@ Agrega una fila nueva al final con cada modificación. No borres filas anteriore
 | 1.1 | 2026-12-08 | Claude, a petición de Jorge | Se agregó este historial de versiones (sección 14), el número de versión en el encabezado y la regla de cómo versionar |
 | 1.2 | 2026-12-08 | Claude, a petición de Jorge | Se agregaron los usuarios de GitHub del equipo, el enfoque del video de Isa, los detalles del reglamento sobre la entrega a distancia, la primera lectura de la documentación de Pey, el dominio previsto y dos riesgos nuevos (acceso productivo y falta de ambiente de pruebas) |
 | 1.3 | 2026-12-08 | Claude, a petición de Jorge | Se agregó la referencia al brandbook y al sistema de diseño en `diseno/` (sección 5) y la regla de seguirlo en toda interfaz (sección 11) |
+| 1.4 | 2026-12-08 | Kiro, a petición de Jorge | Se confirmaron las convenciones de trabajo de la sección 10 (rama por issue, commits con `Refs #n`, PR revisado por otra persona) y se actualizó el estado del repo |
