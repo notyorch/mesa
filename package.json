@@ -1,0 +1,24 @@
+{
+  "name": "mesa",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Mesa: paga cada quien lo suyo con CoDi. Una cuenta por mesa.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/servidor.ts",
+    "dev": "node --watch src/servidor.ts",
+    "test": "node --test \"src/**/*.test.ts\"",
+    "tipos": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fastify/static": "^11.0.0",
+    "fastify": "^5.12.8"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "typescript": "^7.0.2"
+  }
+}

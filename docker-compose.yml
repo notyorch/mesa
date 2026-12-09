@@ -1,0 +1,15 @@
+services:
+  mesa:
+    build: .
+    ports:
+      - "3000:3000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DB_RUTA: /datos/mesa.db
+    volumes:
+      - mesa-datos:/datos
+
+volumes:
+  mesa-datos:

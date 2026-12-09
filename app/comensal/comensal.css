@@ -1,0 +1,7 @@
+.pantalla {
+  max-width: var(--ancho-comensal);
+  margin: 0 auto;
+  padding: var(--espacio-5) var(--espacio-4);
+  display: grid;
+  gap: var(--espacio-4);
+}

@@ -1,0 +1,7 @@
+.panel {
+  max-width: var(--ancho-mesero);
+  margin: 0 auto;
+  padding: var(--espacio-5);
+  display: grid;
+  gap: var(--espacio-4);
+}

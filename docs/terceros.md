@@ -1,0 +1,14 @@
+# Componentes de terceros
+
+Lista obligatoria para la entrega del hackatón (AGENTS.md §2.2 y §11). Agrega una fila cada vez que se use una librería, servicio o plantilla nueva.
+
+| Componente | Versión | Licencia | Para qué | Previo al hackatón |
+|---|---|---|---|---|
+| [Node.js](https://nodejs.org/) | 24 | MIT | Entorno de ejecución; incluye `node:sqlite` y `node:test` | Sí |
+| [Fastify](https://fastify.dev/) | 5.x | MIT | Servidor HTTP | Sí |
+| [@fastify/static](https://github.com/fastify/fastify-static) | 11.x | MIT | Servir `diseno/` y las apps estáticas | Sí |
+| [TypeScript](https://www.typescriptlang.org/) | 7.x | Apache-2.0 | Revisión de tipos (solo desarrollo) | Sí |
+| [@types/node](https://github.com/DefinitelyTyped/DefinitelyTyped) | 24.x | MIT | Tipos de Node (solo desarrollo) | Sí |
+| [Bricolage Grotesque](https://fonts.google.com/specimen/Bricolage+Grotesque) y [Figtree](https://fonts.google.com/specimen/Figtree) | — | SIL OFL | Tipografías, cargadas por `diseno/bundle.css` desde Google Fonts | Sí |
+
+El sistema de diseño (`diseno/`) lo hizo el equipo durante el hackatón, sin librerías externas.
