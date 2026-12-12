@@ -18,3 +18,10 @@ El sistema de diseño (`diseno/`) lo hizo el equipo durante el hackatón, sin li
 | Componente (panel del mesero) | Versión | Licencia | Para qué | Previo al hackatón |
 |---|---|---|---|---|
 | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (Kazuhiko Arase) | 2.0.4 | MIT | Dibuja el QR de la mesa en el navegador, sin servicios externos. Copia sin cambios en `app/panel/vendor/qrcode.js`, con su licencia en `app/panel/vendor/LICENSE-qrcode-generator.txt` | No |
+
+| Componente (adiciones de la entrega) | Versión | Licencia | Para qué | Previo al hackatón |
+|---|---|---|---|---|
+| [Google Fonts](https://fonts.google.com/) (servicio de entrega de tipografías) | — | Términos de Google Fonts; las fuentes son SIL OFL 1.1 | `diseno/bundle.css` importa Bricolage Grotesque y Figtree desde `fonts.googleapis.com`; las dos apps hacen esa petición al abrirse | Sí |
+| [GitHub](https://github.com/) y GitHub Actions | — | Términos de GitHub | Repositorio público `notyorch/mesa`, issues y el flujo de CI (`.github/workflows/`) | Sí |
+| Generador de QR del comensal (`app/comensal/qr.js`) | — | Código propio del equipo | Dibuja el QR del cobro sin librerías; se hizo durante el hackatón (no es de terceros; se anota para distinguirlo de `qrcode-generator`) | No |
+| [Docker](https://www.docker.com/) y la imagen `node:24-slim` (`Dockerfile`, `docker-compose.yml`) | 24 | Imagen oficial de Node (MIT) | Definidos para un despliegue futuro; aún sin usar en ningún servidor | Sí |
