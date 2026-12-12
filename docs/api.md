@@ -1,0 +1,204 @@
+# API de Mesa · contrato congelado v1
+
+Contrato entre el backend (`src/api/`), las dos interfaces (`app/comensal/`, `app/panel/`) y el cliente de Pey (`src/pey/`). Reglas de negocio: `AGENTS.md` §3. Los cambios se anotan en el [registro de cambios](#registro-de-cambios) del final; no se cambia nada sin anotarlo.
+
+## Convenciones
+
+- Todo bajo `/api`, JSON UTF-8. Dinero **siempre en centavos enteros** (`montoCentavos`, nunca decimales). La propina va en puntos base (`propinaBps`: 1000 = 10 %, 0 = sin propina, máximo 10000).
+- Fechas en ISO 8601 UTC (`2026-12-12T18:30:00.000Z`).
+- El navegador **no calcula partes**: pide la cuenta al backend (`cuenta` en las respuestas).
+- Errores: código HTTP y cuerpo `{ "error": "texto para mostrar, en español", "codigo": "snake_case" }`. Los demás campos del cuerpo (por ejemplo `faltaCentavos`) dependen del código y se listan abajo.
+- IDs: cadenas opacas de 8 caracteres (`[A-Za-z0-9_-]`). La mesa demo usa ids legibles (`demo`, `ana`, `beto`, `carla`).
+- **Rutas del mesero** (🔒): exigen la cabecera `X-Panel-Token: <valor de PANEL_TOKEN>`. Sin cabecera o con valor distinto: `401 token_invalido`. Si el servidor no tiene `PANEL_TOKEN` configurado: `503 panel_sin_configurar` (nunca queda abierto). Las rutas del comensal no llevan token.
+- Escrituras repetidas son idempotentes cuando se indica (`PUT`/`DELETE` de reclamos, `listo`, `cerrar`).
+
+### Códigos de error comunes
+
+| HTTP | `codigo` | Cuándo |
+|---|---|---|
+| 400 | `peticion_invalida` | Cuerpo o parámetro con forma o rango incorrecto (centavos no enteros, nombre vacío, `propinaBps` fuera de 0 a 10000…) |
+| 401 | `token_invalido` | Ruta 🔒 sin token o con token incorrecto |
+| 404 | `no_encontrado` | Mesa, artículo, comensal o cobro inexistente (o de otra mesa) |
+| 409 | `mesa_cerrada` | La mesa ya cerró (R6); solo se puede leer |
+| 409 | `seleccion_bloqueada` | El comensal ya tocó "Listo" (R9); debe `desbloquear` antes de editar |
+| 409 | `cobro_pagado_bloquea` | El cambio alteraría el monto de un comensal cuyo cobro ya está pagado o cubierto |
+| 409 | `articulo_para_la_mesa` | Se intentó reclamar un artículo marcado "para toda la mesa" |
+| 409 | `limite_alcanzado` | Máximo 200 artículos y 30 comensales por mesa |
+| 502 | `pey_no_disponible` | El puerto de cobros falló al crear el cobro; el cobro queda `error` y el comensal vuelve a no estar "Listo" |
+
+## Modelo
+
+**Mesa.estado**: `abierta` (se captura y se elige) → `pagando` (al menos un comensal está "Listo") → `cerrada` (R6). `pagando` vuelve a `abierta` si todos desbloquean. `cerrada` es final.
+
+**Cobro.estado** (un Mensaje de Cobro CoDi con monto fijo, R5):
+
+| De | A | Cuándo |
+|---|---|---|
+| (nuevo) | `pendiente` | "Listo" o "cubrir": se crea el cobro y se pide al puerto |
+| `pendiente` | `pagado` | `registrarPago` (webhook) |
+| `pendiente` | `expirado` | Pasan 10 min sin pago (R7, lo hace Mesa) o el webhook avisa que expiró |
+| `pendiente` | `cancelado` | El comensal desbloquea o cambia la cuenta (R9) |
+| `pendiente` | `error` | El puerto o Pey lo rechazan |
+| `expirado`, `cancelado`, `error` | `pagado` | Pago tardío (llegó el webhook después). Si ese dinero ya no hace falta queda `requiereReembolso: true` y **no cuenta** para R6 |
+
+Un comensal tiene a lo sumo **un cobro vigente propio** (el último que no esté `cancelado` y no sea de cobertura). Los cobros de cobertura (`cubreCobroId` distinto de `null`) los paga quien cubre, por la parte de otro.
+
+**Cobertura de un faltante (R7)**: un cobro vigente `expirado` o `error` es un *faltante*. Se cubre de dos maneras: (a) otro comensal (o el mismo) llama `cubrir` y se crea un cobro nuevo con `cubreCobroId`; (b) el mesero lo cobra a la manera tradicional (`tradicional`: `efectivo` o `tarjeta`). Un faltante tiene como mucho una cobertura activa. Si el cobro de cobertura expira, falla o se cancela, la cobertura se anula y el faltante vuelve a quedar libre.
+
+**R6 (cierre)**: la mesa cierra sola cuando **todos** los comensales están "Listo" y la parte de cada uno quedó satisfecha: su cobro vigente `pagado` (y no `requiereReembolso`), o su faltante cubierto (cobro de cobertura `pagado` o cobro tradicional registrado). Equivale a que lo cubierto sume el total de la cuenta más propinas. Un comensal sin consumo y con propina 0 (total 0) no genera cobro y cuenta como satisfecho al tocar "Listo".
+
+**Snapshot (R9)**: al tocar "Listo" se guardan consumo, propina y total del comensal (`snapshot*` en el cobro). Cualquier cambio que altere ese total (reclamos o propina de otros, artículos, comensales nuevos, "para toda la mesa") **cancela el cobro pendiente y desbloquea** al comensal para que vuelva a tocar "Listo" (SSE: `cobro_cancelado` y `comensal_desbloqueado`). Si el cambio alteraría el monto de alguien que ya pagó o está cubierto, se rechaza con `409 cobro_pagado_bloquea` y no se cambia nada.
+
+**Expiración (R7)**: cada cobro vence 10 min (`PLAZO_COBRO_MS`, 600000) después de crearse. Mesa lo marca `expirado` y lo cancela en el puerto. El estado se actualiza al leer la mesa y cada 30 s en el servidor.
+
+## Objetos
+
+```jsonc
+// Cobro (público: sin enlace ni QR ni id de Pey)
+{ "id": "k3J9xQ2a", "comensalId": "ana", "montoCentavos": 20350,
+  "consumoCentavos": 18500, "propinaCentavos": 1850,
+  "estado": "pendiente",            // pendiente | pagado | expirado | cancelado | error
+  "cubreCobroId": null,             // id del cobro expirado que este cobro cubre
+  "requiereReembolso": false,
+  "expiraEn": "2026-12-12T18:40:00.000Z", "creadoEn": "…", "pagadoEn": null }
+// CobroPropio (solo en la vista del comensal): lo anterior más
+{ "enlace": "https://…" , "qr": "…" }   // ambos pueden ser null (puerto por omisión)
+
+// Faltante
+{ "cobroId": "k3J9xQ2a", "comensalId": "beto", "montoCentavos": 23650,
+  "cobertura": null }               // o { "tipo": "comensal", "comensalId": "carla", "cobroId": "…" }
+                                    // o { "tipo": "tradicional", "metodo": "efectivo" }
+```
+
+`cuenta` es la salida de `calcularCuenta` (`src/reglas/cuenta.ts`): `{ comensales: [{ comensalId, consumoCentavos, propinaBps, propinaCentavos, totalCentavos, partes: [{ articuloId, nombre, montoCentavos, origen, entre }] }], consumoCentavos, propinaCentavos, totalCentavos }`. `origen`: `reclamado` (R1), `mesa` ("para toda la mesa", R2) o `sin_reclamar` (se reparte entre todos, R3). Sin comensales, `comensales` va vacío y los totales en 0.
+
+## Rutas del mesero 🔒
+
+### `POST /api/mesas` · abrir mesa
+Petición: `{ "nombre": "Mesa 4", "articulos": [{ "nombre": "Tacos", "montoCentavos": 12000 }] }` (`articulos` opcional).
+`201`: `{ "mesa": {id, nombre, estado, creadaEn, cerradaEn}, "articulos": [...], "rutaComensal": "/m/<id>" }`. El QR de la mesa apunta a `rutaComensal`.
+
+### `POST /api/mesas/:mesa/articulos` · capturar artículo
+Petición: `{ "nombre": "Nachos", "montoCentavos": 9000 }` (monto entero ≥ 0, ≤ 10 000 000). `201`: `{ "articulo": {id, nombre, montoCentavos, paraTodaLaMesa} }`. Errores: `mesa_cerrada`, `cobro_pagado_bloquea`, `limite_alcanzado`.
+
+### `PATCH /api/mesas/:mesa/articulos/:articulo` · corregir artículo
+Petición: `{ "nombre"?: "…", "montoCentavos"?: 9500 }`. `200`: `{ "articulo": {…} }`. Mismos errores.
+
+### `DELETE /api/mesas/:mesa/articulos/:articulo`
+`200`: `{ "ok": true }`. Borra también sus reclamos. Mismos errores.
+
+### `POST /api/mesas/:mesa/cobros/:cobro/tradicional` · faltante cobrado a la manera tradicional (R7)
+Petición: `{ "metodo": "efectivo" | "tarjeta" }`. `:cobro` debe ser un faltante vigente (`expirado` o `error`) sin cobertura activa. `200`: `{ "faltante": {…}, "mesaCerrada": false }`. Errores: `faltante_invalido` (409: el cobro no es un faltante o ya está cubierto), `mesa_cerrada`. Evento SSE `faltante_cubierto` y, si completa el 100 %, `mesa_cerrada`.
+
+### `POST /api/mesas/:mesa/cerrar` · cierre R6
+Sin cuerpo. Cierra solo si R6 se cumple (idempotente: si ya está cerrada responde `200`). `200`: `{ "mesa": {…}, "cerrada": true }`. Si no: `409 mesa_no_cubierta` con `faltaCentavos`. El cierre también ocurre solo cuando `registrarPago` o `tradicional` completan el 100 %.
+
+## Rutas del comensal (sin token)
+
+### `GET /api/mesas/:mesa` · estado de la mesa (público)
+`200`:
+```jsonc
+{ "mesa": { "id", "nombre", "estado", "creadaEn", "cerradaEn" },
+  "articulos":  [{ "id", "nombre", "montoCentavos", "paraTodaLaMesa" }],
+  "comensales": [{ "id", "nombre", "orden", "listo", "propinaBps" }],
+  "reclamos":   [{ "comensalId", "articuloId" }],     // en orden de reclamo (R8)
+  "cuenta": { … },                                    // ver Objetos
+  "cobros":     [ Cobro ],                            // todos, también cancelados
+  "faltantes":  [ Faltante ],
+  "pagadoCentavos": 0, "faltaCentavos": 58300, "cerrada": false }
+```
+`404 no_encontrado`. Compatible con la versión anterior (mismos campos, más los nuevos).
+
+### `POST /api/mesas/:mesa/comensales` · unirse
+Petición: `{ "nombre": "Ana" }`. `201`: `{ "comensal": { id, nombre, orden, listo: false, propinaBps: 1000 } }`. El `id` es la identidad del comensal en ese celular (guárdalo en `localStorage`; no hay cuenta ni contraseña). Un comensal nuevo reparte lo no reclamado y lo "para toda la mesa" (R2, R3), así que puede cancelar cobros pendientes de otros (R9) o rechazarse con `cobro_pagado_bloquea`.
+
+### `GET /api/mesas/:mesa/comensales/:comensal` · vista propia
+`200`: `{ "comensal": {…}, "cuenta": CuentaComensal, "cobro": CobroPropio | null, "cobros": [CobroPropio], "mesa": { "id", "estado", "cerrada" } }`. `cobro` es el vigente; `cobros` incluye los de cobertura que este comensal pagó. Aquí (y solo aquí) van `enlace` y `qr`.
+
+### `PUT /api/mesas/:mesa/comensales/:comensal/reclamos/:articulo` · reclamar
+Sin cuerpo; idempotente. `200`: `{ "reclamos": [{ comensalId, articuloId }] }` (los de la mesa). Errores: `seleccion_bloqueada`, `articulo_para_la_mesa`, `cobro_pagado_bloquea`, `mesa_cerrada`.
+
+### `DELETE /api/mesas/:mesa/comensales/:comensal/reclamos/:articulo` · soltar
+Idempotente. Misma respuesta y errores (salvo `articulo_para_la_mesa`).
+
+### `PUT /api/mesas/:mesa/articulos/:articulo/para-toda-la-mesa` · marcar R2
+Petición: `{ "comensalId": "ana", "valor": true }` (`comensalId`: quien lo hace, debe existir). Marcar quita los reclamos del artículo; el monto se reparte entre todos. `200`: `{ "articulo": {…} }`. Errores: `cobro_pagado_bloquea`, `mesa_cerrada`.
+
+### `PUT /api/mesas/:mesa/comensales/:comensal/propina` · propina (R4)
+Petición: `{ "propinaBps": 1500 }`. `200`: `{ "comensal": {…}, "cuenta": CuentaComensal }`. Error `seleccion_bloqueada` si ya está "Listo".
+
+### `POST /api/mesas/:mesa/comensales/:comensal/listo` · "Listo" (R5, R9)
+Sin cuerpo. Calcula la cuenta, guarda el snapshot, bloquea la selección y pide el cobro al puerto. Idempotente: si ya estaba "Listo" responde `200` con el cobro vigente. `201` (nuevo) o `200`: `{ "comensal": {…}, "cuenta": CuentaComensal, "cobro": CobroPropio | null }` (`cobro` es `null` solo si el total es 0). Errores: `pey_no_disponible` (502), `mesa_cerrada`.
+
+### `POST /api/mesas/:mesa/comensales/:comensal/desbloquear` · editar de nuevo / regenerar (R9)
+Sin cuerpo. Cancela el cobro `pendiente` (también en el puerto) y quita el bloqueo; luego vuelve a tocar "Listo" para generar un cobro nuevo. `200`: `{ "comensal": {…}, "cobroCancelado": "<id>" | null }`. Errores: `cobro_pagado_bloquea` (409: su cobro ya está pagado o cubierto), `mesa_cerrada`. Si su cobro está `expirado` o `error` sin cubrir, desbloquear también es válido.
+
+### `POST /api/mesas/:mesa/cobros/:cobro/cubrir` · cubrir un faltante (R7)
+Petición: `{ "comensalId": "carla" }` (quien paga; puede ser el mismo del faltante). `:cobro` es un faltante vigente sin cobertura. Crea un cobro nuevo por el mismo monto, `cubreCobroId = :cobro`. `201`: `{ "cobro": CobroPropio, "faltante": {…} }`. Errores: `faltante_invalido` (409), `pey_no_disponible` (502), `mesa_cerrada`. Nota de producto: cubrir a otro genera una deuda privada entre ellos (AGENTS.md §3.3, pendiente).
+
+## Tiempo real · `GET /api/mesas/:mesa/eventos`
+
+Server-Sent Events (`text/event-stream`), sin token. Cada mensaje: `id: <n>`, `event: <nombre>`, `data: <json>`. Envía un comentario `: ping` cada 25 s. Al conectar emite `event: conectado`. Si se cae la conexión, `EventSource` reconecta solo; **al reconectar y al recibir cualquier evento, vuelve a pedir `GET /api/mesas/:mesa`** (los eventos son avisos, la fuente de verdad es el GET). No hay repetición de eventos perdidos.
+
+`data` siempre trae `{ "mesaId", "en": "<ISO>" }` más:
+
+| Evento | Campos extra |
+|---|---|
+| `conectado` | — |
+| `comensal_unido` | `comensalId`, `nombre` |
+| `reclamo_cambiado` | `comensalId`, `articuloId`, `reclamado` (bool) |
+| `articulo_cambiado` | `articuloId`, `accion` (`creado`/`editado`/`borrado`/`para_toda_la_mesa`/`sin_para_toda_la_mesa`) |
+| `propina_cambiada` | `comensalId`, `propinaBps` |
+| `listo` | `comensalId`, `cobroId` (o `null`) |
+| `comensal_desbloqueado` | `comensalId` |
+| `cobro_creado` | `cobroId`, `comensalId`, `montoCentavos`, `cubreCobroId` |
+| `cobro_pagado` | `cobroId`, `comensalId`, `requiereReembolso` |
+| `cobro_expirado` | `cobroId`, `comensalId` |
+| `cobro_cancelado` | `cobroId`, `comensalId`, `motivo` (`desbloqueo`/`cuenta_cambio`) |
+| `cobro_error` | `cobroId`, `comensalId` |
+| `faltante_cubierto` | `cobroId` (el faltante), `tipo` (`comensal`/`tradicional`), `comensalId?`, `cobroCoberturaId?`, `metodo?` |
+| `mesa_cerrada` | — |
+
+Los ocho primeros acordados son `comensal_unido`, `reclamo_cambiado`, `listo`, `cobro_creado`, `cobro_pagado`, `cobro_expirado`, `faltante_cubierto` y `mesa_cerrada`; el resto son avisos adicionales.
+
+## Puerto de cobros y webhook (para `src/pey/`)
+
+Definidos en `src/api/puertos.ts` y `src/api/servicio.ts`.
+
+```ts
+interface PuertoCobros {
+  crearCobro(p: { cobroId: string; mesaId: string; comensalId: string; comensalNombre: string;
+                  montoCentavos: number; concepto: string; expiraEn: string }): Promise<CobroCreado>;
+  cancelarCobro(p: { cobroId: string; peyId: string | null }): Promise<void>;
+}
+type CobroCreado = { peyId: string | null; enlace: string | null; qr: string | null };
+```
+
+- `crearCobro` debe lanzar si Pey rechaza; Mesa deja el cobro en `error` (502 al comensal). `cobroId` es la referencia de Mesa (úsala como idempotencia/referencia en Pey). `cancelarCobro` es de mejor esfuerzo: si lanza, Mesa lo registra y sigue; un pago posterior queda como `requiereReembolso`.
+- La implementación por omisión (`puertoSinPey`) deja el cobro `pendiente` sin referencia, enlace ni QR. **No es una integración con Pey** y no debe usarse en la demo.
+- Hook del webhook (idempotente, con el cierre R6 dentro):
+  `servicio.registrarPago(cobroId, eventoId, { montoCentavos? })` → `{ resultado: "aplicado" | "repetido" | "no_encontrado" | "monto_distinto", mesaCerrada: boolean }`. `eventoId` es el id del evento de Standard Webhooks; se guarda en `eventos_webhook` y un `eventoId` repetido devuelve `repetido` sin tocar nada. Si `montoCentavos` no coincide con el cobro, no se marca pagado (`monto_distinto`). Pago sobre un cobro `expirado`/`cancelado`/`error` ver Modelo.
+  `servicio.registrarFallo(cobroId, eventoId, "expirado" | "error" | "cancelado")` para avisos de Pey del mismo tipo.
+- Se obtiene el servicio por `crearApp(db, { puerto, panelToken, extensiones: [(app, servicio) => …] })`; las extensiones se registran encapsuladas (ahí va la ruta del webhook, con su propio parser de cuerpo crudo para verificar `webhook-signature`).
+
+## Ejemplo: mesa de AGENTS.md §3.4
+
+```text
+POST   /api/mesas  (🔒)  {"nombre":"Mesa 4","articulos":[{"nombre":"Tacos","montoCentavos":12000},{"nombre":"Hamburguesa","montoCentavos":15000},
+                          {"nombre":"Ensalada","montoCentavos":11000},{"nombre":"Nachos","montoCentavos":9000},{"nombre":"Postre","montoCentavos":6000}]}
+POST   /api/mesas/:m/comensales  {"nombre":"Ana"} / "Beto" / "Carla"
+PUT    …/comensales/ana/reclamos/tacos        PUT …/beto/reclamos/hamburguesa     PUT …/carla/reclamos/ensalada
+PUT    …/comensales/ana/reclamos/nachos       PUT …/beto/reclamos/nachos          (el postre queda sin reclamar: R3)
+POST   …/comensales/ana/listo   → 201 cobro 20350 (consumo 18500 + propina 1850)
+POST   …/comensales/beto/listo  → 201 cobro 23650 (21500 + 2150)
+POST   …/comensales/carla/listo → 201 cobro 14300 (13000 + 1300)
+(webhooks) registrarPago ×3 → R6: 20350 + 23650 + 14300 = 58300 → evento mesa_cerrada, mesa.estado = "cerrada"
+```
+
+Si el cobro de Carla vence a los 10 min: `cobro_expirado`; Ana llama `POST …/cobros/<cobroCarla>/cubrir {"comensalId":"ana"}` (cobro de 14300 con `cubreCobroId`); al pagarse, la mesa cierra. Si nadie cubre, el mesero cobra y llama `POST …/cobros/<cobroCarla>/tradicional {"metodo":"efectivo"}`.
+
+## Registro de cambios
+
+| Versión | Fecha | Cambio |
+|---|---|---|
+| v1 | 2026-12-12 | Contrato inicial congelado (issues #6 y #7). |
