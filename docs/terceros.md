@@ -14,3 +14,7 @@ Lista obligatoria para la entrega del hackatón (AGENTS.md §2.2 y §11). Agrega
 | [three.js](https://threejs.org/) | 0.187.0 | MIT | Animaciones del video (`video/animacion/vendor/three.module.js` y `three.core.js`, copiados del paquete npm `three`; licencia en `vendor/LICENSE-three`) | Sí |
 
 El sistema de diseño (`diseno/`) lo hizo el equipo durante el hackatón, sin librerías externas.
+
+| Componente (panel del mesero) | Versión | Licencia | Para qué | Previo al hackatón |
+|---|---|---|---|---|
+| [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (Kazuhiko Arase) | 2.0.4 | MIT | Dibuja el QR de la mesa en el navegador, sin servicios externos. Copia sin cambios en `app/panel/vendor/qrcode.js`, con su licencia en `app/panel/vendor/LICENSE-qrcode-generator.txt` | No |

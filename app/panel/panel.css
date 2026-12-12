@@ -1,7 +1,57 @@
-.panel {
-  max-width: var(--ancho-mesero);
-  margin: 0 auto;
-  padding: var(--espacio-5);
-  display: grid;
-  gap: var(--espacio-4);
-}
+/* Panel del mesero. Solo variables del brandbook (diseno/tokens.css); las clases m-* vienen de diseno/bundle.css. */
+[hidden] { display: none !important; }
+
+body { margin: 0; background: var(--fondo); color: var(--tinta); font-family: var(--font-ui); }
+.panel { min-height: 100vh; display: grid; align-content: start; }
+.panel > .tarjeta { margin: var(--espacio-7) auto; }
+.panel:focus { outline: none; } /* contenedor de la pantalla; el foco visible está en cada control */
+
+.tarjeta { width: min(100% - var(--espacio-6), 40rem); background: var(--superficie); border: 2px solid var(--linea-control); box-shadow: var(--sombra-2); border-radius: var(--radio-l); padding: var(--espacio-6); display: grid; gap: var(--espacio-5); }
+.tarjeta h1 { margin: 0; }
+.formulario { display: grid; gap: var(--espacio-4); }
+.fila-botones { display: flex; flex-wrap: wrap; gap: var(--espacio-3); align-items: center; }
+.ancho-total { width: 100%; }
+.boton-icono { padding: 0; width: var(--tactil-mesero); }
+.m-campo__caja { min-height: var(--tactil-mesero); }
+
+/* Barra superior */
+.panel__barra { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espacio-4); padding: var(--espacio-4) var(--espacio-6); border-bottom: 2px solid var(--linea-control); background: var(--superficie); }
+.panel__barra h1 { margin: 0; }
+.panel__barra .m-mesa__meta { margin: 0 auto 0 0; }
+
+/* Cuerpo: lista a la izquierda, cuenta a la derecha; con poco ancho la cuenta baja debajo de la lista */
+.panel__cuerpo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 24rem); gap: var(--espacio-6); padding: var(--espacio-6); align-items: start; max-width: var(--ancho-mesero); width: 100%; margin: 0 auto; box-sizing: border-box; }
+.panel__col { display: grid; gap: var(--espacio-5); min-width: 0; }
+@media (max-width: 1024px) { .panel__cuerpo { grid-template-columns: minmax(0, 1fr); padding: var(--espacio-4); } }
+
+/* "Falta $X" siempre visible arriba */
+.panel__progreso { position: sticky; top: 0; z-index: 5; background: var(--fondo); padding-block: var(--espacio-3); }
+.panel__avisos { display: grid; gap: var(--espacio-4); }
+.titulo-lista { margin: 0; font-family: var(--font-display); font-size: 26px; line-height: 30px; font-weight: 800; }
+.grupo-chips { display: flex; flex-wrap: wrap; gap: var(--espacio-3); }
+.grupo-chips .m-chip { display: inline-flex; align-items: center; gap: var(--espacio-2); min-height: var(--tactil-mesero); }
+
+/* La cuenta */
+.cuenta { background: var(--superficie); border: 2px solid var(--linea-control); box-shadow: var(--sombra-2); border-radius: var(--radio-l); padding: var(--espacio-5); display: grid; gap: var(--espacio-3); }
+.cuenta h2 { margin: 0; font-family: var(--font-display); font-size: 26px; line-height: 30px; font-weight: 800; }
+.cuenta__subtitulo { margin: 0; font-family: var(--font-display); font-size: 20px; line-height: 26px; font-weight: 800; }
+.cuenta__lista { display: grid; gap: var(--espacio-3); }
+.cuenta__articulo { display: grid; gap: var(--espacio-2); padding-bottom: var(--espacio-3); border-bottom: 2px solid var(--linea); }
+.cuenta__fila { display: grid; grid-template-columns: 1fr auto auto; gap: var(--espacio-3); align-items: center; font-size: 18px; line-height: 26px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.cuenta__fila > :last-child { font-weight: 700; text-align: right; min-width: 6ch; }
+.cuenta__acciones { display: flex; flex-wrap: wrap; gap: var(--espacio-2); }
+.cuenta__acciones .m-boton { padding: 0 var(--espacio-4); }
+.cuenta__suma { border-top: 2px solid var(--linea-control); padding-top: var(--espacio-3); display: grid; gap: var(--espacio-1); }
+.cuenta__suma .cuenta__fila:last-child { font-family: var(--font-display); font-size: 26px; line-height: 32px; font-weight: 800; }
+
+/* Avisos arriba a la derecha (el brandbook los pone ahí en el panel) */
+.m-avisos { top: var(--espacio-4); bottom: auto; left: auto; justify-items: end; max-width: 28rem; }
+.m-avisos .m-aviso { box-shadow: var(--sombra-flotante); background-color: var(--superficie); }
+
+/* QR de la mesa, en grande: negro sobre blanco con margen (el tamaño sigue a la pantalla) */
+.dialogo-qr { background: var(--superficie); color: var(--tinta); border: 2px solid var(--linea-control); box-shadow: var(--sombra-2); border-radius: var(--radio-l); padding: var(--espacio-6); width: min(100% - var(--espacio-6), 36rem); box-sizing: border-box; }
+.dialogo-qr[open] { display: grid; gap: var(--espacio-4); }
+.dialogo-qr::backdrop { background: var(--superficie-hundida); opacity: 0.85; }
+.dialogo-qr h2 { margin: 0; }
+.dialogo-qr .m-qr svg { width: min(60vmin, 100%); height: auto; aspect-ratio: 1; }
+.enlace-mesa { color: var(--primario); font-weight: 800; font-size: 20px; overflow-wrap: anywhere; text-align: center; }
