@@ -1,0 +1,43 @@
+// Selección del procesador de cobros según el entorno.
+
+import type { FastifyInstance } from "fastify";
+import type { PuertoCobros } from "../api/puertos.ts";
+import type { Servicio } from "../api/servicio.ts";
+import { crearPuertoPey } from "./cliente.ts";
+import { crearPuertoDoble, rutaPagoDoble } from "./doble.ts";
+import { rutaWebhookPey } from "./webhook.ts";
+
+export type Entorno = Record<string, string | undefined>;
+
+/** `real` por omisión. Un valor distinto de `real` con NODE_ENV=production es un error de arranque. */
+export function resolverModoPey(env: Entorno): "real" | "doble" {
+  const modo = env.PEY_MODO || "real";
+  if (modo !== "real" && modo !== "doble") throw new Error(`PEY_MODO inválido: "${modo}". Usa "real" o "doble".`);
+  if (modo !== "real" && env.NODE_ENV === "production") {
+    throw new Error("PEY_MODO debe ser real en producción: el doble simula cobros y no cumple el reglamento del hackatón.");
+  }
+  return modo;
+}
+
+export type ConfigPey = {
+  modo: "real" | "doble";
+  puerto: PuertoCobros;
+  extensiones: ((app: FastifyInstance, servicio: Servicio) => void | Promise<void>)[];
+  advertencias: string[];
+};
+
+export function configurarPey(env: Entorno, opciones: { buscarPorPeyId?: (peyId: string) => string | null } = {}): ConfigPey {
+  const modo = resolverModoPey(env);
+  const advertencias: string[] = [];
+  const secreto = env.PEY_WEBHOOK_SECRET;
+  const webhook = rutaWebhookPey({ secreto, buscarPorPeyId: opciones.buscarPorPeyId });
+  if (!secreto) advertencias.push("PEY_WEBHOOK_SECRET no está definido: POST /webhooks/pey responderá 503.");
+  if (modo === "doble") {
+    advertencias.push("PEY_MODO=doble: los cobros son SIMULADOS. No uses esto en la demo ni en producción.");
+    const puerto = crearPuertoDoble();
+    return { modo, puerto, extensiones: [webhook, rutaPagoDoble(puerto)], advertencias };
+  }
+  if (!env.PEY_API_KEY) advertencias.push("PEY_API_KEY no está definido: crear cobros fallará (502 al comensal).");
+  const puerto = crearPuertoPey({ apiKey: env.PEY_API_KEY, baseUrl: env.PEY_BASE_URL || undefined });
+  return { modo, puerto, extensiones: [webhook], advertencias };
+}

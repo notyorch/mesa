@@ -2,6 +2,8 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { abrirDb, sembrarPrueba } from "./db.ts";
 import { crearApp } from "./app.ts";
+import { configurarPey } from "./pey/config.ts";
+import { iniciarRelojExpiracion } from "./pey/reloj.ts";
 
 const puerto = Number(process.env.PORT ?? 3000);
 const host = process.env.HOST ?? "127.0.0.1";
@@ -16,9 +18,16 @@ if (process.env.SEMBRAR_PRUEBA !== "0") sembrarPrueba(db);
 const panelToken = process.env.PANEL_TOKEN || undefined;
 if (!panelToken) console.warn("PANEL_TOKEN no está definido: las rutas del mesero responderán 503.");
 
-const app = crearApp(db, { panelToken });
-// R7: cada 30 s vence lo que lleva más de 10 minutos pendiente.
-setInterval(() => app.servicio.expirarVencidos(), 30_000).unref();
+// Pey: modo real por omisión; el doble solo fuera de producción (lanza si no).
+const pey = configurarPey(process.env, {
+  buscarPorPeyId: (peyId) => (db.prepare("SELECT id FROM cobros WHERE pey_id = ?").get(peyId) as { id: string } | undefined)?.id ?? null,
+});
+for (const a of pey.advertencias) console.warn(a);
+console.log(`Pey: modo ${pey.modo}.`);
+
+const app = crearApp(db, { panelToken, puerto: pey.puerto, extensiones: pey.extensiones });
+// R7: al arrancar y cada 30 s vence lo que lleva más de 10 minutos pendiente.
+iniciarRelojExpiracion(app.servicio);
 
 await app.listen({ port: puerto, host });
 console.log(`Mesa lista en http://${host}:${puerto}  (comensal: /m/demo · mesero: /panel)`);

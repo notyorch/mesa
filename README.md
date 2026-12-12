@@ -19,7 +19,29 @@ Abre:
 
 Un solo servicio sirve todo. El diseño se carga desde `diseno/` en la ruta `/diseno/` sin copiarse. La mesa `demo` (Ana, Beto y Carla, caso de AGENTS.md §3.4) se siembra al arrancar en el archivo SQLite de `DB_PATH` (por omisión `data/mesa.db`). El contrato del API está en [`docs/api.md`](docs/api.md).
 
-Variables (copia `.env.example` a `.env`; Node no lo lee solo: usa `node --env-file=.env src/servidor.ts` o expórtalas): `PORT`, `HOST`, `DB_PATH`, `PANEL_TOKEN`, `SEMBRAR_PRUEBA`.
+Variables (copia `.env.example` a `.env`; Node no lo lee solo: usa `node --env-file=.env src/servidor.ts` o expórtalas): `PORT`, `HOST`, `DB_PATH`, `PANEL_TOKEN`, `SEMBRAR_PRUEBA` y las de Pey (sección siguiente).
+
+## Pey
+
+`src/pey/` implementa el puerto de cobros sobre el API de Pey ([`docs/pey.md`](docs/pey.md)) y recibe sus webhooks.
+
+| Variable | Qué es |
+|---|---|
+| `PEY_MODO` | `real` (por omisión) o `doble`. El doble **simula** los cobros y solo sirve para desarrollar; con `NODE_ENV=production` y `PEY_MODO` distinto de `real`, el servidor no arranca |
+| `PEY_API_KEY` | API key de Pey (Bearer). Solo en el entorno del servidor; nunca en el repo ni en logs |
+| `PEY_BASE_URL` | Opcional. Por omisión `https://api.pey.mx` (único ambiente documentado) |
+| `PEY_WEBHOOK_SECRET` | Secreto de firma del webhook (se ve al crear el webhook en el portal). Sin él, `POST /webhooks/pey` responde 503 |
+
+**Cómo funciona.** Al tocar "Listo", Mesa llama `POST /codi/qr` con el monto fijo del comensal, `expiration` de 600 s (R7; el mínimo de Pey es 360) y `metadata.cobroId`. El comensal recibe el `qrString`. Pey no permite cancelar: Mesa vence el cobro con su propio reloj (al arrancar y cada 30 s) y un pago tardío se concilia o queda `requiereReembolso`. Pey avisa a `POST /webhooks/pey`; Mesa verifica la firma Standard Webhooks (`webhook-id`, `webhook-timestamp`, `webhook-signature`, tolerancia de 5 min) sobre el cuerpo crudo, convierte el monto a centavos y llama a `registrarPago`, idempotente por `webhook-id`. Se registra el webhook en el portal de Pey con la URL pública `https://<tu-dominio>/webhooks/pey` (una API key solo puede tener un webhook).
+
+**Desarrollo sin Pey.** `PEY_MODO=doble npm run dev` genera cobros simulados (los logs dicen `[PEY DOBLE] SIMULADO`) y habilita `POST /dev/pey/pagar/:cobroId` para marcar un cobro como pagado.
+
+**Prueba real de $0.01 (la hace quien tenga la key; esto solo la describe).**
+
+1. Exporta `PEY_API_KEY` y `PEY_WEBHOOK_SECRET` en el entorno del servidor, con `PEY_MODO=real`, y registra en el portal la URL del webhook.
+2. Abre una mesa con un artículo de $0.01 y un comensal; toca "Listo". Debe aparecer el QR.
+3. Paga ese QR desde una app bancaria. En los logs debe verse `Webhook de Pey …: codi.qr.payment_received cobro … → aplicado` y la mesa pasa a `cerrada`.
+4. Verifica también: qué pasa al escanear un QR vencido, si un QR de monto fijo acepta un segundo pago, si llega webhook por un pago tardío y los encabezados de firma reales (lista completa en `docs/pey.md` §9).
 
 ## Comandos
 
@@ -36,6 +58,7 @@ Variables (copia `.env.example` a `.env`; Node no lo lee solo: usa `node --env-f
 | `src/datos/prueba.ts` | Datos de prueba compartidos (caso §3.4) |
 | `src/tipos.ts` | Entidades: mesa, artículo, comensal, reclamo, cobro |
 | `src/db.ts`, `src/app.ts`, `src/servidor.ts` | SQLite, rutas Fastify y arranque |
+| `src/pey/` | Cliente real de Pey, doble de desarrollo, webhook firmado y reloj de expiración |
 | `app/comensal/` | Web móvil del comensal (Bella) |
 | `app/panel/` | Panel del mesero (David) |
 | `diseno/` | Sistema de diseño compartido |
