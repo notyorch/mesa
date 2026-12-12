@@ -8,8 +8,12 @@ Requiere **Node 24** (usa `node:sqlite` y ejecuta TypeScript sin compilar).
 
 ```bash
 npm install
-npm run dev        # o: npm start
+PANEL_TOKEN=cualquier-valor PEY_MODO=doble npm run dev
 ```
+
+- `PANEL_TOKEN` es obligatorio para usar el panel: sin él, las rutas del mesero responden 503. Es el valor que escribes al abrir `/panel`.
+- `PEY_MODO=doble` simula los cobros (no llama a Pey). Sin él, el modo es `real` y "Listo" da 502 si no hay `PEY_API_KEY`. El doble rechaza arrancar si también defines `PEY_API_KEY` o `PEY_WEBHOOK_SECRET`. Para simular un pago: `POST /dev/pey/pagar/:cobroId`.
+- `npm run dev` carga `.env` si existe (copia `.env.example`); lo que exportes en la terminal tiene prioridad sobre el archivo.
 
 Abre:
 
@@ -19,7 +23,7 @@ Abre:
 
 Un solo servicio sirve todo. El diseño se carga desde `diseno/` en la ruta `/diseno/` sin copiarse. La mesa `demo` (Ana, Beto y Carla, caso de AGENTS.md §3.4) se siembra al arrancar en el archivo SQLite de `DB_PATH` (por omisión `data/mesa.db`). El contrato del API está en [`docs/api.md`](docs/api.md).
 
-Variables (copia `.env.example` a `.env`; Node no lo lee solo: usa `node --env-file=.env src/servidor.ts` o expórtalas): `PORT`, `HOST`, `DB_PATH`, `PANEL_TOKEN`, `SEMBRAR_PRUEBA` y las de Pey (sección siguiente).
+Variables (copia `.env.example` a `.env`; `npm run dev` lo carga solo; con `npm start` expórtalas o usa `node --env-file=.env src/servidor.ts`): `PORT`, `HOST`, `DB_PATH`, `PANEL_TOKEN`, `SEMBRAR_PRUEBA` y las de Pey (sección siguiente).
 
 ## Pey
 
