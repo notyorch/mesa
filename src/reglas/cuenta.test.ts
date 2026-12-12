@@ -119,3 +119,10 @@ test("rechaza montos con decimales, reclamos huérfanos y propinas inválidas", 
   assert.throws(() => calcularCuenta({ ...base, propinasBps: { ana: -1 } }));
   assert.throws(() => calcularCuenta({ ...base, comensales: [] }));
 });
+
+test("R2: un artículo marcado para toda la mesa se reparte entre todos, aunque tenga reclamos", () => {
+  const art = [{ id: "e", nombre: "Entrada", montoCentavos: 1000, paraTodaLaMesa: true }];
+  const c = calcularCuenta({ articulos: art, comensales: trio, reclamos: [{ comensalId: "beto", articuloId: "e" }] });
+  assert.deepEqual(c.comensales.map((x) => x.consumoCentavos), [334, 333, 333]); // R8: el sobrante al primero por orden
+  assert.equal(c.comensales[0]!.partes[0]!.origen, "mesa");
+});

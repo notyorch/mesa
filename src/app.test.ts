@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { abrirDb, sembrarPrueba } from "./db.ts";
 import { crearApp } from "./app.ts";
 
-const db = abrirDb();
+const db = abrirDb(":memory:");
 sembrarPrueba(db);
 const app = crearApp(db);
 

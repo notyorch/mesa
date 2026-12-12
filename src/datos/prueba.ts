@@ -1,7 +1,7 @@
 // Datos de prueba compartidos: el caso de AGENTS.md §3.4 (Ana, Beto y Carla), en centavos.
-import type { Articulo, Cobro, Comensal, Mesa, Reclamo } from "../tipos.ts";
+import type { Articulo, Comensal, Reclamo } from "../tipos.ts";
 
-export const mesaPrueba: Mesa = { id: "demo", nombre: "Mesa 4", estado: "abierta" };
+export const mesaPrueba = { id: "demo", nombre: "Mesa 4" };
 
 export const articulosPrueba: Articulo[] = [
   { id: "tacos", nombre: "Tacos", montoCentavos: 12000 },
@@ -24,10 +24,4 @@ export const reclamosPrueba: Reclamo[] = [
   { comensalId: "carla", articuloId: "ensalada" },
   { comensalId: "ana", articuloId: "nachos" },
   { comensalId: "beto", articuloId: "nachos" },
-];
-
-// Estados variados para que el panel muestre cada caso.
-export const cobrosPrueba: Cobro[] = [
-  { id: "cobro-ana", comensalId: "ana", montoCentavos: 20350, estado: "pagado" },
-  { id: "cobro-beto", comensalId: "beto", montoCentavos: 23650, estado: "pendiente" },
 ];

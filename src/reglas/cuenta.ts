@@ -83,13 +83,14 @@ export function calcularCuenta(entrada: EntradaCuenta): Cuenta {
 
   for (const art of articulos) {
     // Quienes reclamaron, sin repetir y en orden de reclamo.
-    const duenos = [...new Set(reclamos.filter((r) => r.articuloId === art.id).map((r) => r.comensalId))];
+    // R2: "para toda la mesa" ignora los reclamos y entra todo el mundo.
+    const duenos = art.paraTodaLaMesa ? [] : [...new Set(reclamos.filter((r) => r.articuloId === art.id).map((r) => r.comensalId))];
     const nadie = duenos.length === 0;
     const participantes = nadie ? ordenados.map((c) => c.id) : duenos;
     const k = participantes.length;
     const base = Math.floor(art.montoCentavos / k);
     const sobrante = art.montoCentavos - base * k;
-    const origen = nadie ? "sin_reclamar" : k === comensales.length ? "mesa" : "reclamado";
+    const origen = art.paraTodaLaMesa ? "mesa" : nadie ? "sin_reclamar" : k === comensales.length ? "mesa" : "reclamado";
 
     participantes.forEach((id, i) => {
       const parte = base + (i === 0 ? sobrante : 0);

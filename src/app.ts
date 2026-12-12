@@ -1,17 +1,50 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import Fastify from "fastify";
+import Fastify, { type FastifyInstance } from "fastify";
 import fastifyStatic from "@fastify/static";
 import type { DatabaseSync } from "node:sqlite";
-import { leerMesa } from "./db.ts";
-import { calcularCuenta, faltanteCentavos } from "./reglas/cuenta.ts";
+import { ErrorApi } from "./api/errores.ts";
+import { puertoSinPey, type PuertoCobros } from "./api/puertos.ts";
+import { rutasApi } from "./api/rutas.ts";
+import { crearServicio, type Servicio } from "./api/servicio.ts";
+import { ErrorRegla } from "./reglas/pagos.ts";
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), "..");
 const html = (ruta: string) => readFileSync(join(raiz, ruta), "utf8");
 
-export function crearApp(db: DatabaseSync) {
+declare module "fastify" {
+  interface FastifyInstance {
+    /** Lógica del API; el webhook de Pey usa `servicio.registrarPago`. */
+    servicio: Servicio;
+  }
+}
+
+export type OpcionesApp = {
+  /** Procesador de cobros. Por omisión no llama a Pey (solo desarrollo y pruebas). */
+  puerto?: PuertoCobros;
+  /** Valor de PANEL_TOKEN. Sin él, las rutas del mesero responden 503. */
+  panelToken?: string;
+  reloj?: () => Date;
+  plazoCobroMs?: number;
+  /** Rutas extra (p. ej. el webhook de Pey). Se registran encapsuladas, cada una con su propio parser. */
+  extensiones?: ((app: FastifyInstance, servicio: Servicio) => void | Promise<void>)[];
+};
+
+export function crearApp(db: DatabaseSync, opciones: OpcionesApp = {}) {
   const app = Fastify({ logger: false });
+  const servicio = crearServicio(db, { puerto: opciones.puerto ?? puertoSinPey, reloj: opciones.reloj, plazoCobroMs: opciones.plazoCobroMs });
+  app.decorate("servicio", servicio);
+
+  app.setErrorHandler((err, _req, res) => {
+    if (err instanceof ErrorApi) return res.code(err.status).send({ ...err.extra, error: err.message, codigo: err.codigo });
+    if (err instanceof ErrorRegla) return res.code(409).send({ error: err.message, codigo: err.codigo });
+    const status = (err as { statusCode?: number }).statusCode;
+    if (status && status >= 400 && status < 500) return res.code(status).send({ error: "Petición inválida.", codigo: "peticion_invalida" });
+    console.error(err);
+    return res.code(500).send({ error: "Error interno.", codigo: "error_interno" });
+  });
+  app.setNotFoundHandler((_req, res) => res.code(404).send({ error: "No encontramos esto.", codigo: "no_encontrado" }));
 
   // La carpeta diseno/ se sirve tal cual, sin copiarla (AGENTS.md §5).
   app.register(fastifyStatic, { root: join(raiz, "diseno"), prefix: "/diseno/" });
@@ -22,14 +55,8 @@ export function crearApp(db: DatabaseSync) {
   app.get("/panel", async (_req, res) => res.type("text/html").send(html("app/panel/index.html")));
   app.get("/salud", async () => ({ ok: true }));
 
-  // Datos de la mesa con la cuenta ya calculada: el navegador no calcula partes.
-  app.get<{ Params: { mesa: string } }>("/api/mesas/:mesa", async (req, res) => {
-    const datos = leerMesa(db, req.params.mesa);
-    if (!datos) return res.code(404).send({ error: "No encontramos esta mesa." });
-    const cuenta = calcularCuenta(datos);
-    const pagados = datos.cobros.filter((c) => c.estado === "pagado").map((c) => c.montoCentavos);
-    return { ...datos, cuenta, pagadoCentavos: pagados.reduce((s, m) => s + m, 0), faltaCentavos: faltanteCentavos(cuenta, pagados) };
-  });
+  app.register(async (api) => rutasApi(api, servicio, opciones.panelToken), { prefix: "/api" });
+  for (const ext of opciones.extensiones ?? []) app.register(async (inst) => ext(inst, servicio));
 
   return app;
 }

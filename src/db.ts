@@ -1,50 +1,198 @@
-// SQLite con node:sqlite (incluido en Node 24, sin dependencias). Sin ruta => en memoria.
+// SQLite con node:sqlite (incluido en Node 24, sin dependencias). Dinero en centavos enteros.
+// Una sola migración (user_version = 1). Este archivo es el único dueño del esquema: quien necesite
+// otra columna u otra tabla la pide en el issue #6 en vez de crear su propia migración.
 import { DatabaseSync } from "node:sqlite";
-import type { Articulo, Cobro, Comensal, Mesa, Reclamo } from "./tipos.ts";
-import { articulosPrueba, cobrosPrueba, comensalesPrueba, mesaPrueba, reclamosPrueba } from "./datos/prueba.ts";
+import type { Articulo, CobroPropio, ComensalApi, Mesa, Reclamo } from "./tipos.ts";
+import type { CoberturaRegla } from "./reglas/pagos.ts";
+import { calcularCuenta } from "./reglas/cuenta.ts";
+import { articulosPrueba, comensalesPrueba, mesaPrueba, reclamosPrueba } from "./datos/prueba.ts";
 
-export function abrirDb(ruta = ":memory:"): DatabaseSync {
+const VERSION = 1;
+
+const ESQUEMA = `
+  CREATE TABLE mesas (
+    id TEXT PRIMARY KEY,
+    nombre TEXT NOT NULL,
+    estado TEXT NOT NULL CHECK (estado IN ('abierta','pagando','cerrada')),
+    comensales_esperados INTEGER CHECK (comensales_esperados >= 1), -- la mesa no cierra sola con menos comensales unidos
+    creada_en TEXT NOT NULL,
+    cerrada_en TEXT
+  );
+  CREATE TABLE articulos (
+    id TEXT PRIMARY KEY,
+    mesa_id TEXT NOT NULL REFERENCES mesas(id),
+    nombre TEXT NOT NULL,
+    monto_centavos INTEGER NOT NULL CHECK (monto_centavos >= 0),
+    para_toda_la_mesa INTEGER NOT NULL DEFAULT 0 CHECK (para_toda_la_mesa IN (0,1)), -- R2
+    orden INTEGER NOT NULL
+  );
+  CREATE INDEX articulos_mesa ON articulos(mesa_id, orden);
+  CREATE TABLE comensales (
+    id TEXT PRIMARY KEY,
+    mesa_id TEXT NOT NULL REFERENCES mesas(id),
+    nombre TEXT NOT NULL,
+    orden INTEGER NOT NULL,
+    propina_bps INTEGER NOT NULL DEFAULT 1000 CHECK (propina_bps BETWEEN 0 AND 10000), -- R4
+    listo INTEGER NOT NULL DEFAULT 0 CHECK (listo IN (0,1)),                            -- R9
+    snapshot_total_centavos INTEGER,   -- total al tocar "Listo" (null si no está Listo)
+    snapshot_consumo_centavos INTEGER,
+    snapshot_propina_centavos INTEGER,
+    creado_en TEXT NOT NULL,
+    UNIQUE (mesa_id, orden)
+  );
+  CREATE TABLE reclamos (
+    n INTEGER PRIMARY KEY AUTOINCREMENT,  -- orden de reclamo (R8)
+    mesa_id TEXT NOT NULL REFERENCES mesas(id),
+    comensal_id TEXT NOT NULL REFERENCES comensales(id),
+    articulo_id TEXT NOT NULL REFERENCES articulos(id) ON DELETE CASCADE,
+    UNIQUE (comensal_id, articulo_id)
+  );
+  CREATE INDEX reclamos_mesa ON reclamos(mesa_id, n);
+  CREATE TABLE cobros (
+    id TEXT PRIMARY KEY,                  -- referencia de Mesa; es la que se manda a Pey
+    mesa_id TEXT NOT NULL REFERENCES mesas(id),
+    comensal_id TEXT NOT NULL REFERENCES comensales(id),
+    monto_centavos INTEGER NOT NULL CHECK (monto_centavos > 0),
+    consumo_centavos INTEGER NOT NULL,    -- snapshot R9
+    propina_centavos INTEGER NOT NULL,
+    partes_json TEXT NOT NULL,            -- snapshot de las partes del comensal al generar el cobro
+    estado TEXT NOT NULL CHECK (estado IN ('pendiente','pagado','expirado','cancelado','error')),
+    cubre_cobro_id TEXT REFERENCES cobros(id), -- R7: cobro expirado que este cobro cubre
+    requiere_reembolso INTEGER NOT NULL DEFAULT 0 CHECK (requiere_reembolso IN (0,1)),
+    pey_id TEXT,                          -- id del cobro en Pey
+    enlace TEXT,
+    qr TEXT,
+    expira_en TEXT,                       -- plazo de Mesa (R7); null = sin plazo
+    error_detalle TEXT,
+    creado_en TEXT NOT NULL,
+    pagado_en TEXT
+  );
+  CREATE INDEX cobros_mesa ON cobros(mesa_id);
+  CREATE INDEX cobros_vencen ON cobros(estado, expira_en);
+  CREATE UNIQUE INDEX cobros_pey ON cobros(pey_id) WHERE pey_id IS NOT NULL;
+  CREATE TABLE coberturas (               -- R7: quién cubre un faltante y cómo
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    mesa_id TEXT NOT NULL REFERENCES mesas(id),
+    cobro_origen_id TEXT NOT NULL REFERENCES cobros(id),
+    tipo TEXT NOT NULL CHECK (tipo IN ('comensal','tradicional')),
+    cobro_id TEXT REFERENCES cobros(id),  -- cobro de cobertura (tipo comensal)
+    comensal_id TEXT REFERENCES comensales(id),
+    metodo TEXT CHECK (metodo IN ('efectivo','tarjeta')), -- cobro tradicional del mesero
+    activa INTEGER NOT NULL DEFAULT 1 CHECK (activa IN (0,1)),
+    creada_en TEXT NOT NULL
+  );
+  CREATE UNIQUE INDEX coberturas_activa ON coberturas(cobro_origen_id) WHERE activa = 1;
+  CREATE TABLE eventos_webhook (          -- idempotencia: un evento de Pey se aplica una sola vez
+    evento_id TEXT PRIMARY KEY,
+    cobro_id TEXT,
+    tipo TEXT NOT NULL,
+    resultado TEXT NOT NULL,
+    recibido_en TEXT NOT NULL
+  );
+`;
+
+/** `ruta` es obligatoria: el archivo sale de `DB_PATH`; ":memory:" solo en pruebas. */
+export function abrirDb(ruta: string): DatabaseSync {
   const db = new DatabaseSync(ruta);
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS mesas (id TEXT PRIMARY KEY, nombre TEXT NOT NULL, estado TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS articulos (id TEXT, mesa_id TEXT, nombre TEXT NOT NULL,
-      monto_centavos INTEGER NOT NULL CHECK (monto_centavos >= 0), PRIMARY KEY (mesa_id, id));
-    CREATE TABLE IF NOT EXISTS comensales (id TEXT, mesa_id TEXT, nombre TEXT NOT NULL, orden INTEGER NOT NULL,
-      PRIMARY KEY (mesa_id, id));
-    CREATE TABLE IF NOT EXISTS reclamos (n INTEGER PRIMARY KEY AUTOINCREMENT, mesa_id TEXT, comensal_id TEXT, articulo_id TEXT);
-    CREATE TABLE IF NOT EXISTS cobros (id TEXT PRIMARY KEY, mesa_id TEXT, comensal_id TEXT,
-      monto_centavos INTEGER NOT NULL, estado TEXT NOT NULL);
-  `);
+  db.exec("PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
+  if (ruta !== ":memory:") db.exec("PRAGMA journal_mode = WAL;");
+  const { user_version: actual } = db.prepare("PRAGMA user_version").get() as { user_version: number };
+  if (actual > VERSION) throw new Error(`La base es de una versión más nueva (${actual}) que este código (${VERSION}).`);
+  if (actual < VERSION) {
+    db.exec("BEGIN");
+    try {
+      db.exec(ESQUEMA);
+      db.exec(`PRAGMA user_version = ${VERSION}`);
+      db.exec("COMMIT");
+    } catch (e) {
+      db.exec("ROLLBACK");
+      throw e;
+    }
+  }
   return db;
 }
 
-export function sembrarPrueba(db: DatabaseSync): void {
-  const m = mesaPrueba.id;
-  if (db.prepare("SELECT 1 FROM mesas WHERE id = ?").get(m)) return;
-  db.prepare("INSERT INTO mesas VALUES (?, ?, ?)").run(m, mesaPrueba.nombre, mesaPrueba.estado);
-  for (const a of articulosPrueba) db.prepare("INSERT INTO articulos VALUES (?, ?, ?, ?)").run(a.id, m, a.nombre, a.montoCentavos);
-  for (const c of comensalesPrueba) db.prepare("INSERT INTO comensales VALUES (?, ?, ?, ?)").run(c.id, m, c.nombre, c.orden);
-  for (const r of reclamosPrueba) db.prepare("INSERT INTO reclamos (mesa_id, comensal_id, articulo_id) VALUES (?, ?, ?)").run(m, r.comensalId, r.articuloId);
-  for (const c of cobrosPrueba) db.prepare("INSERT INTO cobros VALUES (?, ?, ?, ?, ?)").run(c.id, m, c.comensalId, c.montoCentavos, c.estado);
+/** Transacción síncrona: deshace todo si `f` lanza. No uses `await` dentro. */
+export function transaccion<T>(db: DatabaseSync, f: () => T): T {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const r = f();
+    db.exec("COMMIT");
+    return r;
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
+  }
 }
+
+export type CobroFila = CobroPropio & { mesaId: string; peyId: string | null; errorDetalle: string | null };
+export type ComensalFila = ComensalApi & { snapshotCentavos: number | null };
 
 export type MesaCompleta = {
   mesa: Mesa;
   articulos: Articulo[];
-  comensales: Comensal[];
+  comensales: ComensalFila[];
   reclamos: Reclamo[];
-  cobros: Cobro[];
+  /** En orden cronológico de creación. */
+  cobros: CobroFila[];
+  coberturas: CoberturaRegla[];
 };
 
 export function leerMesa(db: DatabaseSync, id: string): MesaCompleta | null {
-  const mesa = db.prepare("SELECT id, nombre, estado FROM mesas WHERE id = ?").get(id) as Mesa | undefined;
-  if (!mesa) return null;
-  const todo = (sql: string) => db.prepare(sql).all(id);
+  const m = db.prepare("SELECT id, nombre, estado, comensales_esperados AS comensalesEsperados, creada_en AS creadaEn, cerrada_en AS cerradaEn FROM mesas WHERE id = ?").get(id) as Mesa | undefined;
+  if (!m) return null;
+  const todo = <T>(sql: string) => db.prepare(sql).all(id) as T[];
+  const articulos = todo<Omit<Articulo, "paraTodaLaMesa"> & { paraTodaLaMesa: number }>(
+    "SELECT id, nombre, monto_centavos AS montoCentavos, para_toda_la_mesa AS paraTodaLaMesa FROM articulos WHERE mesa_id = ? ORDER BY orden",
+  ).map((a) => ({ ...a, paraTodaLaMesa: a.paraTodaLaMesa === 1 }));
+  const comensales = todo<Omit<ComensalFila, "listo"> & { listo: number }>(
+    "SELECT id, nombre, orden, propina_bps AS propinaBps, listo, snapshot_total_centavos AS snapshotCentavos FROM comensales WHERE mesa_id = ? ORDER BY orden",
+  ).map((c) => ({ ...c, listo: c.listo === 1 }));
+  const cobros = todo<Omit<CobroFila, "requiereReembolso"> & { requiereReembolso: number }>(
+    `SELECT id, mesa_id AS mesaId, comensal_id AS comensalId, monto_centavos AS montoCentavos, consumo_centavos AS consumoCentavos,
+            propina_centavos AS propinaCentavos, estado, cubre_cobro_id AS cubreCobroId, requiere_reembolso AS requiereReembolso,
+            pey_id AS peyId, enlace, qr, expira_en AS expiraEn, error_detalle AS errorDetalle, creado_en AS creadoEn, pagado_en AS pagadoEn
+     FROM cobros WHERE mesa_id = ? ORDER BY rowid`,
+  ).map((c) => ({ ...c, requiereReembolso: c.requiereReembolso === 1 }));
+  const coberturas = todo<Omit<CoberturaRegla, "activa"> & { activa: number }>(
+    `SELECT cobro_origen_id AS cobroOrigenId, tipo, cobro_id AS cobroId, comensal_id AS comensalId, metodo, activa
+     FROM coberturas WHERE mesa_id = ? ORDER BY id`,
+  ).map((c) => ({ ...c, activa: c.activa === 1 }));
   return {
-    mesa,
-    articulos: todo("SELECT id, nombre, monto_centavos AS montoCentavos FROM articulos WHERE mesa_id = ?") as Articulo[],
-    comensales: todo("SELECT id, nombre, orden FROM comensales WHERE mesa_id = ? ORDER BY orden") as Comensal[],
-    reclamos: todo("SELECT comensal_id AS comensalId, articulo_id AS articuloId FROM reclamos WHERE mesa_id = ? ORDER BY n") as Reclamo[],
-    cobros: todo("SELECT id, comensal_id AS comensalId, monto_centavos AS montoCentavos, estado FROM cobros WHERE mesa_id = ?") as Cobro[],
+    mesa: m,
+    articulos,
+    comensales,
+    reclamos: todo<Reclamo>("SELECT comensal_id AS comensalId, articulo_id AS articuloId FROM reclamos WHERE mesa_id = ? ORDER BY n"),
+    cobros,
+    coberturas,
   };
+}
+
+/** Mesa de desarrollo (caso §3.4). Ana ya pagó, Beto está pendiente y Carla sigue eligiendo. Nunca en producción. */
+export function sembrarPrueba(db: DatabaseSync): void {
+  const m = mesaPrueba.id;
+  if (db.prepare("SELECT 1 FROM mesas WHERE id = ?").get(m)) return;
+  const ahora = new Date().toISOString();
+  const cuenta = calcularCuenta({ articulos: articulosPrueba, comensales: comensalesPrueba, reclamos: reclamosPrueba });
+  transaccion(db, () => {
+    db.prepare("INSERT INTO mesas (id, nombre, estado, creada_en) VALUES (?, ?, 'pagando', ?)").run(m, mesaPrueba.nombre, ahora);
+    articulosPrueba.forEach((a, i) =>
+      db.prepare("INSERT INTO articulos (id, mesa_id, nombre, monto_centavos, orden) VALUES (?, ?, ?, ?, ?)").run(a.id, m, a.nombre, a.montoCentavos, i + 1));
+    for (const c of comensalesPrueba) {
+      const fila = cuenta.comensales.find((x) => x.comensalId === c.id)!;
+      const listo = c.id !== "carla";
+      db.prepare(
+        `INSERT INTO comensales (id, mesa_id, nombre, orden, listo, snapshot_total_centavos, snapshot_consumo_centavos, snapshot_propina_centavos, creado_en)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(c.id, m, c.nombre, c.orden, listo ? 1 : 0, listo ? fila.totalCentavos : null, listo ? fila.consumoCentavos : null, listo ? fila.propinaCentavos : null, ahora);
+    }
+    for (const r of reclamosPrueba) db.prepare("INSERT INTO reclamos (mesa_id, comensal_id, articulo_id) VALUES (?, ?, ?)").run(m, r.comensalId, r.articuloId);
+    for (const [id, quien, estado] of [["cobro-ana", "ana", "pagado"], ["cobro-beto", "beto", "pendiente"]] as const) {
+      const f = cuenta.comensales.find((x) => x.comensalId === quien)!;
+      db.prepare(
+        `INSERT INTO cobros (id, mesa_id, comensal_id, monto_centavos, consumo_centavos, propina_centavos, partes_json, estado, creado_en, pagado_en)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(id, m, quien, f.totalCentavos, f.consumoCentavos, f.propinaCentavos, JSON.stringify(f.partes), estado, ahora, estado === "pagado" ? ahora : null);
+    }
+  });
 }

@@ -1,9 +1,11 @@
-// Entidades de AGENTS.md §3.1. Todo el dinero va en centavos enteros.
+// Entidades de AGENTS.md §3.1. Todo el dinero va en centavos enteros. Contrato: docs/api.md.
 
 export type Articulo = {
   id: string;
   nombre: string;
   montoCentavos: number;
+  /** R2: se reparte entre todos los comensales y no admite reclamos. Distinto de "sin reclamar" (R3). */
+  paraTodaLaMesa?: boolean;
 };
 
 export type Comensal = {
@@ -13,24 +15,62 @@ export type Comensal = {
   orden: number;
 };
 
+/** Comensal tal como lo ve el API: con propina editable (R4) y bloqueo "Listo" (R9). */
+export type ComensalApi = Comensal & {
+  listo: boolean;
+  /** Puntos base: 1000 = 10 %. */
+  propinaBps: number;
+};
+
 /** Un comensal dice "esto es mío". El orden del arreglo es el orden en que reclamaron (R8). */
 export type Reclamo = {
   comensalId: string;
   articuloId: string;
 };
 
-export type EstadoCobro = "pendiente" | "pagado" | "faltante" | "cancelado" | "error";
+export const ESTADOS_COBRO = ["pendiente", "pagado", "expirado", "cancelado", "error"] as const;
+export type EstadoCobro = (typeof ESTADOS_COBRO)[number];
 
-/** Mensaje de Cobro CoDi de un comensal (R5). Aún sin referencia a Pey: eso es otro issue. */
+/** Mensaje de Cobro CoDi de un comensal (R5), con monto fijo. */
 export type Cobro = {
   id: string;
   comensalId: string;
   montoCentavos: number;
+  consumoCentavos: number;
+  propinaCentavos: number;
   estado: EstadoCobro;
+  /** Id del cobro `expirado` que este cobro cubre (R7); null en un cobro propio. */
+  cubreCobroId: string | null;
+  /** Pagó cuando ya no hacía falta (cobro cancelado o ya cubierto): no cuenta para R6. */
+  requiereReembolso: boolean;
+  expiraEn: string | null;
+  creadoEn: string;
+  pagadoEn: string | null;
 };
+
+/** Cobro con los datos de pago de Pey; solo se muestra a su dueño. */
+export type CobroPropio = Cobro & { enlace: string | null; qr: string | null };
+
+export type Cobertura =
+  | { tipo: "comensal"; comensalId: string; cobroId: string }
+  | { tipo: "tradicional"; metodo: "efectivo" | "tarjeta" };
+
+/** R7: un cobro vigente `expirado` o `error`. */
+export type Faltante = {
+  cobroId: string;
+  comensalId: string;
+  montoCentavos: number;
+  cobertura: Cobertura | null;
+};
+
+export type EstadoMesa = "abierta" | "pagando" | "cerrada";
 
 export type Mesa = {
   id: string;
   nombre: string;
-  estado: "abierta" | "cerrada";
+  estado: EstadoMesa;
+  /** Si está, la mesa no cierra sola hasta que se hayan unido tantos comensales. */
+  comensalesEsperados: number | null;
+  creadaEn: string;
+  cerradaEn: string | null;
 };

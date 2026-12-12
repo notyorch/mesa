@@ -1,0 +1,574 @@
+// Lógica del API de Mesa (docs/api.md). Cada operación es una transacción síncrona sobre SQLite; las llamadas
+// al puerto de cobros (red) van fuera de la transacción. Los eventos SSE y las cancelaciones en el puerto se
+// emiten solo después de confirmar la transacción.
+import { randomBytes } from "node:crypto";
+import type { DatabaseSync } from "node:sqlite";
+import { leerMesa, transaccion, type CobroFila, type MesaCompleta } from "../db.ts";
+import { calcularCuenta, type Cuenta, type CuentaComensal } from "../reglas/cuenta.ts";
+import { cobroVigente, ErrorRegla, estadoCierre, faltantes as calcularFaltantes, planRegeneracion, reasignarFaltante, type CoberturaRegla, type FaltanteRegla } from "../reglas/pagos.ts";
+import type { Articulo, Cobertura, Cobro, CobroPropio, ComensalApi, EstadoCobro, Faltante, Mesa, Reclamo } from "../tipos.ts";
+import { ErrorApi, noEncontrado } from "./errores.ts";
+import { BusEventos } from "./eventos.ts";
+import type { PuertoCobros } from "./puertos.ts";
+
+export const PLAZO_COBRO_MS_POR_OMISION = 10 * 60 * 1000; // R7
+export const MAX_ARTICULOS = 200;
+export const MAX_COMENSALES = 30;
+
+export type OpcionesServicio = {
+  puerto: PuertoCobros;
+  bus?: BusEventos;
+  reloj?: () => Date;
+  plazoCobroMs?: number;
+};
+
+export type ResultadoWebhook = {
+  resultado: "aplicado" | "repetido" | "no_encontrado" | "monto_distinto" | "sin_cambio";
+  mesaCerrada: boolean;
+};
+
+type Salidas = {
+  eventos: { mesaId: string; nombre: string; datos: Record<string, unknown> }[];
+  cancelar: { cobroId: string; peyId: string | null }[];
+};
+
+const nuevoId = () => randomBytes(6).toString("base64url");
+
+const cuentaVacia: Cuenta = { comensales: [], consumoCentavos: 0, propinaCentavos: 0, totalCentavos: 0 };
+
+export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
+  const { puerto } = opciones;
+  const bus = opciones.bus ?? new BusEventos();
+  const reloj = opciones.reloj ?? (() => new Date());
+  const plazoMs = opciones.plazoCobroMs ?? PLAZO_COBRO_MS_POR_OMISION;
+  const ahora = () => reloj().toISOString();
+
+  // ---------- utilidades ----------
+
+  function volcar(s: Salidas): void {
+    const en = ahora();
+    for (const e of s.eventos) bus.emitir(e.mesaId, e.nombre, e.datos, en);
+    for (const c of s.cancelar) {
+      Promise.resolve()
+        .then(() => puerto.cancelarCobro(c))
+        .catch((e: unknown) => console.error(`No se pudo cancelar el cobro ${c.cobroId} en el puerto:`, e instanceof Error ? e.message : e));
+    }
+  }
+
+  function ejecutar<T>(f: (s: Salidas) => T): T {
+    const s: Salidas = { eventos: [], cancelar: [] };
+    const r = transaccion(db, () => f(s));
+    volcar(s);
+    return r;
+  }
+
+  const emitir = (s: Salidas, mesaId: string, nombre: string, datos: Record<string, unknown> = {}) => s.eventos.push({ mesaId, nombre, datos });
+
+  function cargar(mesaId: string): MesaCompleta {
+    const d = leerMesa(db, mesaId);
+    if (!d) throw noEncontrado("esta mesa");
+    return d;
+  }
+
+  const abierta = (d: MesaCompleta) => {
+    if (d.mesa.estado === "cerrada") throw new ErrorApi(409, "mesa_cerrada", "Esta mesa ya se cerró.");
+  };
+
+  function cuentaDe(d: MesaCompleta): Cuenta {
+    if (d.comensales.length === 0) return cuentaVacia;
+    return calcularCuenta({
+      articulos: d.articulos,
+      comensales: d.comensales,
+      reclamos: d.reclamos,
+      propinasBps: Object.fromEntries(d.comensales.map((c) => [c.id, c.propinaBps])),
+    });
+  }
+
+  const listosDe = (d: MesaCompleta) => new Set(d.comensales.filter((c) => c.listo).map((c) => c.id));
+  const cierreDe = (d: MesaCompleta, cuenta = cuentaDe(d)) => estadoCierre({ cuenta, listos: listosDe(d), cobros: d.cobros, coberturas: d.coberturas });
+  const faltantesDe = (d: MesaCompleta) => calcularFaltantes(d.comensales.map((c) => c.id), listosDe(d), d.cobros, d.coberturas);
+
+  function comensalDe(d: MesaCompleta, id: string) {
+    const c = d.comensales.find((x) => x.id === id);
+    if (!c) throw noEncontrado("a este comensal");
+    return c;
+  }
+
+  /** Recalcula `pagando`/`abierta` y cierra la mesa si se cumple R6. Devuelve si quedó cerrada. */
+  function revisarMesa(mesaId: string, s: Salidas, ignorarEsperados = false): boolean {
+    const d = cargar(mesaId);
+    if (d.mesa.estado === "cerrada") return true;
+    const cierre = cierreDe(d);
+    const esperados = d.mesa.comensalesEsperados;
+    if (cierre.cerrada && (ignorarEsperados || esperados === null || d.comensales.length >= esperados)) {
+      db.prepare("UPDATE mesas SET estado = 'cerrada', cerrada_en = ? WHERE id = ?").run(ahora(), mesaId);
+      emitir(s, mesaId, "mesa_cerrada");
+      return true;
+    }
+    const nuevo = listosDe(d).size > 0 ? "pagando" : "abierta";
+    if (nuevo !== d.mesa.estado) db.prepare("UPDATE mesas SET estado = ? WHERE id = ?").run(nuevo, mesaId);
+    return false;
+  }
+
+  /**
+   * Aplica un cambio que puede mover la cuenta de todos (reclamos, artículos, comensales) y aplica R9:
+   * cancela cobros pendientes y desbloquea a quien cambió de monto; rechaza todo si alguien pagado cambiaría.
+   */
+  function cambiarCuenta(mesaId: string, s: Salidas, cambio: (d: MesaCompleta) => void): void {
+    const d0 = cargar(mesaId);
+    abierta(d0);
+    cambio(d0);
+    const d1 = cargar(mesaId);
+    const plan = planRegeneracion({
+      cuentaNueva: cuentaDe(d1),
+      comensales: d1.comensales.map((c) => ({ id: c.id, listo: c.listo, snapshotCentavos: c.snapshotCentavos })),
+      cobros: d1.cobros,
+      coberturas: d1.coberturas,
+    });
+    if (plan.conflictos.length > 0) {
+      throw new ErrorApi(409, "cobro_pagado_bloquea", "Este cambio movería el monto de alguien que ya pagó. No se aplicó.");
+    }
+    for (const cobroId of plan.cancelar) {
+      const c = d1.cobros.find((x) => x.id === cobroId)!;
+      db.prepare("UPDATE cobros SET estado = 'cancelado' WHERE id = ?").run(cobroId);
+      s.cancelar.push({ cobroId, peyId: c.peyId });
+      emitir(s, mesaId, "cobro_cancelado", { cobroId, comensalId: c.comensalId, motivo: "cuenta_cambio" });
+    }
+    for (const id of plan.desbloquear) {
+      desbloquearFila(id);
+      emitir(s, mesaId, "comensal_desbloqueado", { comensalId: id });
+    }
+    revisarMesa(mesaId, s);
+  }
+
+  const desbloquearFila = (comensalId: string) =>
+    db.prepare("UPDATE comensales SET listo = 0, snapshot_total_centavos = NULL, snapshot_consumo_centavos = NULL, snapshot_propina_centavos = NULL WHERE id = ?").run(comensalId);
+
+  const anularCobertura = (cobroDeCoberturaId: string) =>
+    db.prepare("UPDATE coberturas SET activa = 0 WHERE cobro_id = ? AND activa = 1").run(cobroDeCoberturaId);
+
+  function insertarCobro(d: MesaCompleta, comensalId: string, montoCentavos: number, consumo: number, propina: number, partes: unknown, cubreCobroId: string | null): string {
+    const id = nuevoId();
+    const t = reloj().getTime();
+    db.prepare(
+      `INSERT INTO cobros (id, mesa_id, comensal_id, monto_centavos, consumo_centavos, propina_centavos, partes_json, estado, cubre_cobro_id, expira_en, creado_en)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'pendiente', ?, ?, ?)`,
+    ).run(id, d.mesa.id, comensalId, montoCentavos, consumo, propina, JSON.stringify(partes), cubreCobroId, new Date(t + plazoMs).toISOString(), new Date(t).toISOString());
+    return id;
+  }
+
+  const filaCobro = (id: string): CobroFila => {
+    const mesaId = (db.prepare("SELECT mesa_id FROM cobros WHERE id = ?").get(id) as { mesa_id: string } | undefined)?.mesa_id;
+    if (!mesaId) throw noEncontrado("este cobro");
+    return cargar(mesaId).cobros.find((c) => c.id === id)!;
+  };
+
+  /** Pide el cobro al puerto. Si falla deja el cobro en `error` y lanza 502. */
+  async function pedirAlPuerto(cobroId: string): Promise<CobroFila> {
+    const d = cargar(filaCobro(cobroId).mesaId);
+    const cobro = d.cobros.find((c) => c.id === cobroId)!;
+    const quien = comensalDe(d, cobro.comensalId);
+    let r;
+    try {
+      r = await puerto.crearCobro({
+        cobroId,
+        mesaId: d.mesa.id,
+        comensalId: quien.id,
+        comensalNombre: quien.nombre,
+        montoCentavos: cobro.montoCentavos,
+        concepto: `${d.mesa.nombre} · ${quien.nombre}`,
+        expiraEn: cobro.expiraEn ?? ahora(),
+      });
+    } catch (e) {
+      ejecutar((s) => {
+        const detalle = (e instanceof Error ? e.message : String(e)).slice(0, 300);
+        const cambio = db.prepare("UPDATE cobros SET estado = 'error', error_detalle = ? WHERE id = ? AND estado = 'pendiente'").run(detalle, cobroId).changes;
+        if (!cambio) return;
+        anularCobertura(cobroId);
+        if (cobro.cubreCobroId === null) desbloquearFila(cobro.comensalId);
+        emitir(s, d.mesa.id, "cobro_error", { cobroId, comensalId: cobro.comensalId });
+        revisarMesa(d.mesa.id, s);
+      });
+      throw new ErrorApi(502, "pey_no_disponible", "No pudimos generar el cobro. Intenta de nuevo.");
+    }
+    const cambio = db.prepare("UPDATE cobros SET pey_id = ?, enlace = ?, qr = ? WHERE id = ? AND estado = 'pendiente'").run(r.peyId, r.enlace, r.qr, cobroId).changes;
+    if (!cambio) {
+      // La cuenta cambió mientras esperábamos al puerto: el cobro ya está cancelado, hay que cancelarlo allá también.
+      volcar({ eventos: [], cancelar: [{ cobroId, peyId: r.peyId }] });
+      throw new ErrorApi(409, "cuenta_cambio", "La cuenta cambió mientras se generaba tu cobro. Toca Listo otra vez.");
+    }
+    ejecutar((s) => emitir(s, d.mesa.id, "cobro_creado", { cobroId, comensalId: cobro.comensalId, montoCentavos: cobro.montoCentavos, cubreCobroId: cobro.cubreCobroId }));
+    return filaCobro(cobroId);
+  }
+
+  // ---------- vistas ----------
+
+  const publico = (c: CobroFila): Cobro => {
+    const { mesaId: _m, peyId: _p, errorDetalle: _e, enlace: _en, qr: _q, ...resto } = c;
+    return resto;
+  };
+  const propio = (c: CobroFila): CobroPropio => {
+    const { mesaId: _m, peyId: _p, errorDetalle: _e, ...resto } = c;
+    return resto;
+  };
+  const coberturaApi = (c: CoberturaRegla | null): Cobertura | null =>
+    !c ? null : c.tipo === "tradicional" ? { tipo: "tradicional", metodo: c.metodo! } : { tipo: "comensal", comensalId: c.comensalId!, cobroId: c.cobroId! };
+  const faltanteApi = (f: FaltanteRegla): Faltante => ({ cobroId: f.cobroId, comensalId: f.comensalId, montoCentavos: f.montoCentavos, cobertura: coberturaApi(f.cobertura) });
+  const comensalApi = ({ snapshotCentavos: _s, ...c }: MesaCompleta["comensales"][number]): ComensalApi => c;
+
+  function vistaDe(d: MesaCompleta) {
+    const cuenta = cuentaDe(d);
+    const cierre = cierreDe(d, cuenta);
+    return {
+      mesa: d.mesa as Mesa,
+      articulos: d.articulos as Articulo[],
+      comensales: d.comensales.map(comensalApi),
+      reclamos: d.reclamos as Reclamo[],
+      cuenta,
+      cobros: d.cobros.map(publico),
+      faltantes: faltantesDe(d).map(faltanteApi),
+      pagadoCentavos: cierre.cubiertoCentavos,
+      faltaCentavos: cierre.faltaCentavos,
+      cerrada: d.mesa.estado === "cerrada",
+    };
+  }
+
+  function vistaComensalDe(d: MesaCompleta, comensalId: string) {
+    const c = comensalDe(d, comensalId);
+    const cuenta = cuentaDe(d);
+    const fila: CuentaComensal = cuenta.comensales.find((x) => x.comensalId === comensalId)!;
+    const suyos = d.cobros.filter((x) => x.comensalId === comensalId);
+    const v = cobroVigente(suyos, comensalId);
+    return {
+      comensal: comensalApi(c),
+      cuenta: fila,
+      cobro: v ? propio(suyos.find((x) => x.id === v.id)!) : null,
+      cobros: suyos.map(propio),
+      mesa: { id: d.mesa.id, estado: d.mesa.estado, cerrada: d.mesa.estado === "cerrada" },
+    };
+  }
+
+  // ---------- expiración (R7) ----------
+
+  function expirarVencidos(): number {
+    return ejecutar((s) => {
+      const filas = db
+        .prepare("SELECT id, mesa_id, comensal_id, pey_id FROM cobros WHERE estado = 'pendiente' AND expira_en IS NOT NULL AND expira_en <= ?")
+        .all(ahora()) as { id: string; mesa_id: string; comensal_id: string; pey_id: string | null }[];
+      for (const f of filas) {
+        db.prepare("UPDATE cobros SET estado = 'expirado' WHERE id = ?").run(f.id);
+        anularCobertura(f.id);
+        s.cancelar.push({ cobroId: f.id, peyId: f.pey_id });
+        emitir(s, f.mesa_id, "cobro_expirado", { cobroId: f.id, comensalId: f.comensal_id });
+      }
+      return filas.length;
+    });
+  }
+
+  // ---------- operaciones ----------
+
+  return {
+    bus,
+    expirarVencidos,
+
+    existeMesa: (id: string) => leerMesa(db, id) !== null,
+
+    abrirMesa(p: { nombre: string; comensalesEsperados?: number | null; articulos?: { nombre: string; montoCentavos: number }[] }) {
+      const arts = p.articulos ?? [];
+      if (arts.length > MAX_ARTICULOS) throw new ErrorApi(409, "limite_alcanzado", `Máximo ${MAX_ARTICULOS} artículos por mesa.`);
+      const id = nuevoId();
+      ejecutar(() => {
+        db.prepare("INSERT INTO mesas (id, nombre, estado, comensales_esperados, creada_en) VALUES (?, ?, 'abierta', ?, ?)").run(id, p.nombre, p.comensalesEsperados ?? null, ahora());
+        arts.forEach((a, i) =>
+          db.prepare("INSERT INTO articulos (id, mesa_id, nombre, monto_centavos, orden) VALUES (?, ?, ?, ?, ?)").run(nuevoId(), id, a.nombre, a.montoCentavos, i + 1));
+      });
+      const d = cargar(id);
+      return { mesa: d.mesa, articulos: d.articulos, rutaComensal: `/m/${id}` };
+    },
+
+    vista(mesaId: string) {
+      expirarVencidos();
+      return vistaDe(cargar(mesaId));
+    },
+
+    vistaComensal(mesaId: string, comensalId: string) {
+      expirarVencidos();
+      return vistaComensalDe(cargar(mesaId), comensalId);
+    },
+
+    unirse(mesaId: string, nombre: string) {
+      const id = nuevoId();
+      ejecutar((s) => {
+        cambiarCuenta(mesaId, s, (d) => {
+          if (d.comensales.length >= MAX_COMENSALES) throw new ErrorApi(409, "limite_alcanzado", `Máximo ${MAX_COMENSALES} comensales por mesa.`);
+          const orden = Math.max(0, ...d.comensales.map((c) => c.orden)) + 1;
+          db.prepare("INSERT INTO comensales (id, mesa_id, nombre, orden, creado_en) VALUES (?, ?, ?, ?, ?)").run(id, mesaId, nombre, orden, ahora());
+          emitir(s, mesaId, "comensal_unido", { comensalId: id, nombre });
+        });
+      });
+      return { comensal: comensalApi(comensalDe(cargar(mesaId), id)) };
+    },
+
+    crearArticulo(mesaId: string, p: { nombre: string; montoCentavos: number }) {
+      const id = nuevoId();
+      ejecutar((s) =>
+        cambiarCuenta(mesaId, s, (d) => {
+          if (d.articulos.length >= MAX_ARTICULOS) throw new ErrorApi(409, "limite_alcanzado", `Máximo ${MAX_ARTICULOS} artículos por mesa.`);
+          db.prepare("INSERT INTO articulos (id, mesa_id, nombre, monto_centavos, orden) VALUES (?, ?, ?, ?, ?)").run(id, mesaId, p.nombre, p.montoCentavos, d.articulos.length + 1);
+          emitir(s, mesaId, "articulo_cambiado", { articuloId: id, accion: "creado" });
+        }),
+      );
+      return { articulo: cargar(mesaId).articulos.find((a) => a.id === id)! };
+    },
+
+    editarArticulo(mesaId: string, articuloId: string, p: { nombre?: string; montoCentavos?: number }) {
+      ejecutar((s) =>
+        cambiarCuenta(mesaId, s, (d) => {
+          const a = d.articulos.find((x) => x.id === articuloId);
+          if (!a) throw noEncontrado("este artículo");
+          db.prepare("UPDATE articulos SET nombre = ?, monto_centavos = ? WHERE id = ?").run(p.nombre ?? a.nombre, p.montoCentavos ?? a.montoCentavos, articuloId);
+          emitir(s, mesaId, "articulo_cambiado", { articuloId, accion: "editado" });
+        }),
+      );
+      return { articulo: cargar(mesaId).articulos.find((a) => a.id === articuloId)! };
+    },
+
+    borrarArticulo(mesaId: string, articuloId: string) {
+      ejecutar((s) =>
+        cambiarCuenta(mesaId, s, (d) => {
+          if (!d.articulos.some((x) => x.id === articuloId)) throw noEncontrado("este artículo");
+          db.prepare("DELETE FROM articulos WHERE id = ?").run(articuloId);
+          emitir(s, mesaId, "articulo_cambiado", { articuloId, accion: "borrado" });
+        }),
+      );
+      return { ok: true };
+    },
+
+    reclamar(mesaId: string, comensalId: string, articuloId: string, reclamado: boolean) {
+      ejecutar((s) =>
+        cambiarCuenta(mesaId, s, (d) => {
+          const c = comensalDe(d, comensalId);
+          const a = d.articulos.find((x) => x.id === articuloId);
+          if (!a) throw noEncontrado("este artículo");
+          if (c.listo) throw new ErrorApi(409, "seleccion_bloqueada", "Ya tocaste Listo. Toca Editar para cambiar tu selección.");
+          if (reclamado && a.paraTodaLaMesa) throw new ErrorApi(409, "articulo_para_la_mesa", "Este platillo es para toda la mesa.");
+          const hay = d.reclamos.some((r) => r.comensalId === comensalId && r.articuloId === articuloId);
+          if (hay === reclamado) return;
+          if (reclamado) db.prepare("INSERT INTO reclamos (mesa_id, comensal_id, articulo_id) VALUES (?, ?, ?)").run(mesaId, comensalId, articuloId);
+          else db.prepare("DELETE FROM reclamos WHERE comensal_id = ? AND articulo_id = ?").run(comensalId, articuloId);
+          emitir(s, mesaId, "reclamo_cambiado", { comensalId, articuloId, reclamado });
+        }),
+      );
+      return { reclamos: cargar(mesaId).reclamos };
+    },
+
+    paraTodaLaMesa(mesaId: string, articuloId: string, comensalId: string, valor: boolean) {
+      ejecutar((s) =>
+        cambiarCuenta(mesaId, s, (d) => {
+          comensalDe(d, comensalId);
+          if (!d.articulos.some((x) => x.id === articuloId)) throw noEncontrado("este artículo");
+          db.prepare("UPDATE articulos SET para_toda_la_mesa = ? WHERE id = ?").run(valor ? 1 : 0, articuloId);
+          if (valor) db.prepare("DELETE FROM reclamos WHERE articulo_id = ?").run(articuloId);
+          emitir(s, mesaId, "articulo_cambiado", { articuloId, accion: valor ? "para_toda_la_mesa" : "sin_para_toda_la_mesa" });
+        }),
+      );
+      return { articulo: cargar(mesaId).articulos.find((a) => a.id === articuloId)! };
+    },
+
+    propina(mesaId: string, comensalId: string, propinaBps: number) {
+      ejecutar((s) => {
+        const d = cargar(mesaId);
+        abierta(d);
+        if (comensalDe(d, comensalId).listo) throw new ErrorApi(409, "seleccion_bloqueada", "Ya tocaste Listo. Toca Editar para cambiar tu propina.");
+        db.prepare("UPDATE comensales SET propina_bps = ? WHERE id = ?").run(propinaBps, comensalId);
+        emitir(s, mesaId, "propina_cambiada", { comensalId, propinaBps });
+      });
+      const v = vistaComensalDe(cargar(mesaId), comensalId);
+      return { comensal: v.comensal, cuenta: v.cuenta };
+    },
+
+    /** "Listo": calcula, guarda el snapshot, bloquea y pide el cobro al puerto (R5, R9). Idempotente. */
+    async listo(mesaId: string, comensalId: string) {
+      const nuevo = ejecutar((s) => {
+        const d = cargar(mesaId);
+        abierta(d);
+        const c = comensalDe(d, comensalId);
+        if (c.listo) return null;
+        const fila = cuentaDe(d).comensales.find((x) => x.comensalId === comensalId)!;
+        db.prepare(
+          "UPDATE comensales SET listo = 1, snapshot_total_centavos = ?, snapshot_consumo_centavos = ?, snapshot_propina_centavos = ? WHERE id = ?",
+        ).run(fila.totalCentavos, fila.consumoCentavos, fila.propinaCentavos, comensalId);
+        if (fila.totalCentavos === 0) {
+          revisarMesa(mesaId, s);
+          return { cobroId: null };
+        }
+        const cobroId = insertarCobro(d, comensalId, fila.totalCentavos, fila.consumoCentavos, fila.propinaCentavos, fila.partes, null);
+        revisarMesa(mesaId, s);
+        return { cobroId };
+      });
+      if (nuevo?.cobroId) await pedirAlPuerto(nuevo.cobroId);
+      if (nuevo) ejecutar((s) => emitir(s, mesaId, "listo", { comensalId, cobroId: nuevo.cobroId }));
+      return { creado: nuevo !== null, ...vistaComensalDe(cargar(mesaId), comensalId) };
+    },
+
+    /** Editar de nuevo / regenerar (R9): cancela el cobro pendiente y quita el bloqueo. */
+    desbloquear(mesaId: string, comensalId: string) {
+      const cancelado = ejecutar((s) => {
+        const d = cargar(mesaId);
+        abierta(d);
+        const c = comensalDe(d, comensalId);
+        if (!c.listo) return null;
+        const v = cobroVigente(d.cobros, comensalId);
+        const bloqueado =
+          (v?.estado === "pagado" && !v.requiereReembolso) ||
+          ((v?.estado === "expirado" || v?.estado === "error") && d.coberturas.some((x) => x.cobroOrigenId === v.id && x.activa));
+        if (bloqueado) throw new ErrorApi(409, "cobro_pagado_bloquea", "Tu parte ya está pagada o cubierta; no se puede editar.");
+        let cobroId: string | null = null;
+        if (v?.estado === "pendiente") {
+          cobroId = v.id;
+          db.prepare("UPDATE cobros SET estado = 'cancelado' WHERE id = ?").run(v.id);
+          s.cancelar.push({ cobroId: v.id, peyId: d.cobros.find((x) => x.id === v.id)!.peyId });
+          emitir(s, mesaId, "cobro_cancelado", { cobroId: v.id, comensalId, motivo: "desbloqueo" });
+        }
+        desbloquearFila(comensalId);
+        emitir(s, mesaId, "comensal_desbloqueado", { comensalId });
+        revisarMesa(mesaId, s);
+        return cobroId;
+      });
+      return { comensal: comensalApi(comensalDe(cargar(mesaId), comensalId)), cobroCancelado: cancelado };
+    },
+
+    /** R7: otro comensal (o el mismo) paga un faltante. */
+    async cubrir(mesaId: string, cobroOrigenId: string, cubridorId: string) {
+      expirarVencidos();
+      const nuevoCobro = ejecutar((s) => {
+        const d = cargar(mesaId);
+        abierta(d);
+        comensalDe(d, cubridorId);
+        let datos;
+        try {
+          datos = reasignarFaltante(faltantesDe(d), cobroOrigenId, cubridorId);
+        } catch (e) {
+          if (e instanceof ErrorRegla) throw new ErrorApi(409, e.codigo, e.message);
+          throw e;
+        }
+        const origen = d.cobros.find((c) => c.id === cobroOrigenId)!;
+        const id = insertarCobro(d, datos.comensalId, datos.montoCentavos, origen.consumoCentavos, origen.propinaCentavos, [], datos.cubreCobroId);
+        db.prepare("INSERT INTO coberturas (mesa_id, cobro_origen_id, tipo, cobro_id, comensal_id, activa, creada_en) VALUES (?, ?, 'comensal', ?, ?, 1, ?)").run(mesaId, cobroOrigenId, id, cubridorId, ahora());
+        return id;
+      });
+      const cobro = await pedirAlPuerto(nuevoCobro);
+      const d = cargar(mesaId);
+      ejecutar((s) => emitir(s, mesaId, "faltante_cubierto", { cobroId: cobroOrigenId, tipo: "comensal", comensalId: cubridorId, cobroCoberturaId: nuevoCobro }));
+      return { cobro: propio(cobro), faltante: faltanteApi(faltantesDe(d).find((f) => f.cobroId === cobroOrigenId)!) };
+    },
+
+    /** R7: el mesero cobró el faltante de la forma tradicional. */
+    tradicional(mesaId: string, cobroId: string, metodo: "efectivo" | "tarjeta") {
+      expirarVencidos();
+      return ejecutar((s) => {
+        const d = cargar(mesaId);
+        abierta(d);
+        const f = faltantesDe(d).find((x) => x.cobroId === cobroId);
+        if (!f) throw new ErrorApi(409, "faltante_invalido", "Ese cobro no es un faltante.");
+        if (f.cobertura) throw new ErrorApi(409, "faltante_invalido", "Ese faltante ya tiene quien lo cubra.");
+        db.prepare("INSERT INTO coberturas (mesa_id, cobro_origen_id, tipo, metodo, activa, creada_en) VALUES (?, ?, 'tradicional', ?, 1, ?)").run(mesaId, cobroId, metodo, ahora());
+        emitir(s, mesaId, "faltante_cubierto", { cobroId, tipo: "tradicional", metodo });
+        const cerrada = revisarMesa(mesaId, s);
+        const d2 = cargar(mesaId);
+        return { faltante: faltanteApi(faltantesDe(d2).find((x) => x.cobroId === cobroId) ?? { ...f, cobertura: { cobroOrigenId: cobroId, tipo: "tradicional", cobroId: null, comensalId: null, metodo, activa: true } }), mesaCerrada: cerrada };
+      });
+    },
+
+    /** Cierre manual del mesero: solo si R6 se cumple. */
+    cerrar(mesaId: string) {
+      expirarVencidos();
+      return ejecutar((s) => {
+        const d = cargar(mesaId);
+        if (d.mesa.estado !== "cerrada" && !revisarMesa(mesaId, s, true)) {
+          throw new ErrorApi(409, "mesa_no_cubierta", "Todavía falta cubrir la cuenta.", { faltaCentavos: cierreDe(d).faltaCentavos });
+        }
+        return { mesa: cargar(mesaId).mesa, cerrada: true };
+      });
+    },
+
+    // ---------- hooks del webhook (src/pey/) ----------
+
+    /** Idempotente por `eventoId`. Aplica el pago y evalúa el cierre R6 en la misma transacción. */
+    registrarPago(cobroId: string, eventoId: string, extra: { montoCentavos?: number } = {}): ResultadoWebhook {
+      return ejecutar((s) => {
+        const registrar = (resultado: string) =>
+          db.prepare("INSERT INTO eventos_webhook (evento_id, cobro_id, tipo, resultado, recibido_en) VALUES (?, ?, 'pago', ?, ?)").run(eventoId, cobroId, resultado, ahora());
+        const fila = db.prepare("SELECT mesa_id, comensal_id, monto_centavos, estado, cubre_cobro_id FROM cobros WHERE id = ?").get(cobroId) as
+          | { mesa_id: string; comensal_id: string; monto_centavos: number; estado: EstadoCobro; cubre_cobro_id: string | null }
+          | undefined;
+        const cerradaDe = (mesaId: string | undefined) => (mesaId ? cargar(mesaId).mesa.estado === "cerrada" : false);
+        if (db.prepare("SELECT 1 FROM eventos_webhook WHERE evento_id = ?").get(eventoId)) return { resultado: "repetido", mesaCerrada: cerradaDe(fila?.mesa_id) };
+        if (!fila) {
+          registrar("no_encontrado");
+          return { resultado: "no_encontrado", mesaCerrada: false };
+        }
+        if (extra.montoCentavos !== undefined && extra.montoCentavos !== fila.monto_centavos) {
+          registrar("monto_distinto");
+          return { resultado: "monto_distinto", mesaCerrada: cerradaDe(fila.mesa_id) };
+        }
+        if (fila.estado === "pagado") {
+          registrar("repetido");
+          return { resultado: "repetido", mesaCerrada: cerradaDe(fila.mesa_id) };
+        }
+        let reembolso = 0;
+        if (fila.estado !== "pendiente") {
+          // Pago tardío: solo cuenta si sigue siendo el faltante vigente de su dueño y nadie más lo cubrió.
+          const d = cargar(fila.mesa_id);
+          const v = cobroVigente(d.cobros, fila.comensal_id);
+          const sirve =
+            fila.cubre_cobro_id === null &&
+            (fila.estado === "expirado" || fila.estado === "error") &&
+            v?.id === cobroId &&
+            !d.coberturas.some((x) => x.cobroOrigenId === cobroId && x.activa) &&
+            comensalDe(d, fila.comensal_id).listo;
+          reembolso = sirve ? 0 : 1;
+        }
+        db.prepare("UPDATE cobros SET estado = 'pagado', pagado_en = ?, requiere_reembolso = ? WHERE id = ?").run(ahora(), reembolso, cobroId);
+        emitir(s, fila.mesa_id, "cobro_pagado", { cobroId, comensalId: fila.comensal_id, requiereReembolso: reembolso === 1 });
+        const cerrada = revisarMesa(fila.mesa_id, s);
+        registrar("aplicado");
+        return { resultado: "aplicado", mesaCerrada: cerrada };
+      });
+    },
+
+    /** Avisos de Pey de que un cobro venció, falló o se canceló. Idempotente por `eventoId`. */
+    registrarFallo(cobroId: string, eventoId: string, estado: "expirado" | "error" | "cancelado"): ResultadoWebhook {
+      return ejecutar((s) => {
+        const registrar = (resultado: string) =>
+          db.prepare("INSERT INTO eventos_webhook (evento_id, cobro_id, tipo, resultado, recibido_en) VALUES (?, ?, ?, ?, ?)").run(eventoId, cobroId, estado, resultado, ahora());
+        const fila = db.prepare("SELECT mesa_id, comensal_id, estado, cubre_cobro_id FROM cobros WHERE id = ?").get(cobroId) as
+          | { mesa_id: string; comensal_id: string; estado: EstadoCobro; cubre_cobro_id: string | null }
+          | undefined;
+        const cerradaDe = (mesaId: string | undefined) => (mesaId ? cargar(mesaId).mesa.estado === "cerrada" : false);
+        if (db.prepare("SELECT 1 FROM eventos_webhook WHERE evento_id = ?").get(eventoId)) return { resultado: "repetido", mesaCerrada: cerradaDe(fila?.mesa_id) };
+        if (!fila) {
+          registrar("no_encontrado");
+          return { resultado: "no_encontrado", mesaCerrada: false };
+        }
+        if (fila.estado !== "pendiente") {
+          registrar("sin_cambio");
+          return { resultado: "sin_cambio", mesaCerrada: cerradaDe(fila.mesa_id) };
+        }
+        db.prepare("UPDATE cobros SET estado = ? WHERE id = ?").run(estado, cobroId);
+        anularCobertura(cobroId);
+        const nombre = estado === "expirado" ? "cobro_expirado" : estado === "error" ? "cobro_error" : "cobro_cancelado";
+        emitir(s, fila.mesa_id, nombre, { cobroId, comensalId: fila.comensal_id, ...(estado === "cancelado" ? { motivo: "pey" } : {}) });
+        // Un cobro propio cancelado por Pey no es faltante: el comensal debe volver a tocar Listo.
+        if (estado === "cancelado" && fila.cubre_cobro_id === null) {
+          desbloquearFila(fila.comensal_id);
+          emitir(s, fila.mesa_id, "comensal_desbloqueado", { comensalId: fila.comensal_id });
+        }
+        registrar("aplicado");
+        return { resultado: "aplicado", mesaCerrada: revisarMesa(fila.mesa_id, s) };
+      });
+    },
+  };
+}
+
+export type Servicio = ReturnType<typeof crearServicio>;
