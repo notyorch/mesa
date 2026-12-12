@@ -115,7 +115,7 @@ Este es el segundo requisito del reglamento: reaccionar al resultado del cobro. 
 
 **Alternativa si no alcanza el tiempo de grabación:** mostrar solo dos de los tres pagos completos y cortar al cierre. Nunca simular un pago que no ocurrió.
 
-**Regla del faltante (R7):** no entra en la demo principal. Solo aparece si la prueba interna confirma que Pey permite cancelar o vencer un cobro y la función funciona. Si no, no se menciona en el video. Marcar como [PENDIENTE DE DEMO REAL] y decidir tras #21.
+**Regla del faltante (R7):** no entra en la demo principal. Ya no depende de que Pey cancele un cobro: Mesa vence el cobro con su propio reloj a los 10 minutos. Solo aparece si la prueba interna lo muestra funcionando de punta a punta (vence, otro comensal cubre o el mesero cobra de la forma tradicional). Si no, no se menciona en el video. Marcar como [PENDIENTE DE DEMO REAL] y decidir tras #21.
 
 ## Escena 5. Por qué importa · 2:15–2:35 · 20 s · [ANIMACIÓN + texto]
 

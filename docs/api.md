@@ -30,6 +30,7 @@ Contrato entre el backend (`src/api/`), las dos interfaces (`app/comensal/`, `ap
 | 409 | `mesa_no_cubierta` | `cerrar` sin cumplir R6 (trae `faltaCentavos`) |
 | 409 | `faltante_invalido` | `cubrir`/`tradicional` sobre un cobro que no es faltante o ya está cubierto |
 | 409 | `reembolso_invalido` | `reembolsado` sobre un cobro que no tiene `requiereReembolso` (v1.3) |
+| 429 | `demasiadas_peticiones` | Más de 30 peticiones por minuto (por mesa, IP y ruta) a `listo`, `desbloquear` o `cubrir`, que llaman a Pey (v1.4). Configurable con `LIMITE_PETICIONES_POR_MINUTO` |
 | 502 | `pey_no_disponible` | El puerto de cobros falló al crear el cobro; el cobro queda `error` y el comensal vuelve a no estar "Listo" |
 
 ## Modelo
@@ -68,6 +69,12 @@ Un comensal tiene a lo sumo **un cobro vigente propio** (el último que no esté
   "requiereReembolso": false,
   "reembolsadoEn": null,            // v1.3: cuándo el mesero devolvió un pago tardío
   "expiraEn": "2026-12-12T18:40:00.000Z", "creadoEn": "…", "pagadoEn": null }
+// AlertaPago (v1.4): un pago que Mesa no aplicó sola
+{ "eventoId": "wh_…", "cobroId": "k3J9xQ2a", "comensalId": "ana",
+  "tipo": "duplicado",              // duplicado: otro pago (otro webhook-id) a un cobro ya pagado | monto_distinto
+  "montoCentavos": 20350,           // lo que Pey dice que se cobró
+  "esperadoCentavos": 20350,        // el monto del cobro
+  "recibidoEn": "…", "resueltaEn": null }
 // CobroPropio (solo en la vista del comensal): lo anterior más
 { "enlace": "https://…" , "qr": "…" }   // ambos pueden ser null (puerto por omisión)
 
@@ -111,6 +118,9 @@ Sin cuerpo. Cierra solo si R6 se cumple (idempotente: si ya está cerrada respon
 
 ## Rutas del comensal (sin token)
 
+### `POST /api/mesas/:mesa/alertas/:evento/resuelta` · marcar una alerta de pago como resuelta 🔒 (v1.4)
+Sin cuerpo. `:evento` es el `eventoId` de la alerta. Pone `resueltaEn` y responde `200`: `{ "alerta": AlertaPago }`. Idempotente. Alerta inexistente o de otra mesa: `404`. En el panel es "Marcar reembolsado" (duplicado) o "Marcar resuelto" (monto distinto). No cambia R6. Evento SSE `alerta_pago_resuelta`.
+
 ### `GET /api/mesas/:mesa` · estado de la mesa (público)
 `200`:
 ```jsonc
@@ -120,6 +130,7 @@ Sin cuerpo. Cierra solo si R6 se cumple (idempotente: si ya está cerrada respon
   "reclamos":   [{ "comensalId", "articuloId" }],     // en orden de reclamo (R8)
   "cuenta": { … },                                    // ver Objetos
   "cobros":     [ Cobro ],                            // todos, también cancelados
+  "alertasPago": [ AlertaPago ],                      // v1.4: pagos duplicados o de monto distinto; las resueltas traen resueltaEn
   "faltantes":  [ Faltante ],
   "pagadoCentavos": 0, "faltaCentavos": 58300, "cerrada": false }
 ```
@@ -174,6 +185,9 @@ Server-Sent Events (`text/event-stream`), sin token. Cada mensaje: `id: <n>`, `e
 | `cobro_error` | `cobroId`, `comensalId` |
 | `faltante_cubierto` | `cobroId` (el faltante), `tipo` (`comensal`/`tradicional`), `comensalId?`, `cobroCoberturaId?`, `metodo?` |
 | `reembolso_resuelto` | `cobroId`, `comensalId` (v1.3) |
+| `pago_duplicado` | `cobroId`, `comensalId`, `eventoId`, `montoCentavos`, `esperadoCentavos` (v1.4) |
+| `pago_monto_distinto` | igual que `pago_duplicado` (v1.4) |
+| `alerta_pago_resuelta` | `eventoId`, `cobroId`, `comensalId` (v1.4) |
 | `mesa_cerrada` | — |
 
 Los ocho primeros acordados son `comensal_unido`, `reclamo_cambiado`, `listo`, `cobro_creado`, `cobro_pagado`, `cobro_expirado`, `faltante_cubierto` y `mesa_cerrada`; el resto son avisos adicionales.
@@ -194,7 +208,7 @@ type CobroCreado = { peyId: string | null; enlace: string | null; qr: string | n
 - `crearCobro` debe lanzar si Pey rechaza; Mesa deja el cobro en `error` (502 al comensal). `cobroId` es la referencia de Mesa (úsala como idempotencia/referencia en Pey). `cancelarCobro` es de mejor esfuerzo: si lanza, Mesa lo registra y sigue; un pago posterior queda como `requiereReembolso`.
 - La implementación por omisión (`puertoSinPey`) deja el cobro `pendiente` sin referencia, enlace ni QR. **No es una integración con Pey** y no debe usarse en la demo.
 - Hook del webhook (idempotente, con el cierre R6 dentro):
-  `servicio.registrarPago(cobroId, eventoId, { montoCentavos? })` → `{ resultado: "aplicado" | "repetido" | "no_encontrado" | "monto_distinto", mesaCerrada: boolean }`. `eventoId` es el id del evento de Standard Webhooks; se guarda en `eventos_webhook` y un `eventoId` repetido devuelve `repetido` sin tocar nada. Si `montoCentavos` no coincide con el cobro, no se marca pagado (`monto_distinto`). Pago sobre un cobro `expirado`/`cancelado`/`error` ver Modelo.
+  `servicio.registrarPago(cobroId, eventoId, { montoCentavos? })` → `{ resultado: "aplicado" | "repetido" | "duplicado" | "no_encontrado" | "monto_distinto", mesaCerrada: boolean }`. `eventoId` es el id del evento de Standard Webhooks; se guarda en `eventos_webhook` y un `eventoId` repetido devuelve `repetido` sin tocar nada. Si `montoCentavos` no coincide con el cobro, no se marca pagado (`monto_distinto`) y queda una `AlertaPago`. Un pago con otro `eventoId` sobre un cobro ya `pagado` (el QR de Pey admite varios pagos hasta que expira) es `duplicado`: queda una `AlertaPago` para devolverlo y no cuenta para R6. Pago sobre un cobro `expirado`/`cancelado`/`error` ver Modelo.
   `servicio.registrarFallo(cobroId, eventoId, "expirado" | "error" | "cancelado")` para avisos de Pey del mismo tipo.
 - Se obtiene el servicio por `crearApp(db, { puerto, panelToken, extensiones: [(app, servicio) => …] })`; las extensiones se registran encapsuladas (ahí va la ruta del webhook, con su propio parser de cuerpo crudo para verificar `webhook-signature`).
 
@@ -222,3 +236,4 @@ Si el cobro de Carla vence a los 10 min: `cobro_expirado`; Ana llama `POST …/c
 | v1.1 | 2026-12-12 | Aclaraciones antes de que nadie construya encima, sin romper v1: `comensalesEsperados` opcional al abrir mesa (la mesa no cierra sola con menos comensales unidos); códigos `cuenta_cambio`, `mesa_no_cubierta` y `faltante_invalido` en la tabla; motivo `pey` en `cobro_cancelado`; `PANEL_TOKEN` y `DB_PATH`. `Mesa` trae `comensalesEsperados`. Los ids de artículo son los de la respuesta de `POST /api/mesas`, no el nombre. |
 | v1.2 | 2026-12-12 | Sin cambios al contrato: `src/pey/` implementa el puerto (QR CoDi, `expiration` 600 s, `cancelarCobro` solo local) y registra `POST /webhooks/pey` (firma Standard Webhooks; 401 si falla, 503 sin secreto, 400 con cuerpo no JSON; 200 en lo demás, también `repetido`). Con `PEY_MODO=doble` existe además `POST /dev/pey/pagar/:cobroId` (nunca en producción). |
 | v1.3 | 2026-12-12 | Aditivo, sin romper v1. **Corrección R6:** un pago tardío (`requiereReembolso`) sobre un faltante ya cubierto (cobro tradicional o cobro de otro comensal) ya no borra la cobertura: antes la mesa cerraba con `faltaCentavos` y `pagadoCentavos` incoherentes (por ejemplo falta $110 y pagado $0). Rutas nuevas 🔒: `GET /api/panel/sesion`, `GET /api/mesas`, `POST …/cobros/:cobro/reembolsado` (campo `reembolsadoEn` en `Cobro`, código `reembolso_invalido`, evento `reembolso_resuelto`). `PUT …/propina` acepta también `propinaCentavos` (uno de los dos); `comensal.propinaFijaCentavos`; el evento `propina_cambiada` suma `propinaCentavos`. Esquema SQLite a user_version 2 (migración automática de bases v1). |
+| v1.4 | 2026-12-12 | Aditivo, sin romper v1. **Pago duplicado:** otro pago (otro `webhook-id`) sobre un cobro ya pagado ya no se ignora: se guarda como `AlertaPago` `duplicado`, no cuenta para R6 y se avisa. **Monto distinto:** también deja `AlertaPago` (`monto_distinto`); el cobro sigue sin pagarse. Campo `alertasPago` en `GET /api/mesas/:mesa`; ruta 🔒 `POST …/alertas/:evento/resuelta`; eventos `pago_duplicado`, `pago_monto_distinto` y `alerta_pago_resuelta`. Código `429 demasiadas_peticiones` en `listo`, `desbloquear` y `cubrir`. Esquema SQLite a user_version 3 (tabla `alertas_pago`, migración automática). |
