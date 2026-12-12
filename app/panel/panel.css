@@ -55,3 +55,7 @@ body { margin: 0; background: var(--fondo); color: var(--tinta); font-family: va
 .dialogo-qr h2 { margin: 0; }
 .dialogo-qr .m-qr svg { width: min(60vmin, 100%); height: auto; aspect-ratio: 1; }
 .enlace-mesa { color: var(--primario); font-weight: 800; font-size: 20px; overflow-wrap: anywhere; text-align: center; }
+
+/* Mesas recientes (pantalla de abrir mesa) */
+.reciente { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--espacio-3); }
+.reciente > div { flex: 1 1 12rem; min-width: 0; }

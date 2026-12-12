@@ -48,9 +48,12 @@ test("el código del panel no usa innerHTML, CDN ni consola, y no trae el token"
 test("rutas del mesero: 401 sin token o con token malo", async () => {
   assert.equal((await llamar("POST", "/api/mesas", { nombre: "X" }, "")).status, 401);
   assert.equal((await llamar("POST", "/api/mesas", { nombre: "X" }, "otro")).status, 401);
-  // La sonda que usa el panel para validar el token: 404 con token bueno, 401 con malo.
-  assert.equal((await llamar("DELETE", "/api/mesas/sonda/articulos/sonda")).status, 404);
-  assert.equal((await llamar("DELETE", "/api/mesas/sonda/articulos/sonda", undefined, "malo")).status, 401);
+  // La ruta con la que el panel valida el token al entrar, y la lista de mesas recientes.
+  assert.deepEqual((await llamar("GET", "/api/panel/sesion")).json, { ok: true });
+  assert.equal((await llamar("GET", "/api/panel/sesion", undefined, "malo")).status, 401);
+  assert.equal((await llamar("GET", "/api/panel/sesion", undefined, "")).status, 401);
+  assert.equal((await llamar("GET", "/api/mesas", undefined, "")).status, 401);
+  assert.ok(Array.isArray((await llamar("GET", "/api/mesas?limite=5")).json.mesas));
 });
 
 test("mesa de Ana, Beto y Carla hasta mesa_cerrada visto en el SSE", async () => {
@@ -128,4 +131,25 @@ test("faltante cobrado de forma tradicional cierra la mesa (R7)", async () => {
   assert.equal((await llamar("POST", `/api/mesas/${mesa}/cobros/${cobro.id}/tradicional`, { metodo: "efectivo" })).json.mesaCerrada, true);
   d = (await llamar("GET", `/api/mesas/${mesa}`, undefined, "")).json;
   assert.equal(d.cerrada, true);
+});
+
+test("pago tardío sobre un faltante cobrado a la manera tradicional: la mesa sigue cerrada y coherente; el reembolso se marca", async () => {
+  const mesa = (await llamar("POST", "/api/mesas", { nombre: "Mesa 6", articulos: [{ nombre: "Tacos", montoCentavos: 11000 }] })).json.mesa.id;
+  const ana = (await llamar("POST", `/api/mesas/${mesa}/comensales`, { nombre: "Ana" }, "")).json.comensal.id;
+  const art = (await llamar("GET", `/api/mesas/${mesa}`, undefined, "")).json.articulos[0].id;
+  await llamar("PUT", `/api/mesas/${mesa}/comensales/${ana}/reclamos/${art}`, undefined, "");
+  await llamar("PUT", `/api/mesas/${mesa}/comensales/${ana}/propina`, { propinaCentavos: 0 }, "");
+  await llamar("POST", `/api/mesas/${mesa}/comensales/${ana}/listo`, undefined, "");
+  const cobro = (await llamar("GET", `/api/mesas/${mesa}`, undefined, "")).json.cobros[0];
+  assert.equal(cobro.montoCentavos, 11000);
+  app.servicio.registrarFallo(cobro.id, "evt-exp-2", "expirado");
+  assert.equal((await llamar("POST", `/api/mesas/${mesa}/cobros/${cobro.id}/tradicional`, { metodo: "tarjeta" })).json.mesaCerrada, true);
+  app.servicio.registrarPago(cobro.id, "evt-tarde-2", {});
+  let d = (await llamar("GET", `/api/mesas/${mesa}`, undefined, "")).json;
+  assert.deepEqual([d.cerrada, d.pagadoCentavos, d.faltaCentavos], [true, 11000, 0]);
+  assert.equal(d.cobros[0].requiereReembolso, true);
+  const r = await llamar("POST", `/api/mesas/${mesa}/cobros/${cobro.id}/reembolsado`);
+  assert.equal(r.status, 200);
+  d = (await llamar("GET", `/api/mesas/${mesa}`, undefined, "")).json;
+  assert.ok(d.cobros[0].reembolsadoEn);
 });

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { alertasFaltante, anuncios, estadoFila, hora, instantanea, pesos, pesosACentavos, reembolsos, resumen } from "./vista.js";
+import { alertasFaltante, anuncios, estadoFila, filaMesaReciente, hora, instantanea, pesos, pesosACentavos, reembolsos, resumen } from "./vista.js";
 
 const AHORA = Date.parse("2026-12-12T18:30:00.000Z");
 const min = (n) => new Date(AHORA + n * 60000).toISOString();
@@ -113,4 +113,21 @@ test("anuncios al cambiar entre dos lecturas", () => {
   despues.faltantes = [{ cobroId: "c3", comensalId: "carla", montoCentavos: 14300, cobertura: null }];
   assert.deepEqual(anuncios(previo, despues, AHORA), ["Ana pagó su parte.", "A Carla se le venció su cobro."]);
   assert.deepEqual(anuncios(instantanea(despues, AHORA), { ...despues, cerrada: true }, AHORA), ["La mesa quedó pagada y cerrada."]);
+});
+
+test("reembolsos: un pago tardío ya devuelto deja de pedir reembolso", () => {
+  const d = mesa([cobro("c1", "ana", 20350, "pagado", { requiereReembolso: true }), cobro("c2", "beto", 23650, "pagado", { requiereReembolso: true, reembolsadoEn: min(1) })]);
+  assert.deepEqual(reembolsos(d).map((x) => x.cobroId), ["c1"]);
+});
+
+test("filaMesaReciente: insignia y detalle por estado de la mesa", () => {
+  const base = { id: "m1", nombre: "Mesa 4", creadaEn: min(-60), comensales: 3, pagadoCentavos: 20350, faltaCentavos: 37950 };
+  assert.deepEqual(filaMesaReciente({ ...base, estado: "pagando" }), {
+    id: "m1", nombre: "Mesa 4", insignia: "Pagando", clase: "pendiente", icono: "reloj", detalle: "3 comensales · Pagado $203.50 · Falta $379.50",
+  });
+  assert.equal(filaMesaReciente({ ...base, estado: "cerrada", pagadoCentavos: 58300, faltaCentavos: 0 }).detalle, "3 comensales · Pagado $583.00");
+  const vacia = filaMesaReciente({ ...base, estado: "abierta", comensales: 0, pagadoCentavos: 0, faltaCentavos: 0 });
+  assert.equal(vacia.insignia, "Abierta");
+  assert.equal(vacia.detalle, "0 comensales · Pagado $0.00");
+  assert.equal(filaMesaReciente({ ...base, estado: "abierta", comensales: 1 }).detalle.startsWith("1 comensal · "), true);
 });

@@ -103,3 +103,18 @@ Cada error dice **qué pasó, si se cobró dinero y qué hacer**, en ese orden. 
 Cortos, en pasado, sin acción obligatoria; desaparecen solos a los 4 segundos, salvo los de error.
 
 - "Beto pagó su parte." · "Tu propina quedó en $20.00." · "Enlace copiado." · "Carla cambió su selección."
+
+## Panel del mesero: textos nuevos (API v1.3)
+
+| Dónde | Texto |
+|---|---|
+| Alerta de reembolso pendiente, botón | "Marcar reembolsado" |
+| Aviso al marcar el reembolso | "Reembolso marcado como devuelto." |
+| Error al marcar el reembolso | "No se pudo marcar el reembolso. " + el mensaje del servidor |
+| Lista de mesas recientes, título | "Mesas recientes" |
+| Lista cargando | "Cargando mesas…" |
+| Lista vacía | "Aún no hay mesas. Abre la primera arriba." |
+| Lista con error | "No pudimos cargar las mesas. Revisa tu conexión e intenta otra vez." (botón "Reintentar") |
+| Insignias de mesa | "Abierta", "Pagando", "Cerrada" |
+| Detalle de la fila | "3 comensales · Pagado $203.50 · Falta $379.50" (cerrada: "3 comensales · Pagado $583.00") |
+| Botón de la fila | "Abrir" (nombre accesible: "Abrir Mesa 4") |

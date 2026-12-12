@@ -2,7 +2,7 @@
 // Todo lo que viene del servidor entra al DOM con textContent o atributos, nunca con HTML armado a mano.
 // El token del mesero vive solo en sessionStorage y en la cabecera X-Panel-Token; no se imprime ni va en la URL.
 import {
-  EVENTOS, alertasFaltante, anuncios, estadoFila, hora, instantanea, pesos, pesosACentavos, reembolsos, resumen,
+  EVENTOS, alertasFaltante, anuncios, estadoFila, filaMesaReciente, hora, instantanea, pesos, pesosACentavos, reembolsos, resumen,
 } from "./vista.js";
 
 const Mesa = window.Mesa;
@@ -218,17 +218,9 @@ function cerrarSesion(mensaje) {
   pantallaAcceso(mensaje);
 }
 
-/**
- * El API no tiene una ruta de "verificar token" y las únicas rutas con token escriben. Para validarlo al entrar se
- * borra un artículo que no existe: con token válido responde 404 (no cambia nada); con otro, 401; sin configurar, 503.
- * shortcut: pedir a Jorge GET /api/panel/sesion y cambiar esta sonda por esa ruta.
- */
+/** Valida el token con `GET /api/panel/sesion`: 200 si es bueno; 401 o 503 (o sin conexión) lanzan el error de `api`. */
 async function verificarToken() {
-  try {
-    await api("DELETE", "/mesas/sonda/articulos/sonda");
-  } catch (e) {
-    if (e.status === 401 || e.status === 503 || e.status === 0) throw e;
-  }
+  await api("GET", "/panel/sesion");
 }
 
 function pantallaAcceso(mensaje) {
@@ -261,6 +253,35 @@ function pantallaAcceso(mensaje) {
   });
   mostrar(tarjeta("Panel del mesero", form));
   f.input.focus();
+}
+
+/** "Mesas recientes": para reabrir una mesa sin tener su enlace. Se llena sola; si falla, ofrece reintentar. */
+function listaRecientes() {
+  const cuerpo = h("div", { class: "panel__avisos" });
+  const el = h("section", { class: "recientes", "aria-labelledby": "titulo-recientes" }, h("h2", { class: "titulo-lista", id: "titulo-recientes" }, "Mesas recientes"), cuerpo);
+  async function cargar() {
+    cuerpo.replaceChildren(h("p", { class: "mesero-cuerpo", role: "status" }, "Cargando mesas…"));
+    try {
+      const { mesas } = await api("GET", "/mesas?limite=10");
+      if (!el.isConnected) return;
+      if (mesas.length === 0) return cuerpo.replaceChildren(h("p", { class: "mesero-cuerpo" }, "Aún no hay mesas. Abre la primera arriba."));
+      cuerpo.replaceChildren(...mesas.map((m) => {
+        const f = filaMesaReciente(m);
+        const insignia = h("span", { class: `m-estado m-estado--${f.clase}` }, icono(f.icono), f.insignia);
+        const abrir = boton("Abrir", { variante: "secundario", "aria-label": `Abrir ${f.nombre}`, onclick: () => { mesaId = f.id; iniciar(); } });
+        const fila = h("div", { class: "m-alerta reciente" }, h("div", {}, h("p", { class: "m-alerta__titulo" }, f.nombre), h("p", { class: "m-alerta__texto" }, f.detalle)), insignia, abrir);
+        pintarIconos(fila);
+        return fila;
+      }));
+    } catch (e) {
+      if (!el.isConnected) return;
+      if (e.codigo === "token_invalido") return cerrarSesion("Tu sesión ya no es válida. Escribe el token otra vez.");
+      cuerpo.replaceChildren(h("p", { class: "m-ayuda m-ayuda--error", role: "alert" }, "No pudimos cargar las mesas. Revisa tu conexión e intenta otra vez."),
+        boton("Reintentar", { variante: "fantasma", onclick: cargar }));
+    }
+  }
+  queueMicrotask(cargar);
+  return el;
 }
 
 function pantallaAbrir(mensaje) {
@@ -296,7 +317,7 @@ function pantallaAbrir(mensaje) {
       error.hidden = false;
     }
   });
-  mostrar(tarjeta("Abrir una mesa", form));
+  mostrar(tarjeta("Abrir una mesa", form, listaRecientes()));
   nombre.input.focus();
 }
 
@@ -711,7 +732,17 @@ function crearVista(opciones = {}) {
       if (!el) {
         const t = h("p", { class: "m-alerta__titulo m-monto" });
         const p = h("p", { class: "m-alerta__texto" }, "Pagó después de que venció su cobro y ese dinero ya no cuenta para la mesa. Hay que devolvérselo.");
-        el = { t, el: h("section", { class: "m-alerta", "data-estado": "error", role: "alert" }, icono("alerta"), t, p) };
+        const marcar = boton("Marcar reembolsado", { variante: "secundario", nombreIcono: "pagado" });
+        marcar.addEventListener("click", async () => {
+          try {
+            await ocupado(marcar, () => api("POST", `/mesas/${encodeURIComponent(mesaId)}/cobros/${encodeURIComponent(x.cobroId)}/reembolsado`));
+            aviso("Reembolso marcado como devuelto.");
+            refrescar();
+          } catch (e) {
+            falloAccion(e, "No se pudo marcar el reembolso.");
+          }
+        });
+        el = { t, el: h("section", { class: "m-alerta", "data-estado": "error", role: "alert" }, icono("alerta"), t, p, marcar) };
         pintarIconos(el.el);
         reembolsosEl.set(x.cobroId, el);
         zonaReembolsos.append(el.el);

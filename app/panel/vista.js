@@ -5,7 +5,7 @@
 export const EVENTOS = [
   "conectado", "comensal_unido", "reclamo_cambiado", "articulo_cambiado", "propina_cambiada", "listo",
   "comensal_desbloqueado", "cobro_creado", "cobro_pagado", "cobro_expirado", "cobro_cancelado", "cobro_error",
-  "faltante_cubierto", "mesa_cerrada",
+  "faltante_cubierto", "reembolso_resuelto", "mesa_cerrada",
 ];
 
 const MAX_MONTO_CENTAVOS = 10_000_000; // el mismo tope que el API
@@ -147,8 +147,23 @@ export function alertasFaltante(d, ahora) {
 /** Pagos tardíos que no cuentan para la mesa: el mesero debe devolverlos. */
 export function reembolsos(d) {
   return d.cobros
-    .filter((c) => c.requiereReembolso)
+    .filter((c) => c.requiereReembolso && !c.reembolsadoEn)
     .map((c) => ({ cobroId: c.id, nombre: d.comensales.find((x) => x.id === c.comensalId)?.nombre ?? "Un comensal", montoCentavos: c.montoCentavos }));
+}
+
+const ESTADO_MESA = {
+  abierta: { insignia: "Abierta", clase: "neutro", icono: "mesa" },
+  pagando: { insignia: "Pagando", clase: "pendiente", icono: "reloj" },
+  cerrada: { insignia: "Cerrada", clase: "pagado", icono: "pagado" },
+};
+
+/** Fila de "Mesas recientes" desde un elemento de `GET /api/mesas`. */
+export function filaMesaReciente(m) {
+  const e = ESTADO_MESA[m.estado] ?? ESTADO_MESA.abierta;
+  const n = m.comensales;
+  const partes = [`${n} ${n === 1 ? "comensal" : "comensales"}`, `Pagado ${pesos(m.pagadoCentavos)}`];
+  if (m.estado !== "cerrada" && n > 0) partes.push(`Falta ${pesos(m.faltaCentavos)}`);
+  return { id: m.id, nombre: m.nombre, ...e, detalle: partes.join(" · ") };
 }
 
 /** Textos para la región role="status" cuando algo cambia entre dos lecturas. `previo` es null en la primera. */
