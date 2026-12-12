@@ -1,4 +1,4 @@
-# API de Mesa · contrato congelado v1
+# API de Mesa · contrato congelado v1 (con cambios aditivos hasta v1.3)
 
 Contrato entre el backend (`src/api/`), las dos interfaces (`app/comensal/`, `app/panel/`) y el cliente de Pey (`src/pey/`). Reglas de negocio: `AGENTS.md` §3. Los cambios se anotan en el [registro de cambios](#registro-de-cambios) del final; no se cambia nada sin anotarlo.
 
@@ -29,6 +29,7 @@ Contrato entre el backend (`src/api/`), las dos interfaces (`app/comensal/`, `ap
 | 409 | `cuenta_cambio` | La cuenta cambió mientras se generaba el cobro; el cobro se canceló, toca "Listo" otra vez |
 | 409 | `mesa_no_cubierta` | `cerrar` sin cumplir R6 (trae `faltaCentavos`) |
 | 409 | `faltante_invalido` | `cubrir`/`tradicional` sobre un cobro que no es faltante o ya está cubierto |
+| 409 | `reembolso_invalido` | `reembolsado` sobre un cobro que no tiene `requiereReembolso` (v1.3) |
 | 502 | `pey_no_disponible` | El puerto de cobros falló al crear el cobro; el cobro queda `error` y el comensal vuelve a no estar "Listo" |
 
 ## Modelo
@@ -44,7 +45,7 @@ Contrato entre el backend (`src/api/`), las dos interfaces (`app/comensal/`, `ap
 | `pendiente` | `expirado` | Pasan 10 min sin pago (R7, lo hace Mesa) o el webhook avisa que expiró |
 | `pendiente` | `cancelado` | El comensal desbloquea o cambia la cuenta (R9) |
 | `pendiente` | `error` | El puerto o Pey lo rechazan |
-| `expirado`, `cancelado`, `error` | `pagado` | Pago tardío (llegó el webhook después). Si ese dinero ya no hace falta queda `requiereReembolso: true` y **no cuenta** para R6 |
+| `expirado`, `cancelado`, `error` | `pagado` | Pago tardío (llegó el webhook después). Si ese dinero ya no hace falta queda `requiereReembolso: true` y **no cuenta** para R6; el faltante conserva su cobertura (tradicional o de otro comensal), que es lo que cuenta, y `pagadoCentavos + faltaCentavos` siempre suma la cuenta con propinas |
 
 Un comensal tiene a lo sumo **un cobro vigente propio** (el último que no esté `cancelado` y no sea de cobertura). Los cobros de cobertura (`cubreCobroId` distinto de `null`) los paga quien cubre, por la parte de otro.
 
@@ -65,6 +66,7 @@ Un comensal tiene a lo sumo **un cobro vigente propio** (el último que no esté
   "estado": "pendiente",            // pendiente | pagado | expirado | cancelado | error
   "cubreCobroId": null,             // id del cobro expirado que este cobro cubre
   "requiereReembolso": false,
+  "reembolsadoEn": null,            // v1.3: cuándo el mesero devolvió un pago tardío
   "expiraEn": "2026-12-12T18:40:00.000Z", "creadoEn": "…", "pagadoEn": null }
 // CobroPropio (solo en la vista del comensal): lo anterior más
 { "enlace": "https://…" , "qr": "…" }   // ambos pueden ser null (puerto por omisión)
@@ -94,6 +96,15 @@ Petición: `{ "nombre"?: "…", "montoCentavos"?: 9500 }`. `200`: `{ "articulo":
 
 ### `POST /api/mesas/:mesa/cobros/:cobro/tradicional` · faltante cobrado a la manera tradicional (R7)
 Petición: `{ "metodo": "efectivo" | "tarjeta" }`. `:cobro` debe ser un faltante vigente (`expirado` o `error`) sin cobertura activa. `200`: `{ "faltante": {…}, "mesaCerrada": false }`. Errores: `faltante_invalido` (409: el cobro no es un faltante o ya está cubierto), `mesa_cerrada`. Evento SSE `faltante_cubierto` y, si completa el 100 %, `mesa_cerrada`.
+
+### `GET /api/panel/sesion` · validar el token (v1.3)
+Sin cuerpo. `200`: `{ "ok": true }` con token bueno; `401 token_invalido` o `503 panel_sin_configurar` como el resto de rutas 🔒. El panel lo usa al entrar, en lugar de adivinar con una escritura.
+
+### `GET /api/mesas` · mesas recientes (v1.3)
+Query opcional `?limite=` (entero 1 a 100; por omisión 20; otro valor: `400 peticion_invalida`). `200`: `{ "mesas": [{ "id", "nombre", "estado", "creadaEn", "comensales": 3, "pagadoCentavos", "faltaCentavos" }] }`, la más reciente primero. `pagadoCentavos` y `faltaCentavos` son los mismos de `GET /api/mesas/:mesa` (R6); una mesa sin comensales va en 0 y 0.
+
+### `POST /api/mesas/:mesa/cobros/:cobro/reembolsado` · marcar un pago tardío como devuelto (v1.3)
+Sin cuerpo. Solo para un cobro con `requiereReembolso: true`; si no: `409 reembolso_invalido`; cobro inexistente o de otra mesa: `404`. Pone `reembolsadoEn` (ISO) y responde `200`: `{ "cobro": Cobro }`. Idempotente: repetirlo devuelve el mismo `reembolsadoEn` y no emite otro evento. Funciona también con la mesa cerrada. No cambia R6 (el pago tardío nunca contó). Evento SSE `reembolso_resuelto`.
 
 ### `POST /api/mesas/:mesa/cerrar` · cierre R6
 Sin cuerpo. Cierra solo si R6 se cumple (idempotente: si ya está cerrada responde `200`). `200`: `{ "mesa": {…}, "cerrada": true }`. Si no: `409 mesa_no_cubierta` con `faltaCentavos`. El cierre también ocurre solo cuando `registrarPago` o `tradicional` completan el 100 %.
@@ -130,7 +141,7 @@ Idempotente. Misma respuesta y errores (salvo `articulo_para_la_mesa`).
 Petición: `{ "comensalId": "ana", "valor": true }` (`comensalId`: quien lo hace, debe existir). Marcar quita los reclamos del artículo; el monto se reparte entre todos. `200`: `{ "articulo": {…} }`. Errores: `cobro_pagado_bloquea`, `mesa_cerrada`.
 
 ### `PUT /api/mesas/:mesa/comensales/:comensal/propina` · propina (R4)
-Petición: `{ "propinaBps": 1500 }`. `200`: `{ "comensal": {…}, "cuenta": CuentaComensal }`. Error `seleccion_bloqueada` si ya está "Listo".
+Petición: **exactamente uno** de `{ "propinaBps": 1500 }` o `{ "propinaCentavos": 1234 }` (v1.3; entero de 0 a 10 000 000). Con `propinaCentavos` se guarda el monto exacto, sin redondeo a puntos base, y manda hasta que el comensal vuelva a mandar `propinaBps`; el consumo puede cambiar y el monto no. `comensal.propinaFijaCentavos` trae ese monto (o `null`), y `cuenta.propinaBps` queda como el porcentaje equivalente redondeado, solo informativo. Ambos o ninguno: `400`. `200`: `{ "comensal": {…}, "cuenta": CuentaComensal }`. Error `seleccion_bloqueada` si ya está "Listo".
 
 ### `POST /api/mesas/:mesa/comensales/:comensal/listo` · "Listo" (R5, R9)
 Sin cuerpo. Calcula la cuenta, guarda el snapshot, bloquea la selección y pide el cobro al puerto. Idempotente: si ya estaba "Listo" responde `200` con el cobro vigente. `201` (nuevo) o `200`: `{ "comensal": {…}, "cuenta": CuentaComensal, "cobro": CobroPropio | null }` (`cobro` es `null` solo si el total es 0). Errores: `pey_no_disponible` (502), `mesa_cerrada`.
@@ -153,7 +164,7 @@ Server-Sent Events (`text/event-stream`), sin token. Cada mensaje: `id: <n>`, `e
 | `comensal_unido` | `comensalId`, `nombre` |
 | `reclamo_cambiado` | `comensalId`, `articuloId`, `reclamado` (bool) |
 | `articulo_cambiado` | `articuloId`, `accion` (`creado`/`editado`/`borrado`/`para_toda_la_mesa`/`sin_para_toda_la_mesa`) |
-| `propina_cambiada` | `comensalId`, `propinaBps` |
+| `propina_cambiada` | `comensalId`, `propinaBps`, `propinaCentavos` (v1.3) |
 | `listo` | `comensalId`, `cobroId` (o `null`) |
 | `comensal_desbloqueado` | `comensalId` |
 | `cobro_creado` | `cobroId`, `comensalId`, `montoCentavos`, `cubreCobroId` |
@@ -162,6 +173,7 @@ Server-Sent Events (`text/event-stream`), sin token. Cada mensaje: `id: <n>`, `e
 | `cobro_cancelado` | `cobroId`, `comensalId`, `motivo` (`desbloqueo`/`cuenta_cambio`/`pey`) |
 | `cobro_error` | `cobroId`, `comensalId` |
 | `faltante_cubierto` | `cobroId` (el faltante), `tipo` (`comensal`/`tradicional`), `comensalId?`, `cobroCoberturaId?`, `metodo?` |
+| `reembolso_resuelto` | `cobroId`, `comensalId` (v1.3) |
 | `mesa_cerrada` | — |
 
 Los ocho primeros acordados son `comensal_unido`, `reclamo_cambiado`, `listo`, `cobro_creado`, `cobro_pagado`, `cobro_expirado`, `faltante_cubierto` y `mesa_cerrada`; el resto son avisos adicionales.
@@ -209,3 +221,4 @@ Si el cobro de Carla vence a los 10 min: `cobro_expirado`; Ana llama `POST …/c
 | v1 | 2026-12-12 | Contrato inicial congelado (issues #6 y #7). |
 | v1.1 | 2026-12-12 | Aclaraciones antes de que nadie construya encima, sin romper v1: `comensalesEsperados` opcional al abrir mesa (la mesa no cierra sola con menos comensales unidos); códigos `cuenta_cambio`, `mesa_no_cubierta` y `faltante_invalido` en la tabla; motivo `pey` en `cobro_cancelado`; `PANEL_TOKEN` y `DB_PATH`. `Mesa` trae `comensalesEsperados`. Los ids de artículo son los de la respuesta de `POST /api/mesas`, no el nombre. |
 | v1.2 | 2026-12-12 | Sin cambios al contrato: `src/pey/` implementa el puerto (QR CoDi, `expiration` 600 s, `cancelarCobro` solo local) y registra `POST /webhooks/pey` (firma Standard Webhooks; 401 si falla, 503 sin secreto, 400 con cuerpo no JSON; 200 en lo demás, también `repetido`). Con `PEY_MODO=doble` existe además `POST /dev/pey/pagar/:cobroId` (nunca en producción). |
+| v1.3 | 2026-12-12 | Aditivo, sin romper v1. **Corrección R6:** un pago tardío (`requiereReembolso`) sobre un faltante ya cubierto (cobro tradicional o cobro de otro comensal) ya no borra la cobertura: antes la mesa cerraba con `faltaCentavos` y `pagadoCentavos` incoherentes (por ejemplo falta $110 y pagado $0). Rutas nuevas 🔒: `GET /api/panel/sesion`, `GET /api/mesas`, `POST …/cobros/:cobro/reembolsado` (campo `reembolsadoEn` en `Cobro`, código `reembolso_invalido`, evento `reembolso_resuelto`). `PUT …/propina` acepta también `propinaCentavos` (uno de los dos); `comensal.propinaFijaCentavos`; el evento `propina_cambiada` suma `propinaCentavos`. Esquema SQLite a user_version 2 (migración automática de bases v1). |
