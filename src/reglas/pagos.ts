@@ -42,6 +42,17 @@ function coberturaSatisfecha(origenId: string, cobros: CobroRegla[], coberturas:
   return pago?.estado === "pagado" && !pago.requiereReembolso;
 }
 
+/**
+ * ¿Es un cobro propio cuyo dinero no sirve (vencido, con error, o pagado tarde sin hacer falta) y que tiene
+ * una cobertura activa? Un pago tardío (`requiereReembolso`) no borra la cobertura: el faltante sigue siendo
+ * el mismo y lo que cuenta es su cobertura (R6), no el pago tardío.
+ */
+export function esFaltanteConCobertura(v: CobroRegla | null, coberturas: CoberturaRegla[]): boolean {
+  if (!v) return false;
+  const sinDinero = v.estado === "expirado" || v.estado === "error" || (v.estado === "pagado" && v.requiereReembolso);
+  return sinDinero && cobertura(coberturas, v.id) !== null;
+}
+
 export type EstadoParte = "sin_cobro" | "pendiente" | "pagado" | "faltante" | "cubierto";
 
 /** Estado de la parte de un comensal frente a la cuenta actual. */
@@ -59,7 +70,7 @@ export function estadoParte(
   if (!v || v.montoCentavos !== totalCentavos) return "sin_cobro";
   if (v.estado === "pagado" && !v.requiereReembolso) return "pagado";
   if (v.estado === "pendiente") return "pendiente";
-  if (v.estado === "expirado" || v.estado === "error") {
+  if (v.estado === "expirado" || v.estado === "error" || (v.estado === "pagado" && v.requiereReembolso && cobertura(coberturas, v.id))) {
     return coberturaSatisfecha(v.id, cobros, coberturas) ? "cubierto" : "faltante";
   }
   return "sin_cobro";
@@ -99,7 +110,10 @@ export function faltantes(comensalIds: string[], listos: Set<string>, cobros: Co
   const res: FaltanteRegla[] = [];
   for (const id of comensalIds) {
     const v = cobroVigente(cobros, id);
-    if (!v || !listos.has(id) || (v.estado !== "expirado" && v.estado !== "error")) continue;
+    if (!v || !listos.has(id)) continue;
+    const vencido = v.estado === "expirado" || v.estado === "error";
+    // Un pago tardío sobre un faltante ya cubierto sigue mostrándose como faltante cubierto.
+    if (!vencido && !esFaltanteConCobertura(v, coberturas)) continue;
     res.push({ cobroId: v.id, comensalId: id, montoCentavos: v.montoCentavos, cobertura: cobertura(coberturas, v.id) });
   }
   return res;
@@ -146,7 +160,7 @@ export function planRegeneracion(entrada: {
     if (nuevo === c.snapshotCentavos) continue;
     const v = cobroVigente(entrada.cobros, c.id);
     if (v?.estado === "pagado" && !v.requiereReembolso) plan.conflictos.push(c.id);
-    else if ((v?.estado === "expirado" || v?.estado === "error") && cobertura(entrada.coberturas, v.id)) plan.conflictos.push(c.id);
+    else if (esFaltanteConCobertura(v, entrada.coberturas)) plan.conflictos.push(c.id);
     else {
       if (v?.estado === "pendiente") plan.cancelar.push(v.id);
       plan.desbloquear.push(c.id);

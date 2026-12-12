@@ -340,3 +340,97 @@ test("SSE: GET /eventos entrega eventos con nombre", async () => {
   abort.abort();
   await c.app.close();
 });
+
+// ---------- R6 con pagos tardíos (requiereReembolso) ----------
+
+/** Ana paga; Beto vence (faltante); Carla paga o no según `carlaListo`. Devuelve ayudas. */
+async function conFaltanteDeBeto(carlaListo: boolean) {
+  const c = montar();
+  const m = await mesaTrio(c);
+  await m.listo("Ana");
+  await m.listo("Beto");
+  if (carlaListo) await m.listo("Carla");
+  const beto = await m.cobroDe("Beto");
+  c.app.servicio.registrarPago(await m.cobroDe("Ana"), "e-ana");
+  if (carlaListo) c.app.servicio.registrarPago(await m.cobroDe("Carla"), "e-carla");
+  c.reloj.t += 11 * 60_000;
+  const coherente = async () => {
+    const v = await m.estado();
+    assert.equal(v.pagadoCentavos + v.faltaCentavos, v.cuenta.totalCentavos, "pagado + falta debe sumar la cuenta con propinas");
+    return v;
+  };
+  return { c, m, beto, coherente };
+}
+
+test("tardío sobre faltante ya cobrado de forma tradicional: la mesa cerrada cuenta el tradicional, no el tardío", async () => {
+  const { c, m, beto, coherente } = await conFaltanteDeBeto(true);
+  const t = await llamar(c, "POST", `/api/mesas/${m.mesa}/cobros/${beto}/tradicional`, { metodo: "efectivo" }, mesero);
+  assert.equal(t.json.mesaCerrada, true);
+  const antes = await coherente();
+  assert.equal(antes.pagadoCentavos, 58300);
+
+  assert.equal(c.app.servicio.registrarPago(beto, "e-tarde").resultado, "aplicado");
+  const v = await coherente();
+  assert.equal(v.cerrada, true);
+  assert.equal(v.pagadoCentavos, 58300);
+  assert.equal(v.faltaCentavos, 0);
+  assert.equal(v.cobros.find((x: { id: string }) => x.id === beto).requiereReembolso, true);
+  assert.equal(v.faltantes.find((f: { cobroId: string }) => f.cobroId === beto)?.cobertura.tipo, "tradicional");
+});
+
+test("tardío sobre faltante cobrado de forma tradicional con la mesa aún abierta: pagado y falta siguen coherentes", async () => {
+  const { c, m, beto, coherente } = await conFaltanteDeBeto(false);
+  await llamar(c, "POST", `/api/mesas/${m.mesa}/cobros/${beto}/tradicional`, { metodo: "tarjeta" }, mesero);
+  const antes = await coherente();
+  assert.equal(antes.cerrada, false);
+  assert.equal(c.app.servicio.registrarPago(beto, "e-tarde").mesaCerrada, false);
+  const v = await coherente();
+  assert.equal(v.pagadoCentavos, antes.pagadoCentavos);
+  assert.equal(v.faltaCentavos, antes.faltaCentavos);
+  assert.equal(v.pagadoCentavos, 20350 + 23650);
+  // El tradicional sigue contando y no se puede desbloquear a Beto.
+  const d = await llamar(c, "POST", `/api/mesas/${m.mesa}/comensales/${m.com.Beto}/desbloquear`);
+  assert.equal(d.json.codigo, "cobro_pagado_bloquea");
+});
+
+test("tardío sobre faltante cubierto por otro comensal: cuenta el cobro de cobertura", async () => {
+  const { c, m, beto, coherente } = await conFaltanteDeBeto(true);
+  const cu = await llamar(c, "POST", `/api/mesas/${m.mesa}/cobros/${beto}/cubrir`, { comensalId: m.com.Ana });
+  assert.equal(cu.status, 201);
+  // Tardío mientras la cobertura sigue pendiente: no cuenta, el faltante sigue en pie.
+  c.app.servicio.registrarPago(beto, "e-tarde");
+  const medio = await coherente();
+  assert.equal(medio.cerrada, false);
+  assert.equal(medio.faltaCentavos, 23650);
+  assert.equal(c.app.servicio.registrarPago(cu.json.cobro.id, "e-cob").mesaCerrada, true);
+  const v = await coherente();
+  assert.equal(v.cerrada, true);
+  assert.equal(v.pagadoCentavos, 58300);
+  assert.equal(v.faltaCentavos, 0);
+});
+
+test("tardío sobre un cobro cancelado: requiere reembolso y no cuenta", async () => {
+  const c = montar();
+  const m = await mesaTrio(c);
+  for (const n of ["Ana", "Beto", "Carla"]) await m.listo(n);
+  const beto = await m.cobroDe("Beto");
+  await llamar(c, "POST", `/api/mesas/${m.mesa}/comensales/${m.com.Beto}/desbloquear`);
+  assert.equal((await m.estado()).cobros.find((x: { id: string }) => x.id === beto).estado, "cancelado");
+  c.app.servicio.registrarPago(await m.cobroDe("Ana"), "e1");
+  c.app.servicio.registrarPago(await m.cobroDe("Carla"), "e2");
+  c.app.servicio.registrarPago(beto, "e3");
+  const v = await m.estado();
+  assert.equal(v.cobros.find((x: { id: string }) => x.id === beto).requiereReembolso, true);
+  assert.equal(v.cerrada, false);
+  assert.equal(v.pagadoCentavos, 20350 + 14300);
+  assert.equal(v.faltaCentavos, 23650);
+});
+
+test("tardío antes del cierre, sobre faltante sin cobertura, sí cuenta (no hace falta reembolso)", async () => {
+  const { c, m, beto, coherente } = await conFaltanteDeBeto(true);
+  assert.deepEqual(c.app.servicio.registrarPago(beto, "e-tarde"), { resultado: "aplicado", mesaCerrada: true });
+  const v = await coherente();
+  assert.equal(v.pagadoCentavos, 58300);
+  assert.equal(v.cobros.find((x: { id: string }) => x.id === beto).requiereReembolso, false);
+  void m;
+});

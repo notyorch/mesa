@@ -5,7 +5,7 @@ import { randomBytes } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { leerMesa, transaccion, type CobroFila, type MesaCompleta } from "../db.ts";
 import { calcularCuenta, type Cuenta, type CuentaComensal } from "../reglas/cuenta.ts";
-import { cobroVigente, ErrorRegla, estadoCierre, faltantes as calcularFaltantes, planRegeneracion, reasignarFaltante, type CoberturaRegla, type FaltanteRegla } from "../reglas/pagos.ts";
+import { cobroVigente, ErrorRegla, estadoCierre, esFaltanteConCobertura, faltantes as calcularFaltantes, planRegeneracion, reasignarFaltante, type CoberturaRegla, type FaltanteRegla } from "../reglas/pagos.ts";
 import type { Articulo, Cobertura, Cobro, CobroPropio, ComensalApi, EstadoCobro, Faltante, Mesa, Reclamo } from "../tipos.ts";
 import { ErrorApi, noEncontrado } from "./errores.ts";
 import { BusEventos } from "./eventos.ts";
@@ -421,7 +421,7 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
         const v = cobroVigente(d.cobros, comensalId);
         const bloqueado =
           (v?.estado === "pagado" && !v.requiereReembolso) ||
-          ((v?.estado === "expirado" || v?.estado === "error") && d.coberturas.some((x) => x.cobroOrigenId === v.id && x.activa));
+          esFaltanteConCobertura(v, d.coberturas);
         if (bloqueado) throw new ErrorApi(409, "cobro_pagado_bloquea", "Tu parte ya está pagada o cubierta; no se puede editar.");
         let cobroId: string | null = null;
         if (v?.estado === "pendiente") {
