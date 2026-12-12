@@ -10,7 +10,7 @@
   "scripts": {
     "start": "node src/servidor.ts",
     "dev": "node --watch src/servidor.ts",
-    "test": "node --test \"src/**/*.test.ts\" \"app/panel/*.test.js\"",
+    "test": "node --test \"src/**/*.test.ts\" \"app/panel/*.test.js\" \"app/comensal/**/*.test.js\"",
     "tipos": "tsc --noEmit"
   },
   "dependencies": {
