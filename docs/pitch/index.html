@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="es-MX" data-theme="dia">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f6f1ff">
+<title>Mesa — Pitch</title>
+<link rel="stylesheet" href="../../diseno/tokens.css">
+<link rel="stylesheet" href="../../diseno/bundle.css">
+<style>
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--fondo); color: var(--tinta); font-family: var(--font-ui); font-weight: 500; overflow: hidden; }
+  .slide { box-sizing: border-box; width: 100vw; height: 100vh; padding: 6vh 7vw 9vh; display: flex; flex-direction: column; justify-content: center; gap: 2.4vh; }
+  .js .slide { display: none; }
+  .js .slide.on { display: flex; }
+  h1, h2 { font-family: var(--font-display); font-weight: 800; letter-spacing: -0.03em; margin: 0; line-height: 1; }
+  h1 { font-size: clamp(64px, 16vh, 170px); letter-spacing: -0.04em; }
+  h2 { font-size: clamp(32px, 7vh, 72px); }
+  p, li { font-size: clamp(18px, 3vh, 32px); line-height: 1.35; margin: 0; }
+  ul { margin: 0; padding-left: 1.2em; display: grid; gap: 1.2vh; }
+  .sub { color: var(--tinta-suave); font-weight: 700; }
+  mark { background: var(--mango); color: var(--sobre-acento); padding: 0 6px; border-radius: 6px; }
+  .etq { font-size: clamp(14px, 2.2vh, 22px); font-weight: 800; color: var(--tinta-suave); text-transform: none; }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 2.4vh 2vw; }
+  .card { background: var(--superficie); border: 2px solid var(--linea-control); border-radius: var(--radio-l); box-shadow: 6px 6px 0 var(--linea-control); padding: 2.4vh 1.6vw; display: grid; gap: 1vh; align-content: start; }
+  .card b { font-family: var(--font-display); font-size: clamp(20px, 3.6vh, 38px); font-weight: 800; }
+  .card p, .card li { font-size: clamp(16px, 2.5vh, 26px); }
+  .card--mango { background: var(--mango); color: var(--sobre-acento); }
+  .card--uva { background: var(--primario); color: var(--sobre-primario); }
+  .num { display: inline-grid; place-items: center; width: 1.8em; height: 1.8em; border-radius: 50%; border: 2px solid var(--linea-control); background: var(--mango); color: var(--sobre-acento); font-weight: 800; font-size: clamp(16px, 2.6vh, 28px); }
+  .pagado { display: inline-flex; align-items: center; gap: 8px; background: var(--pagado-fondo); color: var(--pagado); border: 2px solid var(--pagado); border-radius: 999px; padding: 2px 14px; font-weight: 800; width: fit-content; font-size: clamp(16px, 2.4vh, 26px); }
+  .pend { display: inline-block; border: 2px dashed var(--linea-control); border-radius: var(--radio-m); padding: 6px 12px; font-weight: 700; font-size: clamp(14px, 2.2vh, 24px); background: var(--superficie-hundida); width: fit-content; }
+  table { border-collapse: collapse; font-size: clamp(16px, 2.8vh, 30px); }
+  th, td { text-align: left; padding: .6vh 1.2vw; border-bottom: 2px solid var(--linea); }
+  td.m, th.m { text-align: right; }
+  tfoot td { font-weight: 800; border-bottom: 0; border-top: 2px solid var(--linea-control); }
+  .pie { position: fixed; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: space-between; padding: 1.4vh 3vw; gap: 12px; }
+  .pie span { font-weight: 700; font-size: 16px; color: var(--tinta-suave); min-width: 6ch; text-align: center; }
+  .pie .m-boton { min-height: 44px; }
+  .ayuda { font-size: 14px; color: var(--tinta-suave); font-weight: 500; }
+  .nojs .pie { display: none; }
+  @media print {
+    @page { size: 297mm 167mm; margin: 0; }
+    html, body { height: auto; overflow: visible; background: var(--fondo); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .js .slide, .slide { display: flex !important; width: 297mm; height: 167mm; padding: 14mm 20mm; break-after: page; page-break-after: always; overflow: hidden; }
+    .slide:last-of-type { break-after: auto; page-break-after: auto; }
+    .pie { display: none; }
+    * { font-size-adjust: none; }
+    h1 { font-size: 64pt; } h2 { font-size: 28pt; }
+    p, li { font-size: 13pt; } .card p, .card li { font-size: 11pt; } .card b { font-size: 14pt; }
+    table { font-size: 12pt; } .etq, .pend, .pagado { font-size: 10pt; } .num { font-size: 12pt; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .js .slide.on > * { animation: entra .28s var(--curva-rebote, ease-out) both; }
+    @keyframes entra { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  }
+</style>
+</head>
+<body>
+<main id="deck" aria-label="Pitch de Mesa">
+
+<section class="slide" aria-label="Portada">
+  <h1>Mesa</h1>
+  <p style="font-size:clamp(22px,4.2vh,44px);font-weight:700">Una cuenta, y <mark>cada quien paga lo suyo.</mark></p>
+  <p class="sub">Pagar entre todos en una comida en grupo, con un cobro CoDi por comensal.</p>
+  <p class="etq">Hackatón México 2026</p>
+</section>
+
+<section class="slide" aria-label="El problema">
+  <p class="etq">El problema</p>
+  <h2>La cuenta de un grupo se complica.</h2>
+  <ul>
+    <li>Se pasan cinco tarjetas.</li>
+    <li>Alguien adelanta y el resto dice “luego te pago”.</li>
+    <li>Las entradas y la propina se reparten a ojo.</li>
+    <li>El mesero tarda en dividir y la mesa tarda en cerrar.</li>
+  </ul>
+</section>
+
+<section class="slide" aria-label="La idea">
+  <p class="etq">La idea</p>
+  <h2>Una cuenta, y <mark>cada quien paga lo suyo.</mark></h2>
+  <div class="cols">
+    <div class="card"><span class="num">1</span><b>Escanea el QR</b><p>El de la mesa. Sin app y sin cuenta.</p></div>
+    <div class="card"><span class="num">2</span><b>Toca lo tuyo</b><p>Un platillo puede ser de varios o de toda la mesa.</p></div>
+    <div class="card"><span class="num">3</span><b>Paga con CoDi</b><p>Desde la app de tu banco, solo tu parte.</p></div>
+  </div>
+  <p class="sub">Mesa no es un punto de venta. El restaurante no cambia su caja.</p>
+</section>
+
+<section class="slide" aria-label="Cómo funciona">
+  <p class="etq">Cómo funciona</p>
+  <h2>Una sola pantalla para el mesero.</h2>
+  <div class="cols">
+    <div class="card"><b>El mesero</b>
+      <ul><li>Abre la mesa y captura la cuenta.</li><li>Muestra el QR.</li><li>Ve quién pagó y cuánto falta.</li></ul></div>
+    <div class="card"><b>Cada comensal</b>
+      <ul><li>Reclama lo que se comió.</li><li>Revisa su total con propina de 10 % editable.</li><li>Paga su parte.</li></ul></div>
+    <div class="card card--mango"><b>El cierre</b><p>La mesa se cierra cuando se cubre el 100 %.</p></div>
+  </div>
+</section>
+
+<section class="slide" aria-label="CoDi y el API de Pey">
+  <p class="etq">Uso de CoDi y del API de Pey</p>
+  <h2>Cobro → pago → webhook → cierre.</h2>
+  <div class="cols">
+    <div class="card"><span class="num">1</span><b>Cobro</b><p>Mesa genera un Mensaje de Cobro CoDi (QR) por comensal, con monto fijo.</p></div>
+    <div class="card"><span class="num">2</span><b>Pago</b><p>El comensal paga desde la app de su banco.</p></div>
+    <div class="card"><span class="num">3</span><b>Webhook</b><p>Pey avisa a Mesa. Mesa verifica la firma y no procesa dos veces el mismo aviso.</p></div>
+    <div class="card"><span class="num">4</span><b>Cierre</b><p>Mesa actualiza la cuenta y el panel muestra la mesa pagada.</p>
+      <span class="pagado" aria-label="Estado: Pagado"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10l4 4 8-8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>Pagado</span></div>
+  </div>
+  <p class="pend">[PENDIENTE DE DEMO REAL] El flujo completo en producción se confirma en la prueba interna.</p>
+</section>
+
+<section class="slide" aria-label="La regla de la mesa">
+  <p class="etq">La regla de la mesa</p>
+  <h2>La cuenta se cierra al 100 %.</h2>
+  <div class="cols" style="align-items:center">
+    <ul>
+      <li>Lo reclamado por <i>k</i> personas se divide entre esas <i>k</i>.</li>
+      <li>“Para toda la mesa” entra a todos; lo que nadie reclama se reparte entre todos.</li>
+      <li>Propina de 10 % del consumo, editable, en el mismo cobro.</li>
+      <li>Un cobro CoDi por comensal.</li>
+    </ul>
+    <div class="card">
+      <p class="etq">Ejemplo con montos inventados</p>
+      <table>
+        <thead><tr><th>Persona</th><th class="m">Consumo</th><th class="m">Propina</th><th class="m">Paga</th></tr></thead>
+        <tbody>
+          <tr><td>Ana</td><td class="m m-monto">$185.00</td><td class="m m-monto">$18.50</td><td class="m m-monto">$203.50</td></tr>
+          <tr><td>Beto</td><td class="m m-monto">$215.00</td><td class="m m-monto">$21.50</td><td class="m m-monto">$236.50</td></tr>
+          <tr><td>Carla</td><td class="m m-monto">$130.00</td><td class="m m-monto">$13.00</td><td class="m m-monto">$143.00</td></tr>
+        </tbody>
+        <tfoot><tr><td>Mesa</td><td class="m m-monto">$530.00</td><td class="m m-monto">$53.00</td><td class="m m-monto">$583.00</td></tr></tfoot>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="slide" aria-label="El faltante">
+  <p class="etq">Si alguien no paga</p>
+  <h2>El faltante no deja a nadie sin cerrar.</h2>
+  <div class="cols">
+    <div class="card"><span class="num">1</span><b>Vence a los 10 minutos</b><p>El tiempo se fija al crear el cobro.</p></div>
+    <div class="card"><span class="num">2</span><b>Otro lo cubre</b><p>Cualquier comensal puede cubrir esa parte con un toque.</p></div>
+    <div class="card"><span class="num">3</span><b>Cobro tradicional</b><p>Si nadie, el mesero cobra solo ese faltante en efectivo o tarjeta.</p></div>
+  </div>
+  <p class="sub">El restaurante nunca queda peor que hoy.</p>
+  <p class="pend">[PENDIENTE DE DEMO REAL] Qué pasa al vencer un cobro no está documentado por Pey; se valida con una prueba real.</p>
+</section>
+
+<section class="slide" aria-label="Demo">
+  <p class="etq">Demo</p>
+  <h2>Una mesa de 3 o 4 personas pagando de verdad.</h2>
+  <p>Cobros CoDi reales, con montos pequeños de $1 o $2 que luego se devuelven.</p>
+  <p class="pend">[PENDIENTE DE DEMO REAL] Enlace público de la demo.</p>
+</section>
+
+<section class="slide" aria-label="Por qué es distinto">
+  <p class="etq">Por qué es distinto</p>
+  <h2>Dividir por artículo ya existe. Esto es lo nuestro.</h2>
+  <div class="cols">
+    <div class="card"><b>Lo que ya existe</b>
+      <ul><li>División por artículo con QR dentro de un POS (Toast, Square, SpotOn, Qlub).</li><li>Apps entre amigos (Splitwise, BBVA Grupo de gastos).</li><li>Software para terminales (Pacto).</li></ul></div>
+    <div class="card card--mango"><b>Lo que hace Mesa</b>
+      <ul><li>Un cobro CoDi por comensal.</li><li>Sin depender de un POS.</li><li>La regla de cierre al 100 %, con faltante.</li></ul></div>
+  </div>
+  <p class="ayuda">Revisión rápida del 8 de diciembre de 2026, no un estudio de mercado.</p>
+</section>
+
+<section class="slide" aria-label="Alcance y próximos pasos">
+  <p class="etq">Alcance y próximos pasos</p>
+  <h2>Primero que funcione de punta a punta.</h2>
+  <div class="cols">
+    <div class="card"><b>Hoy</b><ul><li>Panel del mesero.</li><li>Web móvil del comensal.</li><li>Un cobro CoDi por comensal con webhooks.</li><li>Cierre de mesa y faltante.</li></ul></div>
+    <div class="card"><b>Después</b><ul><li>Integrar con cajas (POS).</li><li>Facturación y reportes.</li><li>Definir la regla de cubrir a otro.</li><li>Validar con restaurantes el costo frente a la tarjeta.</li></ul></div>
+  </div>
+</section>
+
+<section class="slide" aria-label="Equipo">
+  <p class="etq">Equipo</p>
+  <h2>Cuatro personas, a distancia.</h2>
+  <div class="cols">
+    <div class="card"><b>Jorge</b><p>Integración con Pey y backend.</p></div>
+    <div class="card"><b>Bella</b><p>Web móvil del comensal.</p></div>
+    <div class="card"><b>David</b><p>Panel del mesero.</p></div>
+    <div class="card"><b>Isa</b><p>Video y pitch.</p></div>
+  </div>
+</section>
+
+<section class="slide" aria-label="Cierre">
+  <h1>Mesa</h1>
+  <p style="font-size:clamp(22px,4.2vh,44px);font-weight:700">Una cuenta, y <mark>cada quien paga lo suyo.</mark></p>
+  <p class="sub">Gracias.</p>
+  <p class="pend">[PENDIENTE DE DEMO REAL] URL de la demo.</p>
+</section>
+
+</main>
+
+<nav class="pie" aria-label="Navegación del deck">
+  <button class="m-boton m-boton--secundario" id="ant" type="button">Anterior</button>
+  <span id="pos" aria-live="polite"></span>
+  <span class="ayuda">Flechas o espacio para avanzar · Imprimir para exportar a PDF</span>
+  <button class="m-boton m-boton--primario" id="sig" type="button">Siguiente</button>
+</nav>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var pos = document.getElementById('pos');
+  var i = 0;
+  root.classList.add('js');
+  function show(n) {
+    i = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach(function (s, k) { s.classList.toggle('on', k === i); });
+    pos.textContent = (i + 1) + ' / ' + slides.length;
+    if (history.replaceState) history.replaceState(null, '', '#' + (i + 1));
+  }
+  document.getElementById('sig').onclick = function () { show(i + 1); };
+  document.getElementById('ant').onclick = function () { show(i - 1); };
+  document.addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var k = e.key;
+    if (k === 'ArrowRight' || k === 'PageDown' || k === ' ' || k === 'Enter' && e.target === document.body) { e.preventDefault(); show(i + 1); }
+    else if (k === 'ArrowLeft' || k === 'PageUp') { e.preventDefault(); show(i - 1); }
+    else if (k === 'Home') show(0);
+    else if (k === 'End') show(slides.length - 1);
+  });
+  show((parseInt(location.hash.slice(1), 10) || 1) - 1);
+})();
+</script>
+</body>
+</html>
