@@ -40,7 +40,27 @@ function mismoToken(esperado: string, recibido: unknown): boolean {
   return timingSafeEqual(h(esperado), h(recibido));
 }
 
-export async function rutasApi(app: FastifyInstance, servicio: Servicio, panelToken: string | undefined): Promise<void> {
+export type LimitePeticiones = { max: number; ventanaMs: number; ahora: () => number };
+export const LIMITE_POR_OMISION = { max: 30, ventanaMs: 60_000 };
+
+export async function rutasApi(
+  app: FastifyInstance,
+  servicio: Servicio,
+  panelToken: string | undefined,
+  limite: LimitePeticiones = { ...LIMITE_POR_OMISION, ahora: Date.now },
+): Promise<void> {
+  // shortcut: contador en memoria de un solo proceso; con varias instancias hay que moverlo a un almacén compartido.
+  const cuentas = new Map<string, { desde: number; n: number }>();
+  const limitar = async (req: FastifyRequest) => {
+    const t = limite.ahora();
+    if (cuentas.size > 5000) for (const [k, v] of cuentas) if (t - v.desde >= limite.ventanaMs) cuentas.delete(k);
+    const clave = `${req.ip}|${(req.params as Params).mesa}|${req.routeOptions.url}`;
+    const c = cuentas.get(clave);
+    if (!c || t - c.desde >= limite.ventanaMs) cuentas.set(clave, { desde: t, n: 1 });
+    else if (++c.n > limite.max) throw new ErrorApi(429, "demasiadas_peticiones", "Demasiadas peticiones. Espera un minuto e intenta de nuevo.");
+  };
+  const limitado = { preHandler: limitar };
+
   // Los POST sin cuerpo (listo, desbloquear, cerrar) pueden llegar con content-type JSON y 0 bytes.
   app.removeContentTypeParser("application/json");
   app.addContentTypeParser("application/json", { parseAs: "string" }, (_req, cuerpo, hecho) => {
@@ -126,14 +146,14 @@ export async function rutasApi(app: FastifyInstance, servicio: Servicio, panelTo
     return servicio.propina(p(req).mesa!, p(req).comensal!, propina);
   });
 
-  app.post("/mesas/:mesa/comensales/:comensal/listo", async (req, res: FastifyReply) => {
+  app.post("/mesas/:mesa/comensales/:comensal/listo", limitado, async (req, res: FastifyReply) => {
     const { creado, ...resto } = await servicio.listo(p(req).mesa!, p(req).comensal!);
     return res.code(creado ? 201 : 200).send(resto);
   });
 
-  app.post("/mesas/:mesa/comensales/:comensal/desbloquear", async (req) => servicio.desbloquear(p(req).mesa!, p(req).comensal!));
+  app.post("/mesas/:mesa/comensales/:comensal/desbloquear", limitado, async (req) => servicio.desbloquear(p(req).mesa!, p(req).comensal!));
 
-  app.post("/mesas/:mesa/cobros/:cobro/cubrir", async (req, res) =>
+  app.post("/mesas/:mesa/cobros/:cobro/cubrir", limitado, async (req, res) =>
     res.code(201).send(await servicio.cubrir(p(req).mesa!, p(req).cobro!, texto(b(req).comensalId, "comensalId", 40))));
 
   // ----- tiempo real (SSE) -----

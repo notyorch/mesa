@@ -25,7 +25,8 @@ const pey = configurarPey(process.env, {
 for (const a of pey.advertencias) console.warn(a);
 console.log(`Pey: modo ${pey.modo}.`);
 
-const app = crearApp(db, { panelToken, puerto: pey.puerto, extensiones: pey.extensiones });
+const limitePorMinuto = Number(process.env.LIMITE_PETICIONES_POR_MINUTO) || undefined;
+const app = crearApp(db, { panelToken, limitePorMinuto, puerto: pey.puerto, extensiones: pey.extensiones });
 // R7: al arrancar y cada 30 s vence lo que lleva más de 10 minutos pendiente.
 iniciarRelojExpiracion(app.servicio);
 

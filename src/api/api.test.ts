@@ -8,7 +8,7 @@ import type { EventoMesa } from "./eventos.ts";
 const TOKEN = "token-de-prueba";
 const mesero = { "x-panel-token": TOKEN };
 
-function montar() {
+function montar(limitePorMinuto?: number) {
   const creados: PeticionCobro[] = [];
   const cancelados: { cobroId: string; peyId: string | null }[] = [];
   const control = { falla: false };
@@ -23,7 +23,7 @@ function montar() {
     },
   };
   const reloj = { t: Date.parse("2026-12-12T18:00:00.000Z") };
-  const app = crearApp(abrirDb(":memory:"), { puerto, panelToken: TOKEN, reloj: () => new Date(reloj.t) });
+  const app = crearApp(abrirDb(":memory:"), { puerto, panelToken: TOKEN, limitePorMinuto, reloj: () => new Date(reloj.t) });
   const eventos: EventoMesa[] = [];
   const nombres = () => eventos.map((e) => e.nombre);
   return { app, creados, cancelados, control, reloj, eventos, nombres };
@@ -574,4 +574,25 @@ test("I3: monto distinto deja una alerta visible en GET de la mesa y no marca pa
   assert.equal(d.alertasPago[0].montoCentavos, 1);
   assert.equal(d.alertasPago[0].esperadoCentavos, 23650);
   assert.equal(c.nombres().filter((n) => n === "pago_monto_distinto").length, 1);
+});
+
+test("I2: listo, desbloquear y cubrir tienen límite por minuto (429) que se libera con la ventana", async () => {
+  const c = montar(3);
+  const m = await mesaTrio(c);
+  const url = `/api/mesas/${m.mesa}/comensales/${m.com.Ana}/desbloquear`;
+  for (let i = 0; i < 3; i++) assert.notEqual((await llamar(c, "POST", url)).status, 429);
+  const r = await llamar(c, "POST", url);
+  assert.equal(r.status, 429);
+  assert.equal(r.json.codigo, "demasiadas_peticiones");
+  assert.equal((await llamar(c, "POST", `/api/mesas/${m.mesa}/comensales/${m.com.Ana}/listo`)).status < 400, true); // otra ruta, su propia cuenta
+  c.reloj.t += 61_000;
+  assert.notEqual((await llamar(c, "POST", url)).status, 429);
+});
+
+test("propinaCentavos: el tope es 10 000 000", async () => {
+  const c = montar();
+  const m = await mesaTrio(c);
+  const url = `/api/mesas/${m.mesa}/comensales/${m.com.Ana}/propina`;
+  assert.equal((await llamar(c, "PUT", url, { propinaCentavos: 10_000_001 })).status, 400);
+  assert.equal((await llamar(c, "PUT", url, { propinaCentavos: 10_000_000 })).status, 200);
 });

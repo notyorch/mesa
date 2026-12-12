@@ -6,7 +6,7 @@ import fastifyStatic from "@fastify/static";
 import type { DatabaseSync } from "node:sqlite";
 import { ErrorApi } from "./api/errores.ts";
 import { puertoSinPey, type PuertoCobros } from "./api/puertos.ts";
-import { rutasApi } from "./api/rutas.ts";
+import { LIMITE_POR_OMISION, rutasApi } from "./api/rutas.ts";
 import { crearServicio, type Servicio } from "./api/servicio.ts";
 import { ErrorRegla } from "./reglas/pagos.ts";
 
@@ -27,6 +27,8 @@ export type OpcionesApp = {
   panelToken?: string;
   reloj?: () => Date;
   plazoCobroMs?: number;
+  /** Peticiones por minuto, por mesa + IP, para listo, desbloquear y cubrir (llaman a Pey). Por omisión 30. */
+  limitePorMinuto?: number;
   /** Rutas extra (p. ej. el webhook de Pey). Se registran encapsuladas, cada una con su propio parser. */
   extensiones?: ((app: FastifyInstance, servicio: Servicio) => void | Promise<void>)[];
 };
@@ -55,7 +57,7 @@ export function crearApp(db: DatabaseSync, opciones: OpcionesApp = {}) {
   app.get("/panel", async (_req, res) => res.type("text/html").send(html("app/panel/index.html")));
   app.get("/salud", async () => ({ ok: true }));
 
-  app.register(async (api) => rutasApi(api, servicio, opciones.panelToken), { prefix: "/api" });
+  app.register(async (api) => rutasApi(api, servicio, opciones.panelToken, { ...LIMITE_POR_OMISION, max: opciones.limitePorMinuto ?? LIMITE_POR_OMISION.max, ahora: opciones.reloj ? () => opciones.reloj!().getTime() : Date.now }), { prefix: "/api" });
   for (const ext of opciones.extensiones ?? []) app.register(async (inst) => ext(inst, servicio));
 
   return app;
