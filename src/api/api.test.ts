@@ -434,3 +434,106 @@ test("tardío antes del cierre, sobre faltante sin cobertura, sí cuenta (no hac
   assert.equal(v.cobros.find((x: { id: string }) => x.id === beto).requiereReembolso, false);
   void m;
 });
+
+// ---------- rutas aditivas v1.3 ----------
+
+test("GET /api/panel/sesion: 200 con token bueno, 401 sin token o malo, 503 sin PANEL_TOKEN", async () => {
+  const c = montar();
+  assert.deepEqual((await llamar(c, "GET", "/api/panel/sesion", undefined, mesero)).json, { ok: true });
+  assert.equal((await llamar(c, "GET", "/api/panel/sesion")).status, 401);
+  assert.equal((await llamar(c, "GET", "/api/panel/sesion", undefined, { "x-panel-token": "otro" })).json.codigo, "token_invalido");
+  const sin = crearApp(abrirDb(":memory:"), { puerto: { async crearCobro() { throw new Error("no"); }, async cancelarCobro() {} } });
+  assert.equal((await sin.inject({ method: "GET", url: "/api/panel/sesion", headers: mesero })).statusCode, 503);
+});
+
+test("POST …/cobros/:cobro/reembolsado: marca el pago tardío, es idempotente y emite un solo evento", async () => {
+  const { c, m, beto } = await conFaltanteDeBeto(true);
+  const url = `/api/mesas/${m.mesa}/cobros/${beto}/reembolsado`;
+  assert.equal((await llamar(c, "POST", url)).status, 401);
+  assert.equal((await llamar(c, "POST", url, {}, mesero)).json.codigo, "reembolso_invalido"); // aún no pagó
+  await llamar(c, "POST", `/api/mesas/${m.mesa}/cobros/${beto}/tradicional`, { metodo: "efectivo" }, mesero);
+  c.app.servicio.registrarPago(beto, "e-tarde");
+  const r1 = await llamar(c, "POST", url, {}, mesero);
+  assert.equal(r1.status, 200);
+  assert.equal(r1.json.cobro.requiereReembolso, true);
+  assert.equal(r1.json.cobro.reembolsadoEn, "2026-12-12T18:11:00.000Z");
+  c.reloj.t += 60_000;
+  const r2 = await llamar(c, "POST", url, {}, mesero);
+  assert.equal(r2.json.cobro.reembolsadoEn, r1.json.cobro.reembolsadoEn);
+  assert.equal(c.nombres().filter((n) => n === "reembolso_resuelto").length, 1);
+  assert.equal((await m.estado()).cobros.find((x: { id: string }) => x.id === beto).reembolsadoEn, r1.json.cobro.reembolsadoEn);
+  // Un cobro que sí contó no lo requería; uno inexistente es 404.
+  assert.equal((await llamar(c, "POST", `/api/mesas/${m.mesa}/cobros/${await m.cobroDe("Ana")}/reembolsado`, {}, mesero)).status, 409);
+  assert.equal((await llamar(c, "POST", `/api/mesas/${m.mesa}/cobros/nada/reembolsado`, {}, mesero)).status, 404);
+});
+
+test("GET /api/mesas: lista las más recientes primero con avance, límite y token", async () => {
+  const c = montar();
+  assert.equal((await llamar(c, "GET", "/api/mesas")).status, 401);
+  assert.deepEqual((await llamar(c, "GET", "/api/mesas", undefined, mesero)).json, { mesas: [] });
+  const m = await mesaTrio(c);
+  await m.listo("Ana");
+  c.app.servicio.registrarPago(await m.cobroDe("Ana"), "e1");
+  c.reloj.t += 1000;
+  const otra = (await llamar(c, "POST", "/api/mesas", { nombre: "Mesa 9" }, mesero)).json.mesa.id;
+  const r = await llamar(c, "GET", "/api/mesas", undefined, mesero);
+  assert.deepEqual(r.json.mesas.map((x: { id: string }) => x.id), [otra, m.mesa]);
+  assert.deepEqual(r.json.mesas[0], { id: otra, nombre: "Mesa 9", estado: "abierta", creadaEn: "2026-12-12T18:00:01.000Z", comensales: 0, pagadoCentavos: 0, faltaCentavos: 0 });
+  assert.deepEqual(
+    { n: r.json.mesas[1].comensales, p: r.json.mesas[1].pagadoCentavos, f: r.json.mesas[1].faltaCentavos, e: r.json.mesas[1].estado },
+    { n: 3, p: 20350, f: 58300 - 20350, e: "pagando" },
+  );
+  assert.equal((await llamar(c, "GET", "/api/mesas?limite=1", undefined, mesero)).json.mesas.length, 1);
+  for (const l of ["0", "101", "x", "-1"]) assert.equal((await llamar(c, "GET", `/api/mesas?limite=${l}`, undefined, mesero)).status, 400);
+});
+
+test("propina: acepta propinaBps o propinaCentavos (exactamente uno) y guarda el monto exacto", async () => {
+  const c = montar();
+  const m = await mesaTrio(c);
+  const url = `/api/mesas/${m.mesa}/comensales/${m.com.Ana}/propina`;
+  const cero = await llamar(c, "PUT", url, { propinaBps: 0 });
+  assert.equal(cero.json.cuenta.propinaCentavos, 0);
+  const r = await llamar(c, "PUT", url, { propinaCentavos: 1234 }); // consumo 18500: 12.34 no es un bps entero
+  assert.equal(r.status, 200);
+  assert.equal(r.json.cuenta.propinaCentavos, 1234);
+  assert.equal(r.json.cuenta.totalCentavos, 18500 + 1234);
+  assert.equal(r.json.comensal.propinaFijaCentavos, 1234);
+  assert.equal((await m.estado()).cuenta.propinaCentavos, 1234 + 2150 + 1300);
+  const ok = await m.listo("Ana");
+  assert.equal(ok.json.cobro.montoCentavos, 19734);
+  assert.equal(ok.json.cobro.propinaCentavos, 1234);
+  // Volver a porcentaje suelta el monto exacto.
+  await llamar(c, "PUT", `/api/mesas/${m.mesa}/comensales/${m.com.Beto}/propina`, { propinaCentavos: 5 });
+  const v = await llamar(c, "PUT", `/api/mesas/${m.mesa}/comensales/${m.com.Beto}/propina`, { propinaBps: 1000 });
+  assert.equal(v.json.comensal.propinaFijaCentavos, null);
+  assert.equal(v.json.cuenta.propinaCentavos, 2150);
+  for (const malo of [{}, { propinaBps: 1000, propinaCentavos: 100 }, { propinaCentavos: -1 }, { propinaCentavos: 1.5 }, { propinaCentavos: "5" }, { propinaCentavos: 10_000_001 }]) {
+    assert.equal((await llamar(c, "PUT", `/api/mesas/${m.mesa}/comensales/${m.com.Carla}/propina`, malo)).status, 400, JSON.stringify(malo));
+  }
+  assert.equal((await llamar(c, "PUT", url, { propinaCentavos: 1 })).json.codigo, "seleccion_bloqueada");
+});
+
+test("migración v1 → v2 conserva los datos y agrega las columnas", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = mkdtempSync(join(tmpdir(), "mesa-mig-"));
+  try {
+    const ruta = join(dir, "v1.db");
+    const nueva = abrirDb(ruta);
+    // Simula una base v1: quita las columnas nuevas y baja la versión.
+    nueva.exec("ALTER TABLE cobros DROP COLUMN reembolsado_en; ALTER TABLE comensales DROP COLUMN propina_fija_centavos; PRAGMA user_version = 1;");
+    nueva.prepare("INSERT INTO mesas (id, nombre, estado, creada_en) VALUES ('m1','Vieja','abierta','2026-12-01T00:00:00.000Z')").run();
+    nueva.close();
+    const db = abrirDb(ruta);
+    assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 2);
+    assert.equal((db.prepare("SELECT nombre FROM mesas WHERE id='m1'").get() as { nombre: string }).nombre, "Vieja");
+    assert.doesNotThrow(() => db.prepare("SELECT reembolsado_en FROM cobros").all());
+    assert.doesNotThrow(() => db.prepare("SELECT propina_fija_centavos FROM comensales").all());
+    db.close();
+    void DatabaseSync;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

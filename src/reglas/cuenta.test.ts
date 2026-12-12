@@ -126,3 +126,19 @@ test("R2: un artículo marcado para toda la mesa se reparte entre todos, aunque 
   assert.deepEqual(c.comensales.map((x) => x.consumoCentavos), [334, 333, 333]); // R8: el sobrante al primero por orden
   assert.equal(c.comensales[0]!.partes[0]!.origen, "mesa");
 });
+
+test("propinasCentavos: monto exacto, manda sobre los bps y no se redondea", () => {
+  const cuenta = calcularCuenta({
+    articulos: [{ id: "a", nombre: "A", montoCentavos: 18500, paraTodaLaMesa: false }],
+    comensales: [{ id: "x", nombre: "X", orden: 1 }, { id: "y", nombre: "Y", orden: 2 }],
+    reclamos: [{ comensalId: "x", articuloId: "a" }],
+    propinasBps: { x: 1000 },
+    propinasCentavos: { x: 1234 },
+  });
+  const x = cuenta.comensales[0]!;
+  assert.equal(x.propinaCentavos, 1234);
+  assert.equal(x.totalCentavos, 19734);
+  assert.equal(x.propinaBps, 667);
+  assert.equal(cuenta.comensales[1]!.propinaCentavos, 0);
+  assert.throws(() => calcularCuenta({ articulos: [], comensales: [{ id: "x", nombre: "X", orden: 1 }], reclamos: [], propinasCentavos: { x: -1 } }));
+});

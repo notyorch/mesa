@@ -88,6 +88,17 @@ export async function rutasApi(app: FastifyInstance, servicio: Servicio, panelTo
     return servicio.tradicional(p(req).mesa!, p(req).cobro!, metodo);
   });
 
+  app.get("/panel/sesion", panel, async () => ({ ok: true }));
+
+  app.get("/mesas", panel, async (req) => {
+    const l = (req.query as Params).limite;
+    const limite = l === undefined ? 20 : /^\d+$/.test(l) ? Number(l) : NaN;
+    if (!(limite >= 1 && limite <= 100)) throw peticionInvalida('"limite" debe ser un entero entre 1 y 100.');
+    return servicio.listarMesas(limite);
+  });
+
+  app.post("/mesas/:mesa/cobros/:cobro/reembolsado", panel, async (req) => servicio.reembolsado(p(req).mesa!, p(req).cobro!));
+
   app.post("/mesas/:mesa/cerrar", panel, async (req) => servicio.cerrar(p(req).mesa!));
 
   // ----- comensal -----
@@ -106,8 +117,12 @@ export async function rutasApi(app: FastifyInstance, servicio: Servicio, panelTo
     return servicio.paraTodaLaMesa(p(req).mesa!, p(req).articulo!, texto(o.comensalId, "comensalId", 40), o.valor);
   });
 
-  app.put("/mesas/:mesa/comensales/:comensal/propina", async (req) =>
-    servicio.propina(p(req).mesa!, p(req).comensal!, entero(b(req).propinaBps, "propinaBps", 0, 10000)));
+  app.put("/mesas/:mesa/comensales/:comensal/propina", async (req) => {
+    const o = b(req);
+    if ((o.propinaBps === undefined) === (o.propinaCentavos === undefined)) throw peticionInvalida('Indica exactamente uno: "propinaBps" o "propinaCentavos".');
+    const propina = o.propinaBps !== undefined ? { propinaBps: entero(o.propinaBps, "propinaBps", 0, 10000) } : { propinaCentavos: entero(o.propinaCentavos, "propinaCentavos", 0, MAX_MONTO_CENTAVOS) };
+    return servicio.propina(p(req).mesa!, p(req).comensal!, propina);
+  });
 
   app.post("/mesas/:mesa/comensales/:comensal/listo", async (req, res: FastifyReply) => {
     const { creado, ...resto } = await servicio.listo(p(req).mesa!, p(req).comensal!);

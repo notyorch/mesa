@@ -20,6 +20,8 @@ export type ComensalApi = Comensal & {
   listo: boolean;
   /** Puntos base: 1000 = 10 %. */
   propinaBps: number;
+  /** Propina en monto exacto si el comensal la fijó así (R4); null si va por porcentaje. */
+  propinaFijaCentavos: number | null;
 };
 
 /** Un comensal dice "esto es mío". El orden del arreglo es el orden en que reclamaron (R8). */
@@ -46,6 +48,8 @@ export type Cobro = {
   expiraEn: string | null;
   creadoEn: string;
   pagadoEn: string | null;
+  /** Cuándo el mesero devolvió un pago tardío (`requiereReembolso`); null si no aplica o sigue pendiente. */
+  reembolsadoEn: string | null;
 };
 
 /** Cobro con los datos de pago de Pey; solo se muestra a su dueño. */

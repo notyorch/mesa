@@ -11,6 +11,8 @@ export type EntradaCuenta = {
   reclamos: Reclamo[];
   /** Propina editable por comensal, en puntos base (0 = sin propina). Si falta, 10%. */
   propinasBps?: Record<string, number>;
+  /** Propina en monto exacto por comensal (R4). Si un comensal está aquí, manda sobre `propinasBps` y no se redondea. */
+  propinasCentavos?: Record<string, number>;
 };
 
 export type ParteArticulo = {
@@ -57,7 +59,7 @@ export function propinaDeConsumo(consumoCentavos: number, bps: number): number {
  *   Si nadie lo reclamó, lo absorbe el primer comensal por orden de llegada.
  */
 export function calcularCuenta(entrada: EntradaCuenta): Cuenta {
-  const { articulos, comensales, reclamos, propinasBps = {} } = entrada;
+  const { articulos, comensales, reclamos, propinasBps = {}, propinasCentavos = {} } = entrada;
   if (comensales.length === 0) throw new Error("La mesa necesita al menos un comensal.");
 
   const ids = new Set(comensales.map((c) => c.id));
@@ -75,6 +77,11 @@ export function calcularCuenta(entrada: EntradaCuenta): Cuenta {
   for (const [id, bps] of Object.entries(propinasBps)) {
     if (!ids.has(id)) throw new Error(`Propina de un comensal que no existe: ${id}`);
     if (!esEntero(bps) || bps < 0) throw new Error("La propina debe ser un entero de puntos base, de 0 en adelante.");
+  }
+
+  for (const [id, cts] of Object.entries(propinasCentavos)) {
+    if (!ids.has(id)) throw new Error(`Propina de un comensal que no existe: ${id}`);
+    if (!esEntero(cts) || cts < 0) throw new Error("La propina en centavos debe ser un entero de 0 en adelante.");
   }
 
   const consumo = new Map<string, number>(comensales.map((c) => [c.id, 0]));
@@ -101,8 +108,10 @@ export function calcularCuenta(entrada: EntradaCuenta): Cuenta {
 
   const filas: CuentaComensal[] = comensales.map((c) => {
     const consumoCentavos = consumo.get(c.id)!;
-    const propinaBps = propinasBps[c.id] ?? PROPINA_BPS_POR_OMISION;
-    const propinaCentavos = propinaDeConsumo(consumoCentavos, propinaBps);
+    const fija = propinasCentavos[c.id];
+    // Con monto exacto, `propinaBps` es solo informativo (el porcentaje equivalente, redondeado).
+    const propinaBps = fija !== undefined ? (consumoCentavos > 0 ? Math.round((fija * 10000) / consumoCentavos) : 0) : (propinasBps[c.id] ?? PROPINA_BPS_POR_OMISION);
+    const propinaCentavos = fija !== undefined ? fija : propinaDeConsumo(consumoCentavos, propinaBps);
     return {
       comensalId: c.id,
       consumoCentavos,

@@ -81,6 +81,7 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
       comensales: d.comensales,
       reclamos: d.reclamos,
       propinasBps: Object.fromEntries(d.comensales.map((c) => [c.id, c.propinaBps])),
+      propinasCentavos: Object.fromEntries(d.comensales.filter((c) => c.propinaFijaCentavos !== null).map((c) => [c.id, c.propinaFijaCentavos!])),
     });
   }
 
@@ -273,6 +274,33 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
 
     existeMesa: (id: string) => leerMesa(db, id) !== null,
 
+    /** Mesas más recientes primero, con su avance de cobro. */
+    listarMesas(limite: number) {
+      expirarVencidos();
+      const ids = db.prepare("SELECT id FROM mesas ORDER BY creada_en DESC, rowid DESC LIMIT ?").all(limite) as { id: string }[];
+      return {
+        mesas: ids.map(({ id }) => {
+          const d = cargar(id);
+          const v = vistaDe(d);
+          return { id: d.mesa.id, nombre: d.mesa.nombre, estado: d.mesa.estado, creadaEn: d.mesa.creadaEn, comensales: d.comensales.length, pagadoCentavos: v.pagadoCentavos, faltaCentavos: v.faltaCentavos };
+        }),
+      };
+    },
+
+    /** El mesero devolvió un pago tardío (`requiereReembolso`). Idempotente: repetirlo no cambia la fecha ni emite otro evento. */
+    reembolsado(mesaId: string, cobroId: string) {
+      return ejecutar((s) => {
+        const c = cargar(mesaId).cobros.find((x) => x.id === cobroId);
+        if (!c) throw noEncontrado("este cobro");
+        if (!c.requiereReembolso) throw new ErrorApi(409, "reembolso_invalido", "Ese cobro no tiene un reembolso pendiente.");
+        if (c.reembolsadoEn === null) {
+          db.prepare("UPDATE cobros SET reembolsado_en = ? WHERE id = ?").run(ahora(), cobroId);
+          emitir(s, mesaId, "reembolso_resuelto", { cobroId, comensalId: c.comensalId });
+        }
+        return { cobro: publico(cargar(mesaId).cobros.find((x) => x.id === cobroId)!) };
+      });
+    },
+
     abrirMesa(p: { nombre: string; comensalesEsperados?: number | null; articulos?: { nombre: string; montoCentavos: number }[] }) {
       const arts = p.articulos ?? [];
       if (arts.length > MAX_ARTICULOS) throw new ErrorApi(409, "limite_alcanzado", `Máximo ${MAX_ARTICULOS} artículos por mesa.`);
@@ -375,13 +403,15 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
       return { articulo: cargar(mesaId).articulos.find((a) => a.id === articuloId)! };
     },
 
-    propina(mesaId: string, comensalId: string, propinaBps: number) {
+    propina(mesaId: string, comensalId: string, propina: { propinaBps: number } | { propinaCentavos: number }) {
       ejecutar((s) => {
         const d = cargar(mesaId);
         abierta(d);
         if (comensalDe(d, comensalId).listo) throw new ErrorApi(409, "seleccion_bloqueada", "Ya tocaste Listo. Toca Editar para cambiar tu propina.");
-        db.prepare("UPDATE comensales SET propina_bps = ? WHERE id = ?").run(propinaBps, comensalId);
-        emitir(s, mesaId, "propina_cambiada", { comensalId, propinaBps });
+        if ("propinaBps" in propina) db.prepare("UPDATE comensales SET propina_bps = ?, propina_fija_centavos = NULL WHERE id = ?").run(propina.propinaBps, comensalId);
+        else db.prepare("UPDATE comensales SET propina_fija_centavos = ? WHERE id = ?").run(propina.propinaCentavos, comensalId);
+        const c = cuentaDe(cargar(mesaId)).comensales.find((x) => x.comensalId === comensalId)!;
+        emitir(s, mesaId, "propina_cambiada", { comensalId, propinaBps: c.propinaBps, propinaCentavos: c.propinaCentavos });
       });
       const v = vistaComensalDe(cargar(mesaId), comensalId);
       return { comensal: v.comensal, cuenta: v.cuenta };

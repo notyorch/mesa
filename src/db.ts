@@ -1,5 +1,5 @@
 // SQLite con node:sqlite (incluido en Node 24, sin dependencias). Dinero en centavos enteros.
-// Una sola migración (user_version = 1). Este archivo es el único dueño del esquema: quien necesite
+// Migraciones por user_version (1 = esquema inicial, 2 = reembolsado_en y propina_fija_centavos). Este archivo es el único dueño del esquema: quien necesite
 // otra columna u otra tabla la pide en el issue #6 en vez de crear su propia migración.
 import { DatabaseSync } from "node:sqlite";
 import type { Articulo, CobroPropio, ComensalApi, Mesa, Reclamo } from "./tipos.ts";
@@ -7,7 +7,13 @@ import type { CoberturaRegla } from "./reglas/pagos.ts";
 import { calcularCuenta } from "./reglas/cuenta.ts";
 import { articulosPrueba, comensalesPrueba, mesaPrueba, reclamosPrueba } from "./datos/prueba.ts";
 
-const VERSION = 1;
+const VERSION = 2;
+
+/** v1 → v2 (aditiva): bases creadas con el esquema inicial. Las nuevas ya traen estas columnas en ESQUEMA. */
+const MIGRACION_2 = `
+  ALTER TABLE cobros ADD COLUMN reembolsado_en TEXT;
+  ALTER TABLE comensales ADD COLUMN propina_fija_centavos INTEGER CHECK (propina_fija_centavos >= 0);
+`;
 
 const ESQUEMA = `
   CREATE TABLE mesas (
@@ -33,6 +39,7 @@ const ESQUEMA = `
     nombre TEXT NOT NULL,
     orden INTEGER NOT NULL,
     propina_bps INTEGER NOT NULL DEFAULT 1000 CHECK (propina_bps BETWEEN 0 AND 10000), -- R4
+    propina_fija_centavos INTEGER CHECK (propina_fija_centavos >= 0), -- R4: monto exacto; si no es null manda sobre propina_bps
     listo INTEGER NOT NULL DEFAULT 0 CHECK (listo IN (0,1)),                            -- R9
     snapshot_total_centavos INTEGER,   -- total al tocar "Listo" (null si no está Listo)
     snapshot_consumo_centavos INTEGER,
@@ -59,6 +66,7 @@ const ESQUEMA = `
     estado TEXT NOT NULL CHECK (estado IN ('pendiente','pagado','expirado','cancelado','error')),
     cubre_cobro_id TEXT REFERENCES cobros(id), -- R7: cobro expirado que este cobro cubre
     requiere_reembolso INTEGER NOT NULL DEFAULT 0 CHECK (requiere_reembolso IN (0,1)),
+    reembolsado_en TEXT,                  -- el mesero devolvió el pago tardío
     pey_id TEXT,                          -- id del cobro en Pey
     enlace TEXT,
     qr TEXT,
@@ -101,7 +109,8 @@ export function abrirDb(ruta: string): DatabaseSync {
   if (actual < VERSION) {
     db.exec("BEGIN");
     try {
-      db.exec(ESQUEMA);
+      if (actual === 0) db.exec(ESQUEMA);
+      else if (actual === 1) db.exec(MIGRACION_2);
       db.exec(`PRAGMA user_version = ${VERSION}`);
       db.exec("COMMIT");
     } catch (e) {
@@ -146,11 +155,11 @@ export function leerMesa(db: DatabaseSync, id: string): MesaCompleta | null {
     "SELECT id, nombre, monto_centavos AS montoCentavos, para_toda_la_mesa AS paraTodaLaMesa FROM articulos WHERE mesa_id = ? ORDER BY orden",
   ).map((a) => ({ ...a, paraTodaLaMesa: a.paraTodaLaMesa === 1 }));
   const comensales = todo<Omit<ComensalFila, "listo"> & { listo: number }>(
-    "SELECT id, nombre, orden, propina_bps AS propinaBps, listo, snapshot_total_centavos AS snapshotCentavos FROM comensales WHERE mesa_id = ? ORDER BY orden",
+    "SELECT id, nombre, orden, propina_bps AS propinaBps, propina_fija_centavos AS propinaFijaCentavos, listo, snapshot_total_centavos AS snapshotCentavos FROM comensales WHERE mesa_id = ? ORDER BY orden",
   ).map((c) => ({ ...c, listo: c.listo === 1 }));
   const cobros = todo<Omit<CobroFila, "requiereReembolso"> & { requiereReembolso: number }>(
     `SELECT id, mesa_id AS mesaId, comensal_id AS comensalId, monto_centavos AS montoCentavos, consumo_centavos AS consumoCentavos,
-            propina_centavos AS propinaCentavos, estado, cubre_cobro_id AS cubreCobroId, requiere_reembolso AS requiereReembolso,
+            propina_centavos AS propinaCentavos, estado, cubre_cobro_id AS cubreCobroId, requiere_reembolso AS requiereReembolso, reembolsado_en AS reembolsadoEn,
             pey_id AS peyId, enlace, qr, expira_en AS expiraEn, error_detalle AS errorDetalle, creado_en AS creadoEn, pagado_en AS pagadoEn
      FROM cobros WHERE mesa_id = ? ORDER BY rowid`,
   ).map((c) => ({ ...c, requiereReembolso: c.requiereReembolso === 1 }));
