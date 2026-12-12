@@ -7,7 +7,7 @@ services:
       - path: .env
         required: false
     environment:
-      DB_RUTA: /datos/mesa.db
+      DB_PATH: /datos/mesa.db
     volumes:
       - mesa-datos:/datos
 

@@ -4,6 +4,8 @@ Contrato entre el backend (`src/api/`), las dos interfaces (`app/comensal/`, `ap
 
 ## Convenciones
 
+- Entorno: `PANEL_TOKEN` (token del mesero, sin valor en el repo), `DB_PATH` (archivo SQLite; por omisión `data/mesa.db`; `:memory:` solo en pruebas), `PLAZO_COBRO_MS` no es variable: el plazo es 10 min fijos (`crearApp({ plazoCobroMs })` solo para pruebas).
+
 - Todo bajo `/api`, JSON UTF-8. Dinero **siempre en centavos enteros** (`montoCentavos`, nunca decimales). La propina va en puntos base (`propinaBps`: 1000 = 10 %, 0 = sin propina, máximo 10000).
 - Fechas en ISO 8601 UTC (`2026-12-12T18:30:00.000Z`).
 - El navegador **no calcula partes**: pide la cuenta al backend (`cuenta` en las respuestas).
@@ -24,6 +26,9 @@ Contrato entre el backend (`src/api/`), las dos interfaces (`app/comensal/`, `ap
 | 409 | `cobro_pagado_bloquea` | El cambio alteraría el monto de un comensal cuyo cobro ya está pagado o cubierto |
 | 409 | `articulo_para_la_mesa` | Se intentó reclamar un artículo marcado "para toda la mesa" |
 | 409 | `limite_alcanzado` | Máximo 200 artículos y 30 comensales por mesa |
+| 409 | `cuenta_cambio` | La cuenta cambió mientras se generaba el cobro; el cobro se canceló, toca "Listo" otra vez |
+| 409 | `mesa_no_cubierta` | `cerrar` sin cumplir R6 (trae `faltaCentavos`) |
+| 409 | `faltante_invalido` | `cubrir`/`tradicional` sobre un cobro que no es faltante o ya está cubierto |
 | 502 | `pey_no_disponible` | El puerto de cobros falló al crear el cobro; el cobro queda `error` y el comensal vuelve a no estar "Listo" |
 
 ## Modelo
@@ -49,7 +54,7 @@ Un comensal tiene a lo sumo **un cobro vigente propio** (el último que no esté
 
 **Snapshot (R9)**: al tocar "Listo" se guardan consumo, propina y total del comensal (`snapshot*` en el cobro). Cualquier cambio que altere ese total (reclamos o propina de otros, artículos, comensales nuevos, "para toda la mesa") **cancela el cobro pendiente y desbloquea** al comensal para que vuelva a tocar "Listo" (SSE: `cobro_cancelado` y `comensal_desbloqueado`). Si el cambio alteraría el monto de alguien que ya pagó o está cubierto, se rechaza con `409 cobro_pagado_bloquea` y no se cambia nada.
 
-**Expiración (R7)**: cada cobro vence 10 min (`PLAZO_COBRO_MS`, 600000) después de crearse. Mesa lo marca `expirado` y lo cancela en el puerto. El estado se actualiza al leer la mesa y cada 30 s en el servidor.
+**Expiración (R7)**: cada cobro vence 10 min (10 min fijos) después de crearse. Mesa lo marca `expirado` y lo cancela en el puerto. El estado se actualiza al leer la mesa y cada 30 s en el servidor.
 
 ## Objetos
 
@@ -75,7 +80,7 @@ Un comensal tiene a lo sumo **un cobro vigente propio** (el último que no esté
 ## Rutas del mesero 🔒
 
 ### `POST /api/mesas` · abrir mesa
-Petición: `{ "nombre": "Mesa 4", "articulos": [{ "nombre": "Tacos", "montoCentavos": 12000 }] }` (`articulos` opcional).
+Petición: `{ "nombre": "Mesa 4", "comensalesEsperados": 3, "articulos": [{ "nombre": "Tacos", "montoCentavos": 12000 }] }` (`articulos` y `comensalesEsperados` opcionales). Con `comensalesEsperados`, la mesa no cierra sola hasta que se hayan unido tantos comensales (evita que el primero en pagar cierre una mesa a la que aún no llegan los demás); `POST …/cerrar` del mesero lo ignora.
 `201`: `{ "mesa": {id, nombre, estado, creadaEn, cerradaEn}, "articulos": [...], "rutaComensal": "/m/<id>" }`. El QR de la mesa apunta a `rutaComensal`.
 
 ### `POST /api/mesas/:mesa/articulos` · capturar artículo
@@ -154,7 +159,7 @@ Server-Sent Events (`text/event-stream`), sin token. Cada mensaje: `id: <n>`, `e
 | `cobro_creado` | `cobroId`, `comensalId`, `montoCentavos`, `cubreCobroId` |
 | `cobro_pagado` | `cobroId`, `comensalId`, `requiereReembolso` |
 | `cobro_expirado` | `cobroId`, `comensalId` |
-| `cobro_cancelado` | `cobroId`, `comensalId`, `motivo` (`desbloqueo`/`cuenta_cambio`) |
+| `cobro_cancelado` | `cobroId`, `comensalId`, `motivo` (`desbloqueo`/`cuenta_cambio`/`pey`) |
 | `cobro_error` | `cobroId`, `comensalId` |
 | `faltante_cubierto` | `cobroId` (el faltante), `tipo` (`comensal`/`tradicional`), `comensalId?`, `cobroCoberturaId?`, `metodo?` |
 | `mesa_cerrada` | — |
@@ -202,3 +207,4 @@ Si el cobro de Carla vence a los 10 min: `cobro_expirado`; Ana llama `POST …/c
 | Versión | Fecha | Cambio |
 |---|---|---|
 | v1 | 2026-12-12 | Contrato inicial congelado (issues #6 y #7). |
+| v1.1 | 2026-12-12 | Aclaraciones antes de que nadie construya encima, sin romper v1: `comensalesEsperados` opcional al abrir mesa (la mesa no cierra sola con menos comensales unidos); códigos `cuenta_cambio`, `mesa_no_cubierta` y `faltante_invalido` en la tabla; motivo `pey` en `cobro_cancelado`; `PANEL_TOKEN` y `DB_PATH`. `Mesa` trae `comensalesEsperados`. Los ids de artículo son los de la respuesta de `POST /api/mesas`, no el nombre. |

@@ -4,6 +4,7 @@ const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 const ESTADOS = {
   pagado: { clase: "pagado", icono: "pagado", texto: "Pagado" },
   pendiente: { clase: "pendiente", icono: "reloj", texto: "Esperando pago" },
+  expirado: { clase: "faltante", icono: "alerta", texto: "Vencido · falta" },
   faltante: { clase: "faltante", icono: "alerta", texto: "Vencido · falta" },
   cancelado: { clase: "cancelado", icono: "cancelado", texto: "Cancelado" },
   error: { clase: "error", icono: "error", texto: "Rechazado" },

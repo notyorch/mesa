@@ -23,3 +23,9 @@ Thumbs.db
 .idea/
 .vscode/
 *.log
+
+# Base de datos local
+data/
+*.db
+*.db-wal
+*.db-shm

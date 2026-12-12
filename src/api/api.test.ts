@@ -1,0 +1,342 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { abrirDb } from "../db.ts";
+import { crearApp } from "../app.ts";
+import type { PeticionCobro, PuertoCobros } from "./puertos.ts";
+import type { EventoMesa } from "./eventos.ts";
+
+const TOKEN = "token-de-prueba";
+const mesero = { "x-panel-token": TOKEN };
+
+function montar() {
+  const creados: PeticionCobro[] = [];
+  const cancelados: { cobroId: string; peyId: string | null }[] = [];
+  const control = { falla: false };
+  const puerto: PuertoCobros = {
+    async crearCobro(p) {
+      if (control.falla) throw new Error("Pey caído");
+      creados.push(p);
+      return { peyId: `pey-${p.cobroId}`, enlace: `https://pago.test/${p.cobroId}`, qr: `qr-${p.cobroId}` };
+    },
+    async cancelarCobro(p) {
+      cancelados.push(p);
+    },
+  };
+  const reloj = { t: Date.parse("2026-12-12T18:00:00.000Z") };
+  const app = crearApp(abrirDb(":memory:"), { puerto, panelToken: TOKEN, reloj: () => new Date(reloj.t) });
+  const eventos: EventoMesa[] = [];
+  const nombres = () => eventos.map((e) => e.nombre);
+  return { app, creados, cancelados, control, reloj, eventos, nombres };
+}
+type Ctx = ReturnType<typeof montar>;
+
+const llamar = async (c: Ctx, metodo: string, url: string, cuerpo?: unknown, cabeceras: Record<string, string> = {}) => {
+  const r = await c.app.inject({ method: metodo as "GET", url, payload: cuerpo as object | undefined, headers: cabeceras });
+  return { status: r.statusCode, json: r.body ? r.json() : null };
+};
+
+/** Mesa del caso §3.4 con Ana, Beto y Carla y sus reclamos. El postre queda sin reclamar. */
+async function mesaTrio(c: Ctx) {
+  const lista: [string, number][] = [["tacos", 12000], ["hamburguesa", 15000], ["ensalada", 11000], ["nachos", 9000], ["postre", 6000]];
+  const r = await llamar(c, "POST", "/api/mesas", { nombre: "Mesa 4", articulos: lista.map(([nombre, montoCentavos]) => ({ nombre, montoCentavos })) }, mesero);
+  assert.equal(r.status, 201);
+  const mesa: string = r.json.mesa.id;
+  c.app.servicio.bus.suscribir(mesa, (e) => c.eventos.push(e));
+  const art: Record<string, string> = Object.fromEntries(r.json.articulos.map((a: { id: string; nombre: string }) => [a.nombre.toLowerCase(), a.id]));
+  const com: Record<string, string> = {};
+  for (const n of ["Ana", "Beto", "Carla"]) com[n] = (await llamar(c, "POST", `/api/mesas/${mesa}/comensales`, { nombre: n })).json.comensal.id;
+  const reclamar = (quien: string, plato: string) => llamar(c, "PUT", `/api/mesas/${mesa}/comensales/${com[quien]}/reclamos/${art[plato]}`);
+  for (const [q, p] of [["Ana", "tacos"], ["Beto", "hamburguesa"], ["Carla", "ensalada"], ["Ana", "nachos"], ["Beto", "nachos"]] as const) {
+    assert.equal((await reclamar(q, p)).status, 200);
+  }
+  const listo = (quien: string) => llamar(c, "POST", `/api/mesas/${mesa}/comensales/${com[quien]}/listo`);
+  const estado = async () => (await llamar(c, "GET", `/api/mesas/${mesa}`)).json;
+  const cobroDe = async (n: string) => (await estado()).cobros.find((x: { comensalId: string }) => x.comensalId === com[n]).id as string;
+  return { mesa, art, com, reclamar, listo, estado, cobroDe };
+}
+
+test("flujo completo §3.4 hasta el cierre R6, con eventos SSE", async () => {
+  const c = montar();
+  const { mesa, listo, estado, cobroDe } = await mesaTrio(c);
+  const antes = await estado();
+  assert.equal(antes.cuenta.totalCentavos, 58300);
+  assert.equal(antes.mesa.estado, "abierta");
+
+  for (const [n, esperado] of [["Ana", 20350], ["Beto", 23650], ["Carla", 14300]] as const) {
+    const r = await listo(n);
+    assert.equal(r.status, 201);
+    assert.equal(r.json.cobro.montoCentavos, esperado);
+    assert.equal(r.json.cobro.estado, "pendiente");
+    assert.match(r.json.cobro.enlace, /^https:\/\/pago\.test\//);
+  }
+  assert.deepEqual(c.creados.map((p) => p.montoCentavos), [20350, 23650, 14300]);
+  assert.equal(c.creados[0]!.concepto, "Mesa 4 · Ana");
+  const publico = (await estado()).cobros[0];
+  assert.equal(publico.enlace, undefined);
+  assert.equal(publico.peyId, undefined);
+  assert.equal((await estado()).mesa.estado, "pagando");
+
+  assert.equal(c.app.servicio.registrarPago(await cobroDe("Ana"), "evt-1", { montoCentavos: 20350 }).mesaCerrada, false);
+  assert.equal(c.app.servicio.registrarPago(await cobroDe("Beto"), "evt-2").mesaCerrada, false);
+  const mitad = await estado();
+  assert.equal(mitad.pagadoCentavos, 44000);
+  assert.equal(mitad.faltaCentavos, 14300);
+  assert.equal(mitad.cerrada, false);
+  assert.equal((await llamar(c, "POST", `/api/mesas/${mesa}/cerrar`, {}, mesero)).json.codigo, "mesa_no_cubierta");
+
+  assert.deepEqual(c.app.servicio.registrarPago(await cobroDe("Carla"), "evt-3"), { resultado: "aplicado", mesaCerrada: true });
+  const fin = await estado();
+  assert.equal(fin.mesa.estado, "cerrada");
+  assert.equal(fin.pagadoCentavos, 58300);
+  assert.ok(fin.mesa.cerradaEn);
+  assert.equal((await llamar(c, "POST", `/api/mesas/${mesa}/comensales`, { nombre: "Dani" })).json.codigo, "mesa_cerrada");
+  assert.equal((await llamar(c, "POST", `/api/mesas/${mesa}/cerrar`, {}, mesero)).status, 200);
+  for (const n of ["comensal_unido", "reclamo_cambiado", "listo", "cobro_creado", "cobro_pagado", "mesa_cerrada"]) assert.ok(c.nombres().includes(n), n);
+  assert.equal(c.nombres().filter((n) => n === "mesa_cerrada").length, 1);
+});
+
+test("un pago repetido no se aplica dos veces", async () => {
+  const c = montar();
+  const { listo, estado } = await mesaTrio(c);
+  await listo("Ana");
+  const cobroId = (await estado()).cobros[0].id;
+  assert.equal(c.app.servicio.registrarPago(cobroId, "evt-1").resultado, "aplicado");
+  const pagadoEn = (await estado()).cobros[0].pagadoEn;
+  assert.equal(c.app.servicio.registrarPago(cobroId, "evt-1").resultado, "repetido");
+  assert.equal(c.app.servicio.registrarPago(cobroId, "evt-otro").resultado, "repetido");
+  assert.equal((await estado()).cobros[0].pagadoEn, pagadoEn);
+  assert.equal(c.nombres().filter((n) => n === "cobro_pagado").length, 1);
+  assert.equal(c.app.servicio.registrarPago("no-existe", "evt-9").resultado, "no_encontrado");
+  const nuevo = (await listo("Beto")).json.cobro.id;
+  assert.equal(c.app.servicio.registrarPago(nuevo, "evt-11", { montoCentavos: 1 }).resultado, "monto_distinto");
+  assert.equal((await estado()).cobros.find((x: { id: string }) => x.id === nuevo).estado, "pendiente");
+});
+
+test("el token del mesero protege las rutas del mesero; el comensal no lo necesita", async () => {
+  const c = montar();
+  assert.equal((await llamar(c, "POST", "/api/mesas", { nombre: "X" })).json.codigo, "token_invalido");
+  assert.equal((await llamar(c, "POST", "/api/mesas", { nombre: "X" }, { "x-panel-token": "otro" })).status, 401);
+  const { mesa, art } = await mesaTrio(c);
+  const rutas: [string, string, unknown][] = [
+    ["POST", `/api/mesas/${mesa}/articulos`, { nombre: "A", montoCentavos: 1 }],
+    ["PATCH", `/api/mesas/${mesa}/articulos/${art.tacos}`, { montoCentavos: 1 }],
+    ["DELETE", `/api/mesas/${mesa}/articulos/${art.tacos}`, undefined],
+    ["POST", `/api/mesas/${mesa}/cerrar`, {}],
+    ["POST", `/api/mesas/${mesa}/cobros/x/tradicional`, { metodo: "efectivo" }],
+  ];
+  for (const [m, u, cuerpo] of rutas) assert.equal((await llamar(c, m, u, cuerpo)).status, 401, `${m} ${u}`);
+  assert.equal((await llamar(c, "GET", `/api/mesas/${mesa}`)).status, 200);
+  const sin = crearApp(abrirDb(":memory:"));
+  const r = await sin.inject({ method: "POST", url: "/api/mesas", payload: { nombre: "X" }, headers: mesero });
+  assert.equal(r.statusCode, 503);
+  assert.equal(r.json().codigo, "panel_sin_configurar");
+});
+
+test("validación: decimales, nombres vacíos y JSON roto dan 400; ids falsos dan 404", async () => {
+  const c = montar();
+  const { mesa } = await mesaTrio(c);
+  const malo = (cuerpo: unknown) => llamar(c, "POST", `/api/mesas/${mesa}/articulos`, cuerpo, mesero);
+  assert.equal((await malo({ nombre: "A", montoCentavos: 10.5 })).json.codigo, "peticion_invalida");
+  assert.equal((await malo({ nombre: " ", montoCentavos: 10 })).status, 400);
+  assert.equal((await malo({ nombre: "A", montoCentavos: -1 })).status, 400);
+  const r = await c.app.inject({ method: "POST", url: `/api/mesas/${mesa}/articulos`, payload: "{no", headers: { ...mesero, "content-type": "application/json" } });
+  assert.equal(r.statusCode, 400);
+  assert.equal((await llamar(c, "PUT", `/api/mesas/${mesa}/comensales/zzz/propina`, { propinaBps: 1000 })).status, 404);
+  assert.equal((await llamar(c, "GET", "/api/mesas/nada")).status, 404);
+});
+
+test("propina editable (R4) y bloqueo al tocar Listo (R9)", async () => {
+  const c = montar();
+  const { mesa, com, listo, reclamar } = await mesaTrio(c);
+  const url = `/api/mesas/${mesa}/comensales/${com.Ana}/propina`;
+  assert.equal((await llamar(c, "PUT", url, { propinaBps: 0 })).json.cuenta.totalCentavos, 18500);
+  assert.equal((await llamar(c, "PUT", url, { propinaBps: 20000 })).status, 400);
+  await llamar(c, "PUT", url, { propinaBps: 1000 });
+  assert.equal((await listo("Ana")).json.cobro.montoCentavos, 20350);
+  assert.equal((await listo("Ana")).status, 200);
+  assert.equal(c.creados.length, 1);
+  assert.equal((await reclamar("Ana", "ensalada")).json.codigo, "seleccion_bloqueada");
+  assert.equal((await llamar(c, "PUT", url, { propinaBps: 0 })).json.codigo, "seleccion_bloqueada");
+});
+
+test("R9: si cambia la cuenta se cancela el cobro y se regenera; con un pago de por medio se rechaza", async () => {
+  const c = montar();
+  const { mesa, com, art, listo, reclamar, estado } = await mesaTrio(c);
+  const ana = (await listo("Ana")).json.cobro;
+  const beto = (await listo("Beto")).json.cobro;
+
+  assert.equal((await reclamar("Carla", "postre")).status, 200); // el postre deja de repartirse entre todos
+  const e = await estado();
+  assert.deepEqual(e.cobros.map((x: { estado: string }) => x.estado), ["cancelado", "cancelado"]);
+  assert.deepEqual(e.comensales.map((x: { listo: boolean }) => x.listo), [false, false, false]);
+  assert.deepEqual(c.cancelados.map((x) => x.cobroId).sort(), [ana.id, beto.id].sort());
+  assert.ok(c.nombres().includes("cobro_cancelado") && c.nombres().includes("comensal_desbloqueado"));
+
+  const nueva = (await listo("Ana")).json.cobro; // 20350 menos el tercio del postre ($20) y su propina ($2)
+  assert.equal(nueva.montoCentavos, 20350 - 2000 - 200);
+  assert.notEqual(nueva.id, ana.id);
+
+  c.app.servicio.registrarPago(nueva.id, "evt-a");
+  const rechazo = await llamar(c, "PUT", `/api/mesas/${mesa}/articulos/${art.nachos}/para-toda-la-mesa`, { comensalId: com.Carla, valor: true });
+  assert.equal(rechazo.status, 409);
+  assert.equal(rechazo.json.codigo, "cobro_pagado_bloquea");
+  assert.equal((await estado()).articulos.find((a: { id: string }) => a.id === art.nachos).paraTodaLaMesa, false);
+  assert.equal((await llamar(c, "POST", `/api/mesas/${mesa}/comensales/${com.Ana}/desbloquear`)).json.codigo, "cobro_pagado_bloquea");
+});
+
+test("desbloquear cancela el cobro pendiente y permite regenerarlo", async () => {
+  const c = montar();
+  const { mesa, com, listo, reclamar, estado } = await mesaTrio(c);
+  const a = (await listo("Ana")).json.cobro;
+  const d = await llamar(c, "POST", `/api/mesas/${mesa}/comensales/${com.Ana}/desbloquear`);
+  assert.equal(d.json.cobroCancelado, a.id);
+  assert.deepEqual(c.cancelados.map((x) => x.cobroId), [a.id]);
+  assert.equal((await reclamar("Ana", "ensalada")).status, 200);
+  assert.equal((await estado()).mesa.estado, "abierta");
+  assert.notEqual((await listo("Ana")).json.cobro.id, a.id);
+});
+
+test("R2: 'para toda la mesa' reparte entre todos y rechaza reclamos", async () => {
+  const c = montar();
+  const { mesa, com, art, reclamar, estado } = await mesaTrio(c);
+  const r = await llamar(c, "PUT", `/api/mesas/${mesa}/articulos/${art.nachos}/para-toda-la-mesa`, { comensalId: com.Ana, valor: true });
+  assert.equal(r.json.articulo.paraTodaLaMesa, true);
+  const e = await estado();
+  assert.equal(e.reclamos.filter((x: { articuloId: string }) => x.articuloId === art.nachos).length, 0);
+  assert.equal(e.cuenta.comensales[0].partes.find((p: { nombre: string }) => p.nombre === "nachos").origen, "mesa");
+  assert.equal((await reclamar("Ana", "nachos")).json.codigo, "articulo_para_la_mesa");
+});
+
+test("R7: vence a los 10 min; otro lo cubre; el mesero cobra a la antigua; la mesa cierra", async () => {
+  const c = montar();
+  const { mesa, com, listo, estado, cobroDe } = await mesaTrio(c);
+  for (const n of ["Ana", "Beto", "Carla"]) await listo(n);
+  const [ana, beto, carla] = [await cobroDe("Ana"), await cobroDe("Beto"), await cobroDe("Carla")];
+  c.app.servicio.registrarPago(ana, "e1");
+
+  c.reloj.t += 9 * 60_000;
+  assert.equal((await estado()).cobros[2].estado, "pendiente");
+  c.reloj.t += 61_000;
+  const v = await estado();
+  assert.deepEqual(v.cobros.map((x: { estado: string }) => x.estado), ["pagado", "expirado", "expirado"]);
+  assert.equal(c.cancelados.length, 2);
+  assert.deepEqual(v.faltantes.map((f: { comensalId: string }) => f.comensalId), [com.Beto, com.Carla]);
+  assert.equal(v.faltaCentavos, 23650 + 14300);
+
+  const cu = await llamar(c, "POST", `/api/mesas/${mesa}/cobros/${carla}/cubrir`, { comensalId: com.Ana });
+  assert.equal(cu.status, 201);
+  assert.equal(cu.json.cobro.montoCentavos, 14300);
+  assert.equal(cu.json.cobro.cubreCobroId, carla);
+  assert.equal(cu.json.faltante.cobertura.tipo, "comensal");
+  assert.equal((await llamar(c, "POST", `/api/mesas/${mesa}/cobros/${carla}/cubrir`, { comensalId: com.Beto })).json.codigo, "faltante_invalido");
+  assert.equal((await llamar(c, "POST", `/api/mesas/${mesa}/cobros/${carla}/tradicional`, { metodo: "efectivo" }, mesero)).json.codigo, "faltante_invalido");
+  assert.equal((await llamar(c, "POST", `/api/mesas/${mesa}/cobros/${ana}/cubrir`, { comensalId: com.Ana })).json.codigo, "faltante_invalido");
+
+  const t = await llamar(c, "POST", `/api/mesas/${mesa}/cobros/${beto}/tradicional`, { metodo: "efectivo" }, mesero);
+  assert.equal(t.status, 200);
+  assert.equal(t.json.mesaCerrada, false);
+  assert.deepEqual(t.json.faltante.cobertura, { tipo: "tradicional", metodo: "efectivo" });
+  assert.equal((await estado()).mesa.estado, "pagando");
+
+  assert.equal(c.app.servicio.registrarPago(cu.json.cobro.id, "e2").mesaCerrada, true);
+  const fin = await estado();
+  assert.equal(fin.mesa.estado, "cerrada");
+  assert.equal(fin.pagadoCentavos, 58300);
+  assert.ok(["cobro_expirado", "faltante_cubierto", "mesa_cerrada"].every((n) => c.nombres().includes(n)));
+
+  // Beto paga tarde un cobro que el mesero ya cobró en efectivo: no cuenta y requiere reembolso.
+  assert.equal(c.app.servicio.registrarPago(beto, "e3").resultado, "aplicado");
+  const tarde = (await estado()).cobros.find((x: { id: string }) => x.id === beto);
+  assert.equal(tarde.estado, "pagado");
+  assert.equal(tarde.requiereReembolso, true);
+});
+
+test("R7: si el cobro de cobertura vence, el faltante queda libre; un pago tardío del faltante cuenta", async () => {
+  const c = montar();
+  const { mesa, com, listo, estado, cobroDe } = await mesaTrio(c);
+  for (const n of ["Ana", "Beto", "Carla"]) await listo(n);
+  const carla = await cobroDe("Carla");
+  c.app.servicio.registrarPago(await cobroDe("Ana"), "e1");
+  c.app.servicio.registrarPago(await cobroDe("Beto"), "e2");
+  c.reloj.t += 11 * 60_000;
+  const cu = await llamar(c, "POST", `/api/mesas/${mesa}/cobros/${carla}/cubrir`, { comensalId: com.Ana });
+  assert.equal(cu.status, 201);
+  c.reloj.t += 11 * 60_000;
+  const v = await estado();
+  assert.equal(v.cobros.find((x: { id: string }) => x.id === cu.json.cobro.id).estado, "expirado");
+  assert.equal(v.faltantes.find((f: { comensalId: string }) => f.comensalId === com.Carla).cobertura, null);
+  assert.deepEqual(c.app.servicio.registrarPago(carla, "e3"), { resultado: "aplicado", mesaCerrada: true });
+  assert.equal((await estado()).cobros.find((x: { id: string }) => x.id === carla).requiereReembolso, false);
+});
+
+test("si el puerto falla: 502, el cobro queda en error y el comensal puede reintentar", async () => {
+  const c = montar();
+  const { listo, estado } = await mesaTrio(c);
+  c.control.falla = true;
+  const r = await listo("Ana");
+  assert.equal(r.status, 502);
+  assert.equal(r.json.codigo, "pey_no_disponible");
+  const e = await estado();
+  assert.equal(e.cobros[0].estado, "error");
+  assert.equal(e.comensales[0].listo, false);
+  assert.equal(e.faltantes.length, 0);
+  c.control.falla = false;
+  assert.equal((await listo("Ana")).status, 201);
+});
+
+test("la mesa no cierra sola antes de que se unan los comensales esperados", async () => {
+  const c = montar();
+  const m = (await llamar(c, "POST", "/api/mesas", { nombre: "M", comensalesEsperados: 2, articulos: [{ nombre: "A", montoCentavos: 1000 }] }, mesero)).json.mesa.id;
+  const ana = (await llamar(c, "POST", `/api/mesas/${m}/comensales`, { nombre: "Ana" })).json.comensal.id;
+  const cobro = (await llamar(c, "POST", `/api/mesas/${m}/comensales/${ana}/listo`)).json.cobro;
+  assert.equal(c.app.servicio.registrarPago(cobro.id, "e1").mesaCerrada, false);
+  assert.equal((await llamar(c, "GET", `/api/mesas/${m}`)).json.mesa.estado, "pagando");
+  assert.equal((await llamar(c, "POST", `/api/mesas/${m}/cerrar`, {}, mesero)).status, 200);
+});
+
+test("un comensal sin consumo y con propina 0 no genera cobro y cuenta como satisfecho", async () => {
+  const c = montar();
+  const m = (await llamar(c, "POST", "/api/mesas", { nombre: "M", articulos: [{ nombre: "A", montoCentavos: 1000 }] }, mesero)).json.mesa.id;
+  const ana = (await llamar(c, "POST", `/api/mesas/${m}/comensales`, { nombre: "Ana" })).json.comensal.id;
+  const beto = (await llamar(c, "POST", `/api/mesas/${m}/comensales`, { nombre: "Beto" })).json.comensal.id;
+  const art = (await llamar(c, "GET", `/api/mesas/${m}`)).json.articulos[0].id;
+  await llamar(c, "PUT", `/api/mesas/${m}/comensales/${ana}/reclamos/${art}`);
+  await llamar(c, "PUT", `/api/mesas/${m}/comensales/${beto}/propina`, { propinaBps: 0 });
+  // El artículo es solo de Ana; Beto no consume nada.
+  const cb = await llamar(c, "POST", `/api/mesas/${m}/comensales/${beto}/listo`);
+  assert.equal(cb.status, 201);
+  assert.equal(cb.json.cobro, null);
+  const ca = (await llamar(c, "POST", `/api/mesas/${m}/comensales/${ana}/listo`)).json.cobro;
+  assert.equal(c.app.servicio.registrarPago(ca.id, "e1").mesaCerrada, true);
+});
+
+test("la vista propia incluye enlace y QR; la pública no", async () => {
+  const c = montar();
+  const { mesa, com, listo } = await mesaTrio(c);
+  await listo("Ana");
+  const mio = (await llamar(c, "GET", `/api/mesas/${mesa}/comensales/${com.Ana}`)).json;
+  assert.match(mio.cobro.enlace, /^https:/);
+  assert.equal(mio.cuenta.totalCentavos, 20350);
+  assert.equal(mio.cobro.peyId, undefined);
+});
+
+test("SSE: GET /eventos entrega eventos con nombre", async () => {
+  const c = montar();
+  const { mesa, com, art } = await mesaTrio(c);
+  await c.app.listen({ port: 0, host: "127.0.0.1" });
+  const { port } = c.app.server.address() as { port: number };
+  const abort = new AbortController();
+  const res = await fetch(`http://127.0.0.1:${port}/api/mesas/${mesa}/eventos`, { signal: abort.signal });
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-type") ?? "", /text\/event-stream/);
+  const lector = res.body!.getReader();
+  let texto = "";
+  const leerHasta = async (patron: RegExp) => {
+    while (!patron.test(texto)) texto += new TextDecoder().decode((await lector.read()).value);
+  };
+  await leerHasta(/event: conectado/);
+  await llamar(c, "DELETE", `/api/mesas/${mesa}/comensales/${com.Ana}/reclamos/${art.tacos}`);
+  await leerHasta(/event: reclamo_cambiado\ndata: .*"reclamado":false/);
+  abort.abort();
+  await c.app.close();
+});

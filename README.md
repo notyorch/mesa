@@ -17,9 +17,9 @@ Abre:
 - Mesero: <http://127.0.0.1:3000/panel>
 - Datos de la mesa con la cuenta calculada: <http://127.0.0.1:3000/api/mesas/demo>
 
-Un solo servicio sirve todo. El diseño se carga desde `diseno/` en la ruta `/diseno/` sin copiarse. La mesa `demo` (Ana, Beto y Carla, caso de AGENTS.md §3.4) se siembra al arrancar en una base SQLite en memoria.
+Un solo servicio sirve todo. El diseño se carga desde `diseno/` en la ruta `/diseno/` sin copiarse. La mesa `demo` (Ana, Beto y Carla, caso de AGENTS.md §3.4) se siembra al arrancar en el archivo SQLite de `DB_PATH` (por omisión `data/mesa.db`). El contrato del API está en [`docs/api.md`](docs/api.md).
 
-Variables (copia `.env.example` a `.env`; Node no lo lee solo: usa `node --env-file=.env src/servidor.ts` o expórtalas): `PORT`, `HOST`, `DB_RUTA`, `SEMBRAR_PRUEBA`.
+Variables (copia `.env.example` a `.env`; Node no lo lee solo: usa `node --env-file=.env src/servidor.ts` o expórtalas): `PORT`, `HOST`, `DB_PATH`, `PANEL_TOKEN`, `SEMBRAR_PRUEBA`.
 
 ## Comandos
 
