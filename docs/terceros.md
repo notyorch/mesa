@@ -11,5 +11,6 @@ Lista obligatoria para la entrega del hackatón (AGENTS.md §2.2 y §11). Agrega
 | [@types/node](https://github.com/DefinitelyTyped/DefinitelyTyped) | 24.x | MIT | Tipos de Node (solo desarrollo) | Sí |
 | [Bricolage Grotesque](https://fonts.google.com/specimen/Bricolage+Grotesque) y [Figtree](https://fonts.google.com/specimen/Figtree) | — | SIL OFL | Tipografías, cargadas por `diseno/bundle.css` desde Google Fonts | Sí |
 | [API de Pey](https://docs.pey.mx) (servicio) | OpenAPI 2026-10-20 | Servicio de terceros | Cobros CoDi y webhooks; se usa con `fetch`, sin SDK. La firma Standard Webhooks se verifica con `node:crypto` | No |
+| [three.js](https://threejs.org/) | 0.187.0 | MIT | Animaciones del video (`video/animacion/vendor/three.module.js` y `three.core.js`, copiados del paquete npm `three`; licencia en `vendor/LICENSE-three`) | Sí |
 
 El sistema de diseño (`diseno/`) lo hizo el equipo durante el hackatón, sin librerías externas.
