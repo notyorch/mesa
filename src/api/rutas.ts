@@ -99,6 +99,8 @@ export async function rutasApi(app: FastifyInstance, servicio: Servicio, panelTo
 
   app.post("/mesas/:mesa/cobros/:cobro/reembolsado", panel, async (req) => servicio.reembolsado(p(req).mesa!, p(req).cobro!));
 
+  app.post("/mesas/:mesa/alertas/:evento/resuelta", panel, async (req) => servicio.alertaResuelta(p(req).mesa!, p(req).evento!));
+
   app.post("/mesas/:mesa/cerrar", panel, async (req) => servicio.cerrar(p(req).mesa!));
 
   // ----- comensal -----

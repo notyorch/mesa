@@ -2,17 +2,33 @@
 // Migraciones por user_version (1 = esquema inicial, 2 = reembolsado_en y propina_fija_centavos). Este archivo es el único dueño del esquema: quien necesite
 // otra columna u otra tabla la pide en el issue #6 en vez de crear su propia migración.
 import { DatabaseSync } from "node:sqlite";
-import type { Articulo, CobroPropio, ComensalApi, Mesa, Reclamo } from "./tipos.ts";
+import type { AlertaPago, Articulo, CobroPropio, ComensalApi, Mesa, Reclamo } from "./tipos.ts";
 import type { CoberturaRegla } from "./reglas/pagos.ts";
 import { calcularCuenta } from "./reglas/cuenta.ts";
 import { articulosPrueba, comensalesPrueba, mesaPrueba, reclamosPrueba } from "./datos/prueba.ts";
 
-const VERSION = 2;
+const VERSION = 3;
 
 /** v1 → v2 (aditiva): bases creadas con el esquema inicial. Las nuevas ya traen estas columnas en ESQUEMA. */
 const MIGRACION_2 = `
   ALTER TABLE cobros ADD COLUMN reembolsado_en TEXT;
   ALTER TABLE comensales ADD COLUMN propina_fija_centavos INTEGER CHECK (propina_fija_centavos >= 0);
+`;
+
+/** v2 → v3 (aditiva): alertas de pago duplicado o de monto distinto (v1.4). Las bases nuevas ya la traen en ESQUEMA. */
+const MIGRACION_3 = `
+  CREATE TABLE alertas_pago (
+    evento_id TEXT PRIMARY KEY,
+    mesa_id TEXT NOT NULL REFERENCES mesas(id),
+    cobro_id TEXT NOT NULL REFERENCES cobros(id),
+    comensal_id TEXT NOT NULL REFERENCES comensales(id),
+    tipo TEXT NOT NULL CHECK (tipo IN ('duplicado','monto_distinto')),
+    monto_centavos INTEGER NOT NULL,
+    esperado_centavos INTEGER NOT NULL,
+    recibido_en TEXT NOT NULL,
+    resuelta_en TEXT
+  );
+  CREATE INDEX alertas_pago_mesa ON alertas_pago(mesa_id);
 `;
 
 const ESQUEMA = `
@@ -90,6 +106,18 @@ const ESQUEMA = `
     creada_en TEXT NOT NULL
   );
   CREATE UNIQUE INDEX coberturas_activa ON coberturas(cobro_origen_id) WHERE activa = 1;
+  CREATE TABLE alertas_pago (             -- pagos que Mesa no aplicó sola; el mesero decide (v1.4)
+    evento_id TEXT PRIMARY KEY,           -- webhook-id de Pey
+    mesa_id TEXT NOT NULL REFERENCES mesas(id),
+    cobro_id TEXT NOT NULL REFERENCES cobros(id),
+    comensal_id TEXT NOT NULL REFERENCES comensales(id),
+    tipo TEXT NOT NULL CHECK (tipo IN ('duplicado','monto_distinto')),
+    monto_centavos INTEGER NOT NULL,      -- lo que Pey dice que se cobró
+    esperado_centavos INTEGER NOT NULL,   -- el monto del cobro
+    recibido_en TEXT NOT NULL,
+    resuelta_en TEXT
+  );
+  CREATE INDEX alertas_pago_mesa ON alertas_pago(mesa_id);
   CREATE TABLE eventos_webhook (          -- idempotencia: un evento de Pey se aplica una sola vez
     evento_id TEXT PRIMARY KEY,
     cobro_id TEXT,
@@ -110,7 +138,10 @@ export function abrirDb(ruta: string): DatabaseSync {
     db.exec("BEGIN");
     try {
       if (actual === 0) db.exec(ESQUEMA);
-      else if (actual === 1) db.exec(MIGRACION_2);
+      else {
+        if (actual === 1) db.exec(MIGRACION_2);
+        db.exec(MIGRACION_3);
+      }
       db.exec(`PRAGMA user_version = ${VERSION}`);
       db.exec("COMMIT");
     } catch (e) {
@@ -145,6 +176,7 @@ export type MesaCompleta = {
   /** En orden cronológico de creación. */
   cobros: CobroFila[];
   coberturas: CoberturaRegla[];
+  alertas: AlertaPago[];
 };
 
 export function leerMesa(db: DatabaseSync, id: string): MesaCompleta | null {
@@ -167,6 +199,11 @@ export function leerMesa(db: DatabaseSync, id: string): MesaCompleta | null {
     `SELECT cobro_origen_id AS cobroOrigenId, tipo, cobro_id AS cobroId, comensal_id AS comensalId, metodo, activa
      FROM coberturas WHERE mesa_id = ? ORDER BY id`,
   ).map((c) => ({ ...c, activa: c.activa === 1 }));
+  const alertas = todo<AlertaPago>(
+    `SELECT evento_id AS eventoId, cobro_id AS cobroId, comensal_id AS comensalId, tipo, monto_centavos AS montoCentavos,
+            esperado_centavos AS esperadoCentavos, recibido_en AS recibidoEn, resuelta_en AS resueltaEn
+     FROM alertas_pago WHERE mesa_id = ? ORDER BY rowid`,
+  );
   return {
     mesa: m,
     articulos,
@@ -174,6 +211,7 @@ export function leerMesa(db: DatabaseSync, id: string): MesaCompleta | null {
     reclamos: todo<Reclamo>("SELECT comensal_id AS comensalId, articulo_id AS articuloId FROM reclamos WHERE mesa_id = ? ORDER BY n"),
     cobros,
     coberturas,
+    alertas,
   };
 }
 

@@ -78,3 +78,16 @@ export type Mesa = {
   creadaEn: string;
   cerradaEn: string | null;
 };
+
+/** Pago que Mesa no aplicó sola (v1.4). `duplicado`: otro pago al mismo QR (hay que devolverlo). `monto_distinto`: Pey cobró otro monto (el mesero decide). */
+export type AlertaPago = {
+  eventoId: string;
+  cobroId: string;
+  comensalId: string;
+  tipo: "duplicado" | "monto_distinto";
+  montoCentavos: number;
+  esperadoCentavos: number;
+  recibidoEn: string;
+  /** Cuándo el mesero la resolvió (devolvió el dinero o decidió); null si sigue pendiente. */
+  resueltaEn: string | null;
+};

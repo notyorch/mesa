@@ -23,7 +23,7 @@ export type OpcionesServicio = {
 };
 
 export type ResultadoWebhook = {
-  resultado: "aplicado" | "repetido" | "no_encontrado" | "monto_distinto" | "sin_cambio";
+  resultado: "aplicado" | "repetido" | "duplicado" | "no_encontrado" | "monto_distinto" | "sin_cambio";
   mesaCerrada: boolean;
 };
 
@@ -227,6 +227,7 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
       reclamos: d.reclamos as Reclamo[],
       cuenta,
       cobros: d.cobros.map(publico),
+      alertasPago: d.alertas,
       faltantes: faltantesDe(d).map(faltanteApi),
       pagadoCentavos: cierre.cubiertoCentavos,
       faltaCentavos: cierre.faltaCentavos,
@@ -298,6 +299,19 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
           emitir(s, mesaId, "reembolso_resuelto", { cobroId, comensalId: c.comensalId });
         }
         return { cobro: publico(cargar(mesaId).cobros.find((x) => x.id === cobroId)!) };
+      });
+    },
+
+    /** El mesero resolvió una alerta de pago (devolvió el dinero o decidió qué hacer). Idempotente. No cambia R6. */
+    alertaResuelta(mesaId: string, eventoId: string) {
+      return ejecutar((s) => {
+        const a = cargar(mesaId).alertas.find((x) => x.eventoId === eventoId);
+        if (!a) throw noEncontrado("esta alerta");
+        if (a.resueltaEn === null) {
+          db.prepare("UPDATE alertas_pago SET resuelta_en = ? WHERE evento_id = ?").run(ahora(), eventoId);
+          emitir(s, mesaId, "alerta_pago_resuelta", { eventoId, cobroId: a.cobroId, comensalId: a.comensalId });
+        }
+        return { alerta: cargar(mesaId).alertas.find((x) => x.eventoId === eventoId)! };
       });
     },
 
@@ -538,14 +552,18 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
           registrar("no_encontrado");
           return { resultado: "no_encontrado", mesaCerrada: false };
         }
-        if (extra.montoCentavos !== undefined && extra.montoCentavos !== fila.monto_centavos) {
-          registrar("monto_distinto");
-          return { resultado: "monto_distinto", mesaCerrada: cerradaDe(fila.mesa_id) };
-        }
-        if (fila.estado === "pagado") {
-          registrar("repetido");
-          return { resultado: "repetido", mesaCerrada: cerradaDe(fila.mesa_id) };
-        }
+        const recibido = extra.montoCentavos ?? fila.monto_centavos;
+        const alerta = (tipo: "duplicado" | "monto_distinto") => {
+          db.prepare(
+            "INSERT INTO alertas_pago (evento_id, mesa_id, cobro_id, comensal_id, tipo, monto_centavos, esperado_centavos, recibido_en) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+          ).run(eventoId, fila.mesa_id, cobroId, fila.comensal_id, tipo, recibido, fila.monto_centavos, ahora());
+          registrar(tipo);
+          emitir(s, fila.mesa_id, tipo === "duplicado" ? "pago_duplicado" : "pago_monto_distinto", { cobroId, comensalId: fila.comensal_id, eventoId, montoCentavos: recibido, esperadoCentavos: fila.monto_centavos });
+          return { resultado: tipo, mesaCerrada: cerradaDe(fila.mesa_id) };
+        };
+        // El QR de Pey admite varios pagos hasta que expira: otro pago a un cobro ya pagado es dinero de más y no cuenta para R6.
+        if (fila.estado === "pagado") return alerta("duplicado");
+        if (recibido !== fila.monto_centavos) return alerta("monto_distinto");
         let reembolso = 0;
         if (fila.estado !== "pendiente") {
           // Pago tardío: solo cuenta si sigue siendo el faltante vigente de su dueño y nadie más lo cubrió.

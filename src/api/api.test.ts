@@ -103,7 +103,7 @@ test("un pago repetido no se aplica dos veces", async () => {
   assert.equal(c.app.servicio.registrarPago(cobroId, "evt-1").resultado, "aplicado");
   const pagadoEn = (await estado()).cobros[0].pagadoEn;
   assert.equal(c.app.servicio.registrarPago(cobroId, "evt-1").resultado, "repetido");
-  assert.equal(c.app.servicio.registrarPago(cobroId, "evt-otro").resultado, "repetido");
+  assert.equal(c.app.servicio.registrarPago(cobroId, "evt-otro").resultado, "duplicado");
   assert.equal((await estado()).cobros[0].pagadoEn, pagadoEn);
   assert.equal(c.nombres().filter((n) => n === "cobro_pagado").length, 1);
   assert.equal(c.app.servicio.registrarPago("no-existe", "evt-9").resultado, "no_encontrado");
@@ -513,7 +513,7 @@ test("propina: acepta propinaBps o propinaCentavos (exactamente uno) y guarda el
   assert.equal((await llamar(c, "PUT", url, { propinaCentavos: 1 })).json.codigo, "seleccion_bloqueada");
 });
 
-test("migración v1 → v2 conserva los datos y agrega las columnas", async () => {
+test("migración v1 → v3 conserva los datos y agrega las columnas", async () => {
   const { DatabaseSync } = await import("node:sqlite");
   const { mkdtempSync, rmSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
@@ -523,11 +523,12 @@ test("migración v1 → v2 conserva los datos y agrega las columnas", async () =
     const ruta = join(dir, "v1.db");
     const nueva = abrirDb(ruta);
     // Simula una base v1: quita las columnas nuevas y baja la versión.
-    nueva.exec("ALTER TABLE cobros DROP COLUMN reembolsado_en; ALTER TABLE comensales DROP COLUMN propina_fija_centavos; PRAGMA user_version = 1;");
+    nueva.exec("DROP TABLE alertas_pago; ALTER TABLE cobros DROP COLUMN reembolsado_en; ALTER TABLE comensales DROP COLUMN propina_fija_centavos; PRAGMA user_version = 1;");
     nueva.prepare("INSERT INTO mesas (id, nombre, estado, creada_en) VALUES ('m1','Vieja','abierta','2026-12-01T00:00:00.000Z')").run();
     nueva.close();
     const db = abrirDb(ruta);
-    assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 2);
+    assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 3);
+    assert.doesNotThrow(() => db.prepare("SELECT 1 FROM alertas_pago").all());
     assert.equal((db.prepare("SELECT nombre FROM mesas WHERE id='m1'").get() as { nombre: string }).nombre, "Vieja");
     assert.doesNotThrow(() => db.prepare("SELECT reembolsado_en FROM cobros").all());
     assert.doesNotThrow(() => db.prepare("SELECT propina_fija_centavos FROM comensales").all());
@@ -536,4 +537,41 @@ test("migración v1 → v2 conserva los datos y agrega las columnas", async () =
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("B2: otro pago (otro webhook-id) al mismo cobro pagado es duplicado: alerta, evento SSE, no cuenta para R6 y se marca reembolsado", async () => {
+  const c = montar();
+  const m = await mesaTrio(c);
+  await m.listo("Ana");
+  const ana = await m.cobroDe("Ana");
+  assert.equal(c.app.servicio.registrarPago(ana, "a1").resultado, "aplicado");
+  const antes = await m.estado();
+  assert.equal(c.app.servicio.registrarPago(ana, "a2", { montoCentavos: 20350 }).resultado, "duplicado");
+  assert.equal(c.app.servicio.registrarPago(ana, "a2", { montoCentavos: 20350 }).resultado, "repetido"); // mismo webhook-id: idempotente
+  const d = await m.estado();
+  assert.equal(d.alertasPago.length, 1);
+  assert.deepEqual({ ...d.alertasPago[0], recibidoEn: "x" }, { eventoId: "a2", cobroId: ana, comensalId: m.com.Ana, tipo: "duplicado", montoCentavos: 20350, esperadoCentavos: 20350, recibidoEn: "x", resueltaEn: null });
+  assert.equal(d.pagadoCentavos, antes.pagadoCentavos);
+  assert.equal(d.cobros[0].pagadoEn, antes.cobros[0].pagadoEn);
+  assert.equal(c.nombres().filter((n) => n === "pago_duplicado").length, 1);
+  const url = `/api/mesas/${m.mesa}/alertas/a2/resuelta`;
+  assert.equal((await llamar(c, "POST", url)).status, 401);
+  const r1 = await llamar(c, "POST", url, {}, mesero);
+  assert.ok(r1.json.alerta.resueltaEn);
+  assert.equal((await llamar(c, "POST", url, {}, mesero)).json.alerta.resueltaEn, r1.json.alerta.resueltaEn);
+  assert.equal(c.nombres().filter((n) => n === "alerta_pago_resuelta").length, 1);
+  assert.equal((await llamar(c, "POST", `/api/mesas/${m.mesa}/alertas/nada/resuelta`, {}, mesero)).status, 404);
+});
+
+test("I3: monto distinto deja una alerta visible en GET de la mesa y no marca pagado", async () => {
+  const c = montar();
+  const m = await mesaTrio(c);
+  const beto = (await m.listo("Beto")).json.cobro.id;
+  assert.equal(c.app.servicio.registrarPago(beto, "m1", { montoCentavos: 1 }).resultado, "monto_distinto");
+  const d = await m.estado();
+  assert.equal(d.cobros.find((x: { id: string }) => x.id === beto).estado, "pendiente");
+  assert.equal(d.alertasPago[0].tipo, "monto_distinto");
+  assert.equal(d.alertasPago[0].montoCentavos, 1);
+  assert.equal(d.alertasPago[0].esperadoCentavos, 23650);
+  assert.equal(c.nombres().filter((n) => n === "pago_monto_distinto").length, 1);
 });

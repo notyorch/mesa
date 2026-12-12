@@ -141,7 +141,7 @@ test("webhook repetido: 200 y no se cuenta dos veces", async () => {
   const dos = await enviar(c, "wh_1", cuerpo);
   assert.equal(dos.statusCode, 200);
   assert.equal(dos.json().resultado, "repetido");
-  assert.equal((await enviar(c, "wh_otro", cuerpo)).json().resultado, "repetido");
+  assert.equal((await enviar(c, "wh_otro", cuerpo)).json().resultado, "duplicado");
   assert.equal((await estado()).cobros[0].pagadoEn, pagadoEn);
 });
 

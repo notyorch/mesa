@@ -2,7 +2,7 @@
 // Todo lo que viene del servidor entra al DOM con textContent o atributos, nunca con HTML armado a mano.
 // El token del mesero vive solo en sessionStorage y en la cabecera X-Panel-Token; no se imprime ni va en la URL.
 import {
-  EVENTOS, alertasFaltante, anuncios, estadoFila, filaMesaReciente, hora, instantanea, pesos, pesosACentavos, reembolsos, resumen,
+  EVENTOS, alertasFaltante, anuncios, estadoFila, filaMesaReciente, hora, instantanea, pesos, pesosACentavos, reembolsos, resumen, alertasPago,
 } from "./vista.js";
 
 const Mesa = window.Mesa;
@@ -513,6 +513,7 @@ function crearVista(opciones = {}) {
   const filas = new Map();
   const alertas = new Map();
   const reembolsosEl = new Map();
+  const alertasPagoEl = new Map();
   const articulos = new Map();
 
   function crearFila(c) {
@@ -751,6 +752,36 @@ function crearVista(opciones = {}) {
     }
     const idsRem = new Set(rem.map((x) => x.cobroId));
     for (const [id, o] of [...reembolsosEl]) if (!idsRem.has(id)) { o.el.remove(); reembolsosEl.delete(id); }
+
+    // pagos duplicados o de monto distinto
+    const pend = alertasPago(d);
+    for (const x of pend) {
+      let el = alertasPagoEl.get(x.eventoId);
+      const dup = x.tipo === "duplicado";
+      if (!el) {
+        const t = h("p", { class: "m-alerta__titulo m-monto" });
+        const p = h("p", { class: "m-alerta__texto" }, dup
+          ? "Pagó otra vez el mismo cobro. Ese dinero no cuenta para la mesa. Hay que devolvérselo."
+          : "Pagó un monto distinto al de su cobro y el cobro sigue pendiente. Decide qué hacer con ese dinero.");
+        const marcar = boton(dup ? "Marcar reembolsado" : "Marcar resuelto", { variante: "secundario", nombreIcono: "pagado" });
+        marcar.addEventListener("click", async () => {
+          try {
+            await ocupado(marcar, () => api("POST", `/mesas/${encodeURIComponent(mesaId)}/alertas/${encodeURIComponent(x.eventoId)}/resuelta`));
+            aviso(dup ? "Reembolso marcado como devuelto." : "Alerta marcada como resuelta.");
+            refrescar();
+          } catch (e) {
+            falloAccion(e, "No se pudo marcar la alerta.");
+          }
+        });
+        el = { t, el: h("section", { class: "m-alerta", "data-estado": "error", role: "alert" }, icono("alerta"), t, p, marcar) };
+        pintarIconos(el.el);
+        alertasPagoEl.set(x.eventoId, el);
+        zonaReembolsos.append(el.el);
+      }
+      setTexto(el.t, dup ? `Pago duplicado: ${x.nombre} · ${pesos(x.montoCentavos)}` : `Monto distinto: ${x.nombre} pagó ${pesos(x.montoCentavos)} y su cobro es de ${pesos(x.esperadoCentavos)}`);
+    }
+    const idsPend = new Set(pend.map((x) => x.eventoId));
+    for (const [id, o] of [...alertasPagoEl]) if (!idsPend.has(id)) { o.el.remove(); alertasPagoEl.delete(id); }
 
     // cuenta
     const vistosArt = d.articulos.map((a) => pintarArticulo(a, d, r.cerrada));

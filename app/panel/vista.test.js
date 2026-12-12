@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { alertasFaltante, anuncios, estadoFila, filaMesaReciente, hora, instantanea, pesos, pesosACentavos, reembolsos, resumen } from "./vista.js";
+import { alertasPago, alertasFaltante, anuncios, estadoFila, filaMesaReciente, hora, instantanea, pesos, pesosACentavos, reembolsos, resumen } from "./vista.js";
 
 const AHORA = Date.parse("2026-12-12T18:30:00.000Z");
 const min = (n) => new Date(AHORA + n * 60000).toISOString();
@@ -130,4 +130,14 @@ test("filaMesaReciente: insignia y detalle por estado de la mesa", () => {
   assert.equal(vacia.insignia, "Abierta");
   assert.equal(vacia.detalle, "0 comensales · Pagado $0.00");
   assert.equal(filaMesaReciente({ ...base, estado: "abierta", comensales: 1 }).detalle.startsWith("1 comensal · "), true);
+});
+
+test("alertasPago: lista las pendientes con el nombre y omite las resueltas", () => {
+  const d = mesa([]);
+  d.alertasPago = [
+    { eventoId: "e1", cobroId: "c1", comensalId: "ana", tipo: "duplicado", montoCentavos: 20350, esperadoCentavos: 20350, resueltaEn: null },
+    { eventoId: "e2", cobroId: "c1", comensalId: "ana", tipo: "monto_distinto", montoCentavos: 1, esperadoCentavos: 20350, resueltaEn: min(1) },
+  ];
+  assert.deepEqual(alertasPago(d), [{ eventoId: "e1", tipo: "duplicado", nombre: "Ana", montoCentavos: 20350, esperadoCentavos: 20350 }]);
+  assert.deepEqual(alertasPago(mesa([])), []);
 });

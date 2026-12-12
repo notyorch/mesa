@@ -5,7 +5,7 @@
 export const EVENTOS = [
   "conectado", "comensal_unido", "reclamo_cambiado", "articulo_cambiado", "propina_cambiada", "listo",
   "comensal_desbloqueado", "cobro_creado", "cobro_pagado", "cobro_expirado", "cobro_cancelado", "cobro_error",
-  "faltante_cubierto", "reembolso_resuelto", "mesa_cerrada",
+  "faltante_cubierto", "reembolso_resuelto", "pago_duplicado", "pago_monto_distinto", "alerta_pago_resuelta", "mesa_cerrada",
 ];
 
 const MAX_MONTO_CENTAVOS = 10_000_000; // el mismo tope que el API
@@ -149,6 +149,19 @@ export function reembolsos(d) {
   return d.cobros
     .filter((c) => c.requiereReembolso && !c.reembolsadoEn)
     .map((c) => ({ cobroId: c.id, nombre: d.comensales.find((x) => x.id === c.comensalId)?.nombre ?? "Un comensal", montoCentavos: c.montoCentavos }));
+}
+
+/** Pagos que Mesa no aplicó sola y esperan al mesero: otro pago al mismo QR (duplicado) o un monto distinto (v1.4). */
+export function alertasPago(d) {
+  return (d.alertasPago ?? [])
+    .filter((a) => !a.resueltaEn)
+    .map((a) => ({
+      eventoId: a.eventoId,
+      tipo: a.tipo,
+      nombre: d.comensales.find((x) => x.id === a.comensalId)?.nombre ?? "Un comensal",
+      montoCentavos: a.montoCentavos,
+      esperadoCentavos: a.esperadoCentavos,
+    }));
 }
 
 const ESTADO_MESA = {
