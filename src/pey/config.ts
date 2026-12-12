@@ -9,12 +9,15 @@ import { rutaWebhookPey } from "./webhook.ts";
 
 export type Entorno = Record<string, string | undefined>;
 
-/** `real` por omisión. Un valor distinto de `real` con NODE_ENV=production es un error de arranque. */
+/** `real` por omisión. El doble es un error de arranque con NODE_ENV=production o con credenciales de Pey definidas. */
 export function resolverModoPey(env: Entorno): "real" | "doble" {
   const modo = env.PEY_MODO || "real";
   if (modo !== "real" && modo !== "doble") throw new Error(`PEY_MODO inválido: "${modo}". Usa "real" o "doble".`);
   if (modo !== "real" && env.NODE_ENV === "production") {
     throw new Error("PEY_MODO debe ser real en producción: el doble simula cobros y no cumple el reglamento del hackatón.");
+  }
+  if (modo === "doble" && (env.PEY_API_KEY || env.PEY_WEBHOOK_SECRET)) {
+    throw new Error("PEY_MODO=doble con PEY_API_KEY o PEY_WEBHOOK_SECRET definidos: un doble con credenciales reales es un error de despliegue. Quita las credenciales o usa PEY_MODO=real.");
   }
   return modo;
 }

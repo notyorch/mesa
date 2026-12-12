@@ -5,7 +5,8 @@ RUN npm ci --omit=dev
 COPY src ./src
 COPY app ./app
 COPY diseno ./diseno
-ENV HOST=0.0.0.0 PORT=3000
+ENV NODE_ENV=production SEMBRAR_PRUEBA=0 HOST=0.0.0.0 PORT=3000
+RUN mkdir -p /datos && chown node:node /datos
 EXPOSE 3000
 USER node
 CMD ["node", "src/servidor.ts"]

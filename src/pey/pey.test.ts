@@ -315,6 +315,9 @@ test("PEY_MODO: real por omisión; el doble no se permite en producción", () =>
   assert.equal(resolverModoPey({ NODE_ENV: "production", PEY_MODO: "real" }), "real");
   assert.throws(() => resolverModoPey({ NODE_ENV: "production", PEY_MODO: "doble" }), /producción/);
   assert.throws(() => resolverModoPey({ PEY_MODO: "otro" }), /inválido/);
+  assert.throws(() => resolverModoPey({ PEY_MODO: "doble", PEY_API_KEY: "KEY-FALSA-NO-ES-REAL" }), /credenciales/);
+  assert.throws(() => resolverModoPey({ PEY_MODO: "doble", PEY_WEBHOOK_SECRET: "secreto-falso" }), /credenciales/);
+  assert.equal(resolverModoPey({ PEY_MODO: "real", PEY_API_KEY: "KEY-FALSA-NO-ES-REAL" }), "real");
   const real = configurarPey({ PEY_API_KEY: API_KEY_FALSA, PEY_WEBHOOK_SECRET: SECRETO });
   assert.equal(real.modo, "real");
   assert.equal(real.advertencias.length, 0);
