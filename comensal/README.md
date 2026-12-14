@@ -1,6 +1,6 @@
 # Web del comensal
 
-Pantalla 1 del flujo del comensal (issue #12): abrir la mesa desde el QR, unirse con un nombre y ver la cuenta. HTML, CSS y JavaScript sin dependencias. Carga `diseno/` sin copiarlo.
+Pantallas 1 y 2 del flujo del comensal: abrir la mesa desde el QR y unirse con un nombre (#12), y reclamar platillos (#13). HTML, CSS y JavaScript sin dependencias. Carga `diseno/` sin copiarlo.
 
 ## Probar en local
 
@@ -24,9 +24,11 @@ Abre `http://127.0.0.1:8080/comensal/index.html?mesa=7` (también sirve `/comens
 - `index.html`: carga el sistema de diseño y la app.
 - `comensal.js`: pantallas. Todo el acceso a datos está en el objeto `api` (dos funciones). Al llegar el backend (#6) solo se reemplaza ese objeto.
 - `datos-prueba.js`: mesas de prueba, en centavos.
+- `backend-simulado.js`: hace el reparto R1 a R3 que hará el backend real (#7). La pantalla no calcula partes; solo las muestra. Se borra al conectar el backend.
 
 ## Pendiente
 
-- Reclamar platillos (#13), propina y total (#14), pago (#15).
+- Propina y total (#14), pago (#15). El botón "Revisar mi total" ya lanza el evento `mesa:revisar-total` para que #14 tome el relevo.
+- "Para toda la mesa" (R2) muestra artículos con `paraToda: true`, pero sigue sin definirse quién mueve un platillo a esa sección.
 - Ruta final `/m/<mesa>`: hoy se lee `?mesa=` o el último tramo de `/m/<mesa>`.
 - Componentes de terceros: ninguno; solo las fuentes del sistema de diseño.
