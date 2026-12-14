@@ -57,7 +57,6 @@ Sin emojis, sin juegos de palabras en botones y sin culpar a nadie. Una exclamac
 | Estado | Título | Texto | Acción |
 |---|---|---|---|
 | Unirse | "¡Hola! Estás en la Mesa 7" | "Escribe tu nombre para que el mesero sepa quién pagó. No necesitas cuenta ni app." | "Entrar a la mesa" |
-| Ya en la mesa (cuenta, solo lectura) | "La cuenta de la Mesa 7" | Lista de platillos y "Total de la cuenta". Sin platillos: "La cuenta viene en camino" | — |
 | Eligiendo | "¿Qué te comiste?" | "Toca tus platillos. Si compartiste algo, tócalo también: se divide entre quienes lo toquen." | "Revisar mi total" |
 | Sin platillos elegidos | — | "Elige al menos un platillo para ver tu total." | Botón deshabilitado |
 | Revisar total | "Tu total" | "Sugerimos 10% de propina. Puedes cambiarla o dejarla en $0." | "Listo, generar mi cobro" |

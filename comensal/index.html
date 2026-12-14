@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="../diseno/bundle.css">
   <script defer src="../diseno/bundle.js"></script>
   <script defer src="datos-prueba.js"></script>
+  <script defer src="backend-simulado.js"></script>
   <script defer src="comensal.js"></script>
   <style>
     body { margin: 0; background: var(--fondo); color: var(--tinta); font-family: var(--font-ui); }
@@ -21,6 +22,7 @@
     .persona { display: inline-flex; align-items: center; gap: var(--espacio-2); }
     .cuenta__fila { display: flex; justify-content: space-between; gap: var(--espacio-3); padding: var(--espacio-3) var(--espacio-4); background: var(--superficie); border: 2px solid var(--linea-control); border-radius: var(--radio-m); }
     .cuenta__total { display: flex; justify-content: space-between; align-items: baseline; font-weight: 800; }
+    .vacio { border: 2px dashed var(--linea-control); border-radius: var(--radio-m); padding: var(--espacio-3) var(--espacio-4); margin: 0; }
     .oculto { display: none !important; }
   </style>
 </head>
