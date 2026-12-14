@@ -38,6 +38,8 @@ Variables (copia `.env.example` a `.env`; `npm run dev` lo carga solo; con `npm 
 
 **Cómo funciona.** Al tocar "Listo", Mesa llama `POST /codi/qr` con el monto fijo del comensal, `expiration` de 600 s (R7; el mínimo de Pey es 360) y `metadata.cobroId`. El comensal recibe el `qrString`. Pey no permite cancelar: Mesa vence el cobro con su propio reloj (al arrancar y cada 30 s) y un pago tardío se concilia o queda `requiereReembolso`. Pey avisa a `POST /webhooks/pey`; Mesa verifica la firma Standard Webhooks (`webhook-id`, `webhook-timestamp`, `webhook-signature`, tolerancia de 5 min) sobre el cuerpo crudo, convierte el monto a centavos y llama a `registrarPago`, idempotente por `webhook-id`. Se registra el webhook en el portal de Pey con la URL pública `https://<tu-dominio>/webhooks/pey` (una API key solo puede tener un webhook).
 
+**Cargar la API key sin escribirla en ningún archivo a mano.** `npm run configurar` pide `PEY_API_KEY` y `PEY_WEBHOOK_SECRET` en la terminal sin mostrarlos y los guarda en `.env` con permiso 600 (Enter conserva el valor actual). Si faltan, también genera un `PANEL_TOKEN` y deja `PEY_MODO=real`. `.env` está en `.gitignore`. Luego `npm run dev` lo carga solo. En el servidor, exporta las mismas variables en el entorno.
+
 **Desarrollo sin Pey.** `PEY_MODO=doble npm run dev` genera cobros simulados (los logs dicen `[PEY DOBLE] SIMULADO`) y habilita `POST /dev/pey/pagar/:cobroId` para marcar un cobro como pagado.
 
 **Prueba real de $0.01 (la hace quien tenga la key; esto solo la describe).**
