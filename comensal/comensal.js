@@ -16,72 +16,121 @@
   "use strict";
 
   /* ---------- Acceso a datos (lo único que cambia con el backend real) ---------- */
-  function leerMesa(idMesa) {
-    var mesa = window.MESA_DATOS_PRUEBA && window.MESA_DATOS_PRUEBA.mesas[idMesa];
-    return mesa ? mesa : null;
+  /*
+   * Todo el contacto con los datos pasa por `llamar`. Hay dos transportes con las
+   * mismas rutas (ver backend-simulado.js):
+   *   - remoto: la API del servidor (hoy comensal/servidor-local.js). Todos los
+   *     celulares comparten la mesa.
+   *   - local: el mismo código dentro del navegador, si se abre index.html solo.
+   * Con el backend real (#6) se reemplaza solo este bloque.
+   */
+  var transporte = null;
+
+  function crearTransporteLocal() {
+    var manejador = window.MESA_BACKEND_SIMULADO.crearManejador({
+      leer: function (id) {
+        try { return JSON.parse(sessionStorage.getItem("mesa-" + id + "-estado")); } catch (e) { return null; }
+      },
+      guardar: function (id, estado) { sessionStorage.setItem("mesa-" + id + "-estado", JSON.stringify(estado)); }
+    }, window.MESA_DATOS_PRUEBA);
+    return function (metodo, ruta, cuerpo) {
+      return new Promise(function (resolver) {
+        setTimeout(function () {
+          var u = new URL(ruta, "http://local");
+          var consulta = {};
+          u.searchParams.forEach(function (v, k) { consulta[k] = v; });
+          resolver(manejador.manejar(metodo, decodeURIComponent(u.pathname), consulta, cuerpo));
+        }, 120);
+      });
+    };
   }
 
+  function crearTransporteRemoto() {
+    return function (metodo, ruta, cuerpo) {
+      return fetch(ruta, {
+        method: metodo, cache: "no-store",
+        headers: cuerpo ? { "Content-Type": "application/json" } : {},
+        body: cuerpo ? JSON.stringify(cuerpo) : undefined
+      }).then(function (r) {
+        return r.json().then(function (j) { return { status: r.status, cuerpo: j }; });
+      });
+    };
+  }
+
+  function detectarTransporte() {
+    if (window.location.protocol === "file:") return Promise.resolve(crearTransporteLocal());
+    return fetch("/api/salud", { cache: "no-store" }).then(function (r) {
+      return r.ok ? crearTransporteRemoto() : crearTransporteLocal();
+    }, function () { return crearTransporteLocal(); });
+  }
+
+  function llamar(metodo, ruta, cuerpo) {
+    return transporte(metodo, ruta, cuerpo).then(function (r) {
+      if (navigator.onLine) red.classList.add("oculto");
+      if (r.status >= 400) return Promise.reject({ tipo: (r.cuerpo && r.cuerpo.error) || "error", status: r.status });
+      return r.cuerpo;
+    }, function () {
+      red.classList.remove("oculto");
+      return Promise.reject({ tipo: "red" });
+    });
+  }
+
+  function nuevoId() {
+    return "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  }
+
+  function rutaMesa(idMesa) { return "/api/mesas/" + encodeURIComponent(idMesa); }
+
   var api = {
-    obtenerMesa: function (idMesa) {
-      return new Promise(function (resolver, rechazar) {
-        setTimeout(function () {
-          var mesa = leerMesa(idMesa);
-          if (!mesa) { rechazar({ tipo: "no-encontrada" }); return; }
-          resolver(JSON.parse(JSON.stringify(mesa)));
-        }, 400);
-      });
-    },
-    unirse: function (idMesa, nombre) {
-      return api.obtenerMesa(idMesa).then(function (mesa) {
-        return { id: "yo", nombre: nombre, orden: mesa.comensales.length + 2 };
-      });
+    obtenerMesa: function (idMesa) { return llamar("GET", rutaMesa(idMesa)); },
+    /* Registra a esta persona en la mesa. Si ya estaba (mismo id), no la duplica. */
+    unirse: function (idMesa, nombre, id) {
+      return llamar("POST", rutaMesa(idMesa) + "/comensales", { id: id || nuevoId(), nombre: nombre });
     },
     /* Cuenta de la mesa con las partes calculadas por el backend. */
     obtenerCuenta: function (idMesa, yo) {
-      return new Promise(function (resolver, rechazar) {
-        setTimeout(function () {
-          var mesa = leerMesa(idMesa);
-          if (!mesa) { rechazar({ tipo: "no-encontrada" }); return; }
-          resolver(window.MESA_BACKEND_SIMULADO.cuenta(idMesa, mesa, yo));
-        }, 150);
+      var pedir = function () { return llamar("GET", rutaMesa(idMesa) + "/cuenta?yo=" + encodeURIComponent(yo.id)); };
+      return pedir().catch(function (e) {
+        /* El servidor se reinició y ya no te conoce: te vuelve a registrar y reintenta. */
+        if (e.tipo !== "no-unido") return Promise.reject(e);
+        return api.unirse(idMesa, yo.nombre, yo.id).then(pedir);
       });
     },
     /* Reclama o suelta un artículo y devuelve la cuenta actualizada. */
     alternarReclamo: function (idMesa, yo, idArticulo) {
-      return new Promise(function (resolver, rechazar) {
-        setTimeout(function () {
-          var mesa = leerMesa(idMesa);
-          if (!mesa) { rechazar({ tipo: "no-encontrada" }); return; }
-          window.MESA_BACKEND_SIMULADO.alternar(idMesa, mesa, yo, idArticulo);
-          resolver(window.MESA_BACKEND_SIMULADO.cuenta(idMesa, mesa, yo));
-        }, 250);
-      });
+      return llamar("POST", rutaMesa(idMesa) + "/reclamos", { yo: yo.id, articulo: idArticulo });
     },
     /* Desglose, consumo, propina y total calculados por el backend (R4). */
     obtenerTotal: function (idMesa, yo, propina) {
-      return new Promise(function (resolver, rechazar) {
-        setTimeout(function () {
-          try { resolver(window.MESA_BACKEND_SIMULADO.total(idMesa, leerMesa(idMesa), yo, propina)); }
-          catch (e) { rechazar(e); }
-        }, 120);
-      });
+      return llamar("POST", rutaMesa(idMesa) + "/total", { yo: yo.id, propina: propina });
     },
     /* "Listo": pide el cobro y bloquea la selección (R5, R9). */
     generarCobro: function (idMesa, yo, propina) {
-      return new Promise(function (resolver, rechazar) {
-        setTimeout(function () {
-          try { resolver(window.MESA_BACKEND_SIMULADO.generarCobro(idMesa, leerMesa(idMesa), yo, propina)); }
-          catch (e) { rechazar(e); }
-        }, 700);
-      });
+      var fallo = new URLSearchParams(window.location.search).get("fallo") === "cobro";
+      return llamar("POST", rutaMesa(idMesa) + "/cobros", { yo: yo.id, propina: propina, fallo: fallo });
     },
-    cancelarCobro: function (idMesa) {
-      return new Promise(function (resolver) {
-        setTimeout(function () { window.MESA_BACKEND_SIMULADO.cancelarCobro(idMesa); resolver(); }, 250);
-      });
+    cancelarCobro: function (idMesa, yo) {
+      return llamar("DELETE", rutaMesa(idMesa) + "/cobros/" + encodeURIComponent(yo.id));
     },
-    cobroActual: function (idMesa) { return window.MESA_BACKEND_SIMULADO.cobroActual(idMesa); }
+    obtenerCobro: function (idMesa, yo) {
+      return llamar("GET", rutaMesa(idMesa) + "/cobros/" + encodeURIComponent(yo.id)).catch(function (e) {
+        return e.tipo === "sin-cobro" ? null : Promise.reject(e);
+      });
+    }
   };
+
+  /* Revisión periódica para ver lo que hacen los demás celulares. */
+  var temporizador = null;
+  var INTERVALO_MS = 2500;
+
+  function detenerRevision() {
+    if (temporizador) { clearInterval(temporizador); temporizador = null; }
+  }
+
+  function iniciarRevision(fn) {
+    detenerRevision();
+    temporizador = setInterval(function () { if (!document.hidden) fn(); }, INTERVALO_MS);
+  }
 
   /* ---------- Utilidades ---------- */
   var vista = document.getElementById("vista");
@@ -125,6 +174,7 @@
   }
 
   function limpiar() {
+    detenerRevision();
     vista.textContent = "";
     accion.textContent = "";
     accion.classList.add("oculto");
@@ -229,7 +279,10 @@
       api.unirse(idMesa, nombre).then(function (yo) {
         sessionStorage.setItem("mesa-" + idMesa + "-yo", JSON.stringify(yo));
         pantallaReclamar(idMesa, yo);
-      }, function () { pantallaMesaCerrada(); });
+      }, function (e) {
+        if (e.tipo === "red") { boton.removeAttribute("aria-busy"); boton.disabled = false; return; }
+        pantallaMesaCerrada();
+      });
     });
     entrada.focus();
   }
@@ -329,6 +382,12 @@
       if (!cuenta.articulos.length) {
         vista.appendChild(el("p", "m-pantalla-estado__titulo", "La cuenta viene en camino"));
         vista.appendChild(el("p", "app__texto", "El mesero está capturando los platillos. Aparecen aquí en un momento."));
+        /* El mesero captura los platillos desde su panel: cuando lleguen, se muestran solos. */
+        iniciarRevision(function () {
+          api.obtenerCuenta(idMesa, yo).then(function (c) {
+            if (c.articulos.length) pantallaReclamar(idMesa, yo);
+          }, function () { /* se reintenta en la siguiente revisión */ });
+        });
         return;
       }
 
@@ -393,6 +452,7 @@
         boton.setAttribute("aria-busy", "true");
         boton.removeAttribute("data-estado");
         api.alternarReclamo(idMesa, yo, id).then(function (c) {
+          ultima = JSON.stringify(c);
           pintar(c, id);
         }, function () {
           boton.removeAttribute("aria-busy");
@@ -408,7 +468,27 @@
       siguiente.addEventListener("click", function () { pantallaTotal(idMesa, yo, null); });
 
       pintar(cuenta);
-    }, function () { pantallaMesaCerrada(); });
+
+      /* Varios celulares: cada pocos segundos se revisa lo que reclamaron los demás. */
+      var ultima = JSON.stringify(cuenta);
+      var revisando = false;
+      iniciarRevision(function () {
+        if (revisando || seccion.querySelector('[aria-busy="true"]')) return;
+        revisando = true;
+        api.obtenerCuenta(idMesa, yo).then(function (c) {
+          revisando = false;
+          var firma = JSON.stringify(c);
+          if (firma === ultima) return;
+          ultima = firma;
+          var enfocado = document.activeElement && document.activeElement.getAttribute
+            ? document.activeElement.getAttribute("data-articulo") : null;
+          pintar(c, enfocado);
+        }, function () { revisando = false; });
+      });
+    }, function (e) {
+      if (e.tipo === "red") { setTimeout(function () { pantallaReclamar(idMesa, yo); }, 3000); return; }
+      pantallaMesaCerrada();
+    });
   }
 
   /* ---------- #14: revisar total, propina y "Listo" ---------- */
@@ -479,6 +559,12 @@
     if (bloqueado) resumen.setAttribute("data-estado", "bloqueado");
     vista.appendChild(resumen);
     vista.appendChild(el("p", "m-nota", "Tu parte incluye lo que reclamaste y lo que se reparte entre todos."));
+    /* Avisa si otro celular cambió algo que mueve tu total. */
+    var avisoCambio = el("p", "m-ayuda oculto");
+    avisoCambio.setAttribute("role", "status");
+    vista.appendChild(avisoCambio);
+    var ultimoConsumo = null;
+    var desfase = false;
 
     /* Propina */
     var bloquePropina = el("div", "m-propina");
@@ -583,31 +669,47 @@
       if (bloqueado) {
         var b = el("p", "m-bloqueo");
         b.appendChild(icono("candado"));
-        b.appendChild(document.createTextNode("Tu selección está bloqueada: ya generaste tu cobro."));
+        b.appendChild(document.createTextNode(desfase
+          ? "Tu parte cambió porque la mesa cambió. Cancela tu cobro y genera uno nuevo."
+          : "Tu selección está bloqueada: ya generaste tu cobro."));
         resumen.appendChild(b);
       }
       Mesa.pintarIconos(resumen);
     }
 
-    function actualizar() {
+    function actualizar(desdeRevision) {
       var mia = ++secuencia;
       if (!propina) {
         montoP.textContent = "—";
         boton.disabled = true;
         return;
       }
-      resumen.setAttribute("aria-busy", "true");
+      if (!desdeRevision) resumen.setAttribute("aria-busy", "true");
       api.obtenerTotal(idMesa, yo, propina).then(function (t) {
         if (mia !== secuencia) return;
         resumen.removeAttribute("aria-busy");
+        var cambio = desdeRevision && ultimoConsumo !== null && t.consumoCentavos !== ultimoConsumo;
+        ultimoConsumo = t.consumoCentavos;
         montoP.textContent = Mesa.dineroDeCentavos(t.propinaCentavos);
+        if (bloqueado) {
+          /* R9: si la mesa cambió después de "Listo", el cobro ya no coincide. */
+          desfase = t.totalCentavos !== cobroExistente.totalCentavos;
+          nota.textContent = desfase
+            ? "Tu parte cambió porque la mesa cambió. Cancela tu cobro y genera uno nuevo."
+            : "Ya generaste tu cobro. Si necesitas cambiar algo, cancela tu cobro y genera otro.";
+        } else if (cambio) {
+          avisoCambio.textContent = "";
+          avisoCambio.appendChild(icono("alerta"));
+          avisoCambio.appendChild(document.createTextNode("Tu total cambió porque alguien más cambió su selección."));
+          avisoCambio.classList.remove("oculto");
+          Mesa.pintarIconos(avisoCambio);
+        }
         pintarResumen(t);
         if (!bloqueado) boton.disabled = t.consumoCentavos <= 0;
       }, function () {
         if (mia !== secuencia) return;
         resumen.removeAttribute("aria-busy");
-        montoP.textContent = "—";
-        boton.disabled = true;
+        if (!desdeRevision) { montoP.textContent = "—"; boton.disabled = true; }
       });
     }
 
@@ -647,7 +749,10 @@
       boton.addEventListener("click", function () {
         boton.setAttribute("aria-busy", "true");
         boton.disabled = true;
-        api.cancelarCobro(idMesa).then(function () { pantallaReclamar(idMesa, yo); });
+        api.cancelarCobro(idMesa, yo).then(function () { pantallaReclamar(idMesa, yo); }, function () {
+          boton.removeAttribute("aria-busy");
+          boton.disabled = false;
+        });
       });
     } else {
       nota.className = "m-bloqueo";
@@ -677,6 +782,8 @@
     pintarChips();
     Mesa.pintarIconos(vista);
     actualizar();
+    /* Varios celulares: se vuelve a pedir el total para ver si otros movieron algo compartido. */
+    iniciarRevision(function () { if (propina) actualizar(true); });
   }
 
   /* ---------- Conexión ---------- */
@@ -688,14 +795,25 @@
   Mesa.tema("auto");
   var idMesa = idMesaDeLaUrl();
   pantallaCarga();
-  api.obtenerMesa(idMesa).then(function (mesa) {
-    if (mesa.estado !== "abierta") { pantallaMesaCerrada(); return; }
-    var guardado = null;
-    try { guardado = JSON.parse(sessionStorage.getItem("mesa-" + idMesa + "-yo")); } catch (e) { /* sin sesión previa */ }
-    if (guardado && guardado.nombre) {
-      var cobro = api.cobroActual(idMesa);
-      if (cobro) pantallaTotal(idMesa, guardado, cobro);
-      else pantallaReclamar(idMesa, guardado);
-    } else pantallaUnirse(idMesa, mesa);
-  }, function () { pantallaMesaCerrada(); });
+
+  function arrancar() {
+    detectarTransporte().then(function (t) {
+      transporte = t;
+      return api.obtenerMesa(idMesa);
+    }).then(function (mesa) {
+      if (mesa.estado !== "abierta") { pantallaMesaCerrada(); return; }
+      var guardado = null;
+      try { guardado = JSON.parse(sessionStorage.getItem("mesa-" + idMesa + "-yo")); } catch (e) { /* sin sesión previa */ }
+      if (!guardado || !guardado.nombre || !guardado.id) { pantallaUnirse(idMesa, mesa); return; }
+      /* Quien vuelve a abrir la página sigue donde estaba (con su cobro, si ya lo generó). */
+      api.obtenerCobro(idMesa, guardado).then(function (cobro) {
+        if (cobro) pantallaTotal(idMesa, guardado, cobro);
+        else pantallaReclamar(idMesa, guardado);
+      }, function () { pantallaReclamar(idMesa, guardado); });
+    }).catch(function (e) {
+      if (e && e.tipo === "red") { setTimeout(arrancar, 3000); return; }
+      pantallaMesaCerrada();
+    });
+  }
+  arrancar();
 })();

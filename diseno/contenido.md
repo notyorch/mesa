@@ -92,6 +92,8 @@ Cada error dice **qué pasó, si se cobró dinero y qué hacer**, en ese orden. 
 | Sin conexión | "Sin conexión" | "Revisa tu internet. Si ya pagaste en tu banco, tu pago no se pierde: lo verás al reconectar." | Reintenta solo |
 | Reconectando | "Reconectando…" | — | — |
 | Selección bloqueada tras "Listo" | "Tu selección está bloqueada" | "Ya generaste tu cobro. Si necesitas cambiar algo, cancela tu cobro y genera otro." | "Cancelar mi cobro y editar" (R9, **propuesto**) |
+| Otro celular cambió algo que mueve tu total (antes de "Listo") | — | "Tu total cambió porque alguien más cambió su selección." | — |
+| La mesa cambió después de "Listo": el cobro ya no coincide | — | "Tu parte cambió porque la mesa cambió. Cancela tu cobro y genera uno nuevo." | "Cancelar mi cobro y editar" |
 | No se guardó un platillo | — | "No se guardó. Toca para intentar de nuevo." | Tocar la tarjeta |
 | Monto inválido | — | "Escribe un monto válido, por ejemplo 25.50." | — |
 | Propina negativa | — | "La propina no puede ser menor a $0.00." | — |
