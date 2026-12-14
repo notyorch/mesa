@@ -2,6 +2,16 @@
 
 Pantallas 1 a 3 del flujo del comensal: abrir la mesa desde el QR y unirse con un nombre (#12), reclamar platillos (#13), y revisar el total con propina y botón "Listo" (#14). HTML, CSS y JavaScript sin dependencias. Carga `diseno/` sin copiarlo.
 
+## Probar en el emulador de Android (sin instalar nada)
+
+Desde la raíz del repositorio, con Node.js:
+
+```
+node comensal/servidor-local.js
+```
+
+En el Chrome del emulador de Android Studio abre `http://10.0.2.2:8080/comensal/index.html?mesa=7`. La dirección `10.0.2.2` es la forma en que el emulador llega a esta computadora. El servidor solo escucha en `127.0.0.1`.
+
 ## Probar en local
 
 Desde la raíz del repositorio:
