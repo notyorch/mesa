@@ -56,7 +56,31 @@
           resolver(window.MESA_BACKEND_SIMULADO.cuenta(idMesa, mesa, yo));
         }, 250);
       });
-    }
+    },
+    /* Desglose, consumo, propina y total calculados por el backend (R4). */
+    obtenerTotal: function (idMesa, yo, propina) {
+      return new Promise(function (resolver, rechazar) {
+        setTimeout(function () {
+          try { resolver(window.MESA_BACKEND_SIMULADO.total(idMesa, leerMesa(idMesa), yo, propina)); }
+          catch (e) { rechazar(e); }
+        }, 120);
+      });
+    },
+    /* "Listo": pide el cobro y bloquea la selección (R5, R9). */
+    generarCobro: function (idMesa, yo, propina) {
+      return new Promise(function (resolver, rechazar) {
+        setTimeout(function () {
+          try { resolver(window.MESA_BACKEND_SIMULADO.generarCobro(idMesa, leerMesa(idMesa), yo, propina)); }
+          catch (e) { rechazar(e); }
+        }, 700);
+      });
+    },
+    cancelarCobro: function (idMesa) {
+      return new Promise(function (resolver) {
+        setTimeout(function () { window.MESA_BACKEND_SIMULADO.cancelarCobro(idMesa); resolver(); }, 250);
+      });
+    },
+    cobroActual: function (idMesa) { return window.MESA_BACKEND_SIMULADO.cobroActual(idMesa); }
   };
 
   /* ---------- Utilidades ---------- */
@@ -381,13 +405,278 @@
         });
       });
 
-      /* #14 (propina, total y "Listo") toma el relevo desde este evento. */
-      siguiente.addEventListener("click", function () {
-        document.dispatchEvent(new CustomEvent("mesa:revisar-total", { detail: { idMesa: idMesa, yo: yo } }));
-      });
+      siguiente.addEventListener("click", function () { pantallaTotal(idMesa, yo, null); });
 
       pintar(cuenta);
     }, function () { pantallaMesaCerrada(); });
+  }
+
+  /* ---------- #14: revisar total, propina y "Listo" ---------- */
+  var FRACCIONES = { 2: "½", 3: "⅓", 4: "¼", 5: "⅕", 6: "⅙" };
+
+  function fraccion(n) { return FRACCIONES[n] || "1/" + n; }
+
+  function etiquetaLinea(l) {
+    if (l.tipo === "reclamado") {
+      return l.entre > 1 ? l.nombre + " · " + fraccion(l.entre) + " con " + unir(l.con) : l.nombre;
+    }
+    if (l.tipo === "sin-reclamar") return l.nombre + " · " + fraccion(l.entre) + " sin reclamar";
+    return l.nombre + " · " + fraccion(l.entre) + " para toda la mesa";
+  }
+
+  /* Convierte lo que escribió la persona ("25.50") en centavos enteros. */
+  function pesosACentavos(texto) {
+    var t = texto.trim();
+    if (t === "") return { centavos: 0 };
+    if (t.charAt(0) === "-") return { error: "negativa" };
+    var m = /^\$?(\d{1,7})(?:\.(\d{1,2}))?$/.exec(t);
+    if (!m) return { error: "invalida" };
+    return { centavos: parseInt(m[1], 10) * 100 + parseInt(((m[2] || "") + "00").slice(0, 2), 10) };
+  }
+
+  function propinaAChip(propina) {
+    if (propina && propina.tipo === "porcentaje" && [0, 10, 15].indexOf(propina.valor) >= 0) return String(propina.valor);
+    return "otra";
+  }
+
+  function fila(clase, izq, der) {
+    var f = el("div", clase);
+    f.appendChild(el("span", "", izq));
+    f.appendChild(el("span", "m-monto", der));
+    return f;
+  }
+
+  function pantallaTotal(idMesa, yo, cobroExistente) {
+    app.setAttribute("aria-busy", "false");
+    limpiar();
+    var bloqueado = !!cobroExistente;
+
+    var propina = cobroExistente ? cobroExistente.propina : { tipo: "porcentaje", valor: 10 };
+    var chipActivo = propinaAChip(propina);
+    var textoOtra = (propina.tipo === "monto") ? (propina.centavos / 100).toFixed(2) : "";
+    var secuencia = 0;
+    var desgloseAbierto = true;
+
+    /* Cabecera */
+    var cab = el("div", "app__cab");
+    if (!bloqueado) {
+      var atras = el("button", "m-boton m-boton--fantasma");
+      atras.type = "button";
+      atras.setAttribute("aria-label", "Volver a los platillos");
+      atras.style.padding = "0";
+      atras.appendChild(icono("atras"));
+      atras.addEventListener("click", function () { pantallaReclamar(idMesa, yo); });
+      cab.appendChild(atras);
+    }
+    var h = el("h1", "movil-titulo", "Tu total");
+    h.style.marginRight = "auto";
+    cab.appendChild(h);
+    vista.appendChild(cab);
+
+    /* Resumen (se vuelve a pintar con cada cambio de propina) */
+    var resumen = el("section", "m-resumen");
+    resumen.setAttribute("aria-label", "Tu total");
+    if (bloqueado) resumen.setAttribute("data-estado", "bloqueado");
+    vista.appendChild(resumen);
+    vista.appendChild(el("p", "m-nota", "Tu parte incluye lo que reclamaste y lo que se reparte entre todos."));
+
+    /* Propina */
+    var bloquePropina = el("div", "m-propina");
+    var cabP = el("div", "m-propina__cabeza");
+    var tituloP = el("p", "m-propina__titulo", "Propina");
+    tituloP.id = "propina-titulo";
+    var montoP = el("span", "m-propina__monto m-monto");
+    montoP.setAttribute("aria-live", "polite");
+    cabP.appendChild(tituloP);
+    cabP.appendChild(montoP);
+    bloquePropina.appendChild(cabP);
+
+    var chips = el("div", "m-chips");
+    chips.setAttribute("role", "radiogroup");
+    chips.setAttribute("aria-labelledby", "propina-titulo");
+    [["0", "0%"], ["10", "10%"], ["15", "15%"], ["otra", "Otra"]].forEach(function (par) {
+      var chip = el("button", "m-chip");
+      chip.type = "button";
+      chip.setAttribute("role", "radio");
+      chip.setAttribute("data-v", par[0]);
+      var marca = el("span", "m-chip__marca");
+      marca.appendChild(icono("check"));
+      chip.appendChild(marca);
+      chip.appendChild(document.createTextNode(par[1]));
+      chip.disabled = bloqueado;
+      chips.appendChild(chip);
+    });
+    bloquePropina.appendChild(chips);
+
+    var campoOtra = el("label", "m-campo");
+    campoOtra.appendChild(el("span", "m-campo__etiqueta", "Propina en pesos"));
+    var cajaOtra = el("span", "m-campo__caja");
+    cajaOtra.appendChild(el("span", "m-campo__prefijo", "$"));
+    var entradaOtra = el("input", "m-campo__entrada");
+    entradaOtra.setAttribute("inputmode", "decimal");
+    entradaOtra.placeholder = "0.00";
+    entradaOtra.value = textoOtra;
+    entradaOtra.disabled = bloqueado;
+    entradaOtra.setAttribute("aria-describedby", "error-propina");
+    cajaOtra.appendChild(entradaOtra);
+    cajaOtra.appendChild(el("span", "m-campo__sufijo", "MXN"));
+    campoOtra.appendChild(cajaOtra);
+    var errorOtra = el("span", "m-ayuda m-ayuda--error oculto");
+    errorOtra.id = "error-propina";
+    errorOtra.setAttribute("role", "alert");
+    campoOtra.appendChild(errorOtra);
+    bloquePropina.appendChild(campoOtra);
+    bloquePropina.appendChild(el("p", "m-nota", "Sugerimos 10% de propina. Puedes cambiarla o dejarla en $0."));
+    vista.appendChild(bloquePropina);
+
+    /* Barra de acción */
+    var nota = el("p", "m-nota");
+    var errorCobro = el("p", "m-ayuda m-ayuda--error oculto");
+    errorCobro.setAttribute("role", "alert");
+    errorCobro.style.margin = "0";
+    var boton = el("button", "m-boton m-boton--grande");
+    boton.type = "button";
+    accion.appendChild(nota);
+    accion.appendChild(errorCobro);
+    accion.appendChild(boton);
+    accion.classList.remove("oculto");
+
+    function textoBoton(t, cargando) {
+      boton.textContent = "";
+      if (cargando) { var g = el("span", "m-giro"); g.setAttribute("aria-hidden", "true"); boton.appendChild(g); }
+      boton.appendChild(document.createTextNode(t));
+    }
+
+    function mostrarError(el0, texto) {
+      el0.textContent = "";
+      el0.appendChild(icono("error"));
+      el0.appendChild(document.createTextNode(texto));
+      el0.classList.remove("oculto");
+      Mesa.pintarIconos(el0);
+    }
+
+    function pintarChips() {
+      chips.querySelectorAll("[role=radio]").forEach(function (c) {
+        c.setAttribute("aria-checked", c.getAttribute("data-v") === chipActivo ? "true" : "false");
+      });
+      campoOtra.classList.toggle("oculto", chipActivo !== "otra");
+    }
+
+    function pintarResumen(t) {
+      var abierto = resumen.querySelector("details");
+      if (abierto) desgloseAbierto = abierto.open;
+      resumen.textContent = "";
+      var det = el("details");
+      det.open = desgloseAbierto;
+      det.appendChild(el("summary", "", "Ver desglose"));
+      t.lineas.forEach(function (l) {
+        det.appendChild(fila("m-resumen__fila m-resumen__fila--suave", etiquetaLinea(l), Mesa.dineroDeCentavos(l.montoCentavos)));
+      });
+      resumen.appendChild(det);
+      resumen.appendChild(fila("m-resumen__fila", "Consumo", Mesa.dineroDeCentavos(t.consumoCentavos)));
+      var etiquetaP = propina && propina.tipo === "porcentaje" ? "Propina · " + propina.valor + "%" : "Propina";
+      resumen.appendChild(fila("m-resumen__fila", etiquetaP, Mesa.dineroDeCentavos(t.propinaCentavos)));
+      var totalBanda = el("div", "m-resumen__total");
+      totalBanda.appendChild(el("span", "m-resumen__total-etiqueta", "Total a pagar"));
+      totalBanda.appendChild(el("span", "m-resumen__total-monto m-monto", Mesa.dineroDeCentavos(t.totalCentavos)));
+      resumen.appendChild(totalBanda);
+      if (bloqueado) {
+        var b = el("p", "m-bloqueo");
+        b.appendChild(icono("candado"));
+        b.appendChild(document.createTextNode("Tu selección está bloqueada: ya generaste tu cobro."));
+        resumen.appendChild(b);
+      }
+      Mesa.pintarIconos(resumen);
+    }
+
+    function actualizar() {
+      var mia = ++secuencia;
+      if (!propina) {
+        montoP.textContent = "—";
+        boton.disabled = true;
+        return;
+      }
+      resumen.setAttribute("aria-busy", "true");
+      api.obtenerTotal(idMesa, yo, propina).then(function (t) {
+        if (mia !== secuencia) return;
+        resumen.removeAttribute("aria-busy");
+        montoP.textContent = Mesa.dineroDeCentavos(t.propinaCentavos);
+        pintarResumen(t);
+        if (!bloqueado) boton.disabled = t.consumoCentavos <= 0;
+      }, function () {
+        if (mia !== secuencia) return;
+        resumen.removeAttribute("aria-busy");
+        montoP.textContent = "—";
+        boton.disabled = true;
+      });
+    }
+
+    function leerOtra() {
+      var r = pesosACentavos(entradaOtra.value);
+      campoOtra.removeAttribute("data-estado");
+      entradaOtra.removeAttribute("aria-invalid");
+      errorOtra.classList.add("oculto");
+      if (r.error) {
+        campoOtra.setAttribute("data-estado", "error");
+        entradaOtra.setAttribute("aria-invalid", "true");
+        mostrarError(errorOtra, r.error === "negativa" ? "La propina no puede ser menor a $0.00." : "Escribe un monto válido, por ejemplo 25.50.");
+        propina = null;
+      } else {
+        propina = { tipo: "monto", centavos: r.centavos };
+      }
+      actualizar();
+    }
+
+    chips.addEventListener("click", function (e) {
+      var c = e.target.closest("[role=radio]");
+      if (!c || bloqueado) return;
+      chipActivo = c.getAttribute("data-v");
+      pintarChips();
+      if (chipActivo === "otra") { leerOtra(); entradaOtra.focus(); return; }
+      campoOtra.removeAttribute("data-estado");
+      errorOtra.classList.add("oculto");
+      propina = { tipo: "porcentaje", valor: parseInt(chipActivo, 10) };
+      actualizar();
+    });
+    entradaOtra.addEventListener("input", leerOtra);
+
+    if (bloqueado) {
+      nota.textContent = "Ya generaste tu cobro. Si necesitas cambiar algo, cancela tu cobro y genera otro.";
+      textoBoton("Cancelar mi cobro y editar", false);
+      boton.className = "m-boton m-boton--secundario m-boton--grande";
+      boton.addEventListener("click", function () {
+        boton.setAttribute("aria-busy", "true");
+        boton.disabled = true;
+        api.cancelarCobro(idMesa).then(function () { pantallaReclamar(idMesa, yo); });
+      });
+    } else {
+      nota.className = "m-bloqueo";
+      nota.appendChild(icono("candado"));
+      nota.appendChild(document.createTextNode("Al tocar Listo, tu selección se bloquea."));
+      boton.className = "m-boton m-boton--primario m-boton--grande";
+      textoBoton("Listo, generar mi cobro", false);
+      boton.addEventListener("click", function () {
+        if (!propina) return;
+        errorCobro.classList.add("oculto");
+        boton.setAttribute("aria-busy", "true");
+        boton.disabled = true;
+        textoBoton("Generando tu cobro…", true);
+        api.generarCobro(idMesa, yo, propina).then(function (cobro) {
+          pantallaTotal(idMesa, yo, cobro);
+          /* #15 (pago CoDi) toma el relevo desde este evento. */
+          document.dispatchEvent(new CustomEvent("mesa:cobro-generado", { detail: { idMesa: idMesa, yo: yo, cobro: cobro } }));
+        }, function () {
+          boton.removeAttribute("aria-busy");
+          boton.disabled = false;
+          textoBoton("Reintentar", false);
+          mostrarError(errorCobro, "No pudimos generar tu cobro. No se te cobró nada.");
+        });
+      });
+    }
+
+    pintarChips();
+    Mesa.pintarIconos(vista);
+    actualizar();
   }
 
   /* ---------- Conexión ---------- */
@@ -403,7 +692,10 @@
     if (mesa.estado !== "abierta") { pantallaMesaCerrada(); return; }
     var guardado = null;
     try { guardado = JSON.parse(sessionStorage.getItem("mesa-" + idMesa + "-yo")); } catch (e) { /* sin sesión previa */ }
-    if (guardado && guardado.nombre) pantallaReclamar(idMesa, guardado);
-    else pantallaUnirse(idMesa, mesa);
+    if (guardado && guardado.nombre) {
+      var cobro = api.cobroActual(idMesa);
+      if (cobro) pantallaTotal(idMesa, guardado, cobro);
+      else pantallaReclamar(idMesa, guardado);
+    } else pantallaUnirse(idMesa, mesa);
   }, function () { pantallaMesaCerrada(); });
 })();
