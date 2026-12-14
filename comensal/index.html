@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es-MX" data-theme="dia">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f6f1ff">
+  <title>Mesa</title>
+  <link rel="stylesheet" href="../diseno/tokens.css">
+  <link rel="stylesheet" href="../diseno/bundle.css">
+  <script defer src="../diseno/bundle.js"></script>
+  <script defer src="datos-prueba.js"></script>
+  <script defer src="comensal.js"></script>
+  <style>
+    body { margin: 0; background: var(--fondo); color: var(--tinta); font-family: var(--font-ui); }
+    .app { max-width: var(--ancho-comensal); margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; }
+    .app__cuerpo { flex: 1; padding: var(--espacio-4); display: grid; gap: var(--espacio-5); align-content: start; }
+    .app__cab { display: flex; align-items: center; justify-content: space-between; gap: var(--espacio-3); }
+    .app__cab h1 { margin: 0; }
+    .app__texto { margin: 0; }
+    .quien { display: flex; flex-wrap: wrap; gap: var(--espacio-4); }
+    .persona { display: inline-flex; align-items: center; gap: var(--espacio-2); }
+    .cuenta__fila { display: flex; justify-content: space-between; gap: var(--espacio-3); padding: var(--espacio-3) var(--espacio-4); background: var(--superficie); border: 2px solid var(--linea-control); border-radius: var(--radio-m); }
+    .cuenta__total { display: flex; justify-content: space-between; align-items: baseline; font-weight: 800; }
+    .oculto { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="app" id="app" aria-busy="true">
+    <div class="m-barra-red oculto" id="red" role="alert">
+      <span data-icono="sin-red"></span>
+      <span><strong>Sin conexión.</strong> Revisa tu internet. Si ya pagaste en tu banco, tu pago no se pierde: lo verás al reconectar.</span>
+    </div>
+    <main class="app__cuerpo" id="vista"></main>
+    <div class="m-barra-accion oculto" id="accion"></div>
+  </div>
+</body>
+</html>
