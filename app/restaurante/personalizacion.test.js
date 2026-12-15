@@ -50,3 +50,57 @@ test("la interfaz de Personalización no arma HTML con datos, no usa CDN y la vi
 test("el menú Personalización está en la navegación del panel", () => {
   assert.match(leer("restaurante.js"), /\["personalizacion", "Personalización"\]/);
 });
+
+// ---------- nombre y sucursal ----------
+import { bloquearAngulares } from "./campo-marca.js";
+
+/** Un <input> de mentira: valor, cursor y escuchas, lo justo para el filtro. */
+function entradaFalsa(valor = "", cursor = valor.length) {
+  const esc = {};
+  return {
+    value: valor, selectionStart: cursor,
+    setSelectionRange(a) { this.selectionStart = a; },
+    addEventListener(t, f) { esc[t] = f; },
+    emitir(t, ev = {}) { esc[t](ev); },
+  };
+}
+
+test("bloquearAngulares: teclear < o > se descarta, avisa y no mueve el cursor", () => {
+  const e = entradaFalsa("Mesa", 2), avisos = [];
+  bloquearAngulares(e, (t) => avisos.push(t));
+  let evitado = false;
+  e.emitir("beforeinput", { data: "<", preventDefault: () => { evitado = true; } });
+  assert.equal(evitado, true);
+  assert.equal(e.value, "Mesa");
+  assert.equal(e.selectionStart, 2);
+  assert.equal(avisos.length, 1);
+  assert.match(avisos[0], /< ni >/);
+  evitado = false;
+  e.emitir("beforeinput", { data: "a", preventDefault: () => { evitado = true; } });
+  assert.equal(evitado, false);
+  assert.equal(avisos.length, 1);
+});
+
+test("bloquearAngulares: al pegar se quitan solo < y >, lo demás se conserva y el cursor queda tras lo pegado", () => {
+  // "La <b>Cigarra" pegado en medio: el cursor quedó al final del texto pegado (posición 9 de "La <b>Cigarra" con 3 quitados antes).
+  const e = entradaFalsa("La <b>Cigarra", 6), avisos = []; let cambios = 0;
+  bloquearAngulares(e, (t) => avisos.push(t), () => cambios++);
+  e.emitir("input");
+  assert.equal(e.value, "La bCigarra");
+  assert.equal(e.selectionStart, 4);
+  assert.equal(avisos.length, 1);
+  assert.equal(cambios, 1);
+  // Sin < ni >: no avisa ni cambia nada.
+  e.emitir("input");
+  assert.equal(avisos.length, 1);
+  assert.equal(cambios, 1);
+});
+
+test("el panel usa el módulo compartido y no copia la lista de nombres prohibidos; la sucursal va bajo el nombre", () => {
+  const p = leer("./personalizacion.js");
+  assert.match(p, /from "\.\.\/compartido\/nombres\.js"/);
+  assert.doesNotMatch(p, /banxico\|/i);
+  assert.match(p, /fNombre\.el, fSucursal\.el/);
+  assert.match(p, /publicar\.disabled = /);
+  assert.match(leer("./vista-previa.js"), /m-marca__sucursal/);
+});

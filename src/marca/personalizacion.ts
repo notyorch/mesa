@@ -19,7 +19,7 @@ import { ErrorFavicon, logoDesdeSitio, type OpcionesFavicon } from "./favicon.ts
 import { PRESETS, presetPorId } from "./presets.ts";
 import { cssDeMarca, type MarcaViva } from "./rutas.ts";
 
-export type Config = { preset: string | null; nombre: string; combinacion: string; forma: Forma; fondo: Fondo; colores: Record<Tema, Paleta> };
+export type Config = { preset: string | null; nombre: string; sucursal: string; combinacion: string; forma: Forma; fondo: Fondo; colores: Record<Tema, Paleta> };
 type Fila = { config_json: string; logo: Uint8Array | null; logo_tipo: "svg" | "png" | null; publicada_en: string };
 
 const MAX_BASE64 = Math.ceil((200 * 1024 * 4) / 3) + 8;
@@ -28,7 +28,7 @@ const esObjeto = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 // ---------- config <-> marca ----------
 
 export const configDeMarca = (m: Marca, preset: string | null): Config =>
-  ({ preset, nombre: m.nombre, combinacion: m.tipografia.combinacion ?? "mesa", forma: m.forma, fondo: m.fondo, colores: m.colores });
+  ({ preset, nombre: m.nombre, sucursal: m.sucursal, combinacion: m.tipografia.combinacion ?? "mesa", forma: m.forma, fondo: m.fondo, colores: m.colores });
 
 /** Valida lo que manda el panel y arma la marca. `errores` son motivos para rechazar (400); los avisos de contraste no lo son. */
 export function marcaDeConfig(c: unknown, logo: Logo | null, mostrarFuncionaConMesa: boolean): { marca: Marca; preset: string | null; errores: string[] } {
@@ -37,12 +37,13 @@ export function marcaDeConfig(c: unknown, logo: Logo | null, mostrarFuncionaConM
   const errores: string[] = [];
   const preset = c.preset === null || c.preset === undefined ? null : presetPorId(c.preset) ? String(c.preset) : (errores.push("preset: no existe"), null);
   if (typeof c.nombre !== "string") errores.push("nombre: escribe el nombre del restaurante");
+  if (c.sucursal !== undefined && c.sucursal !== null && typeof c.sucursal !== "string") errores.push("sucursal: debe ser texto");
   if (typeof c.combinacion !== "string" || !Object.hasOwn(COMBINACIONES, c.combinacion)) errores.push(`combinacion: usa una de ${Object.keys(COMBINACIONES).join(", ")}`);
   if (!esObjeto(c.colores) || !esObjeto(c.colores.dia) || !esObjeto(c.colores.noche)) errores.push("colores: faltan dia y noche");
   if (errores.length) return { marca: vacia, preset, errores };
   const col = c.colores as { dia: Record<string, unknown>; noche: Record<string, unknown> };
   const marca = construirMarca({
-    nombre: c.nombre, mostrarFuncionaConMesa, forma: c.forma ?? "redondeada", fondo: c.fondo ?? "solido",
+    nombre: c.nombre, sucursal: c.sucursal, mostrarFuncionaConMesa, forma: c.forma ?? "redondeada", fondo: c.fondo ?? "solido",
     colores: { dia: col.dia, noche: col.noche },
     ...(c.combinacion === "mesa" ? {} : { tipografia: { combinacion: c.combinacion } }),
   }, "/", "personalizada");
@@ -179,7 +180,7 @@ export async function rutasPersonalizacion(app: FastifyInstance, db: DatabaseSyn
     const { marca } = borrador(body(req));
     const logo = marca.logo ? (marca.logo === o.viva.actual.logo ? `/marca/logo?v=${marca.logo.hash}` : `data:${marca.logo.tipo === "svg" ? "image/svg+xml" : "image/png"};base64,${marca.logo.datos.toString("base64")}`) : null;
     return res.header("Cache-Control", "no-store").send({
-      css: cssDeMarca(marca), nombre: marca.nombre, logo, mostrarPie: marca.mostrarFuncionaConMesa,
+      css: cssDeMarca(marca), nombre: marca.nombre, sucursal: marca.sucursal, logo, mostrarPie: marca.mostrarFuncionaConMesa,
       contrastes: listarContrastes(marca.colores, marca.fondo), avisos: revisarContraste(marca.colores, marca.fondo),
     });
   });

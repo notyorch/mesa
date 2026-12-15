@@ -7,13 +7,13 @@ import { readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { COMBINACIONES, FAMILIAS } from "./fuentes.ts";
+import { errorTextoMarca } from "./nombres.ts";
 import { contraste, esValorDeToken, leerColor, mezclar, type Rgb } from "./color.ts";
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 export const MAX_LOGO_BYTES = 200 * 1024;
 export const MAX_FUENTE_BYTES = 1024 * 1024;
-const MAX_NOMBRE = 40;
 
 export type Tema = "dia" | "noche";
 export type Paleta = Record<string, string>;
@@ -33,6 +33,8 @@ export const ALFA_FONDO: Record<Fondo, number> = { solido: 1, translucido: 0.72,
 
 export type Marca = {
   nombre: string;
+  /** Sucursal (opcional, "" = ninguna): se muestra debajo del nombre. */
+  sucursal: string;
   mostrarFuncionaConMesa: boolean;
   /** Solo los tokens que difieren de `diseno/tokens.css`. */
   colores: Record<Tema, Paleta>;
@@ -73,11 +75,10 @@ const esObjeto = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 
 /** Marca de Mesa tal cual hoy: nada que sobrescribir. */
 export function marcaPorOmision(advertencias: string[] = [], origen = "por omisión"): Marca {
-  return { nombre: "Mesa", mostrarFuncionaConMesa: true, colores: { dia: {}, noche: {} }, tipografia: {}, logo: null, forma: "redondeada", fondo: "solido", origen, advertencias };
+  return { nombre: "Mesa", sucursal: "", mostrarFuncionaConMesa: true, colores: { dia: {}, noche: {} }, tipografia: {}, logo: null, forma: "redondeada", fondo: "solido", origen, advertencias };
 }
 
 /** Nombres que sugerirían un producto oficial de Pey o Banxico (AGENTS.md §2.3). */
-const OFICIAL = /\b(pey|banxico|codi)\b|banco\s+de\s+m[eé]xico/i;
 
 function dentroDe(dir: string, rel: unknown, campo: string): string {
   if (typeof rel !== "string" || !rel || rel.includes("\0") || isAbsolute(rel)) throw new Error(`${campo}: usa una ruta relativa a la carpeta de la marca`);
@@ -268,15 +269,20 @@ export function construirMarca(crudo: unknown, dir: string, origen: string): Mar
   const m = marcaPorOmision([], origen);
   const avisos = m.advertencias;
   if (!esObjeto(crudo)) { avisos.push("La marca debe ser un objeto JSON; se usó la marca por omisión."); return m; }
-  const conocidos = ["nombre", "mostrarFuncionaConMesa", "colores", "tipografia", "logo", "forma", "fondo", "$comentario"];
+  const conocidos = ["nombre", "sucursal", "mostrarFuncionaConMesa", "colores", "tipografia", "logo", "forma", "fondo", "$comentario"];
   for (const k of Object.keys(crudo)) if (!conocidos.includes(k)) avisos.push(`${k}: campo desconocido; se ignoró`);
 
   if (crudo.nombre !== undefined) {
     const n = typeof crudo.nombre === "string" ? crudo.nombre.trim() : "";
-    // eslint-disable-next-line no-control-regex
-    if (!n || n.length > MAX_NOMBRE || /[\u0000-\u001f<>]/.test(n)) avisos.push(`nombre: texto de 1 a ${MAX_NOMBRE} caracteres, sin < ni >; se usó "Mesa"`);
-    else if (OFICIAL.test(n)) avisos.push(`nombre: "${n}" sugiere un producto oficial de Pey, CoDi o Banxico (reglamento del hackatón); se usó "Mesa"`);
+    const e = errorTextoMarca(n, { obligatorio: true, etiqueta: "el nombre" });
+    if (e) avisos.push(`nombre: ${e}`);
     else m.nombre = n;
+  }
+  if (crudo.sucursal !== undefined && crudo.sucursal !== null) {
+    const t = typeof crudo.sucursal === "string" ? crudo.sucursal.trim() : null;
+    const e = t === null ? "Debe ser texto." : errorTextoMarca(t, { obligatorio: false, etiqueta: "la sucursal" });
+    if (e) avisos.push(`sucursal: ${e}`);
+    else m.sucursal = t!;
   }
   if (crudo.mostrarFuncionaConMesa !== undefined) {
     if (typeof crudo.mostrarFuncionaConMesa === "boolean") m.mostrarFuncionaConMesa = crudo.mostrarFuncionaConMesa;

@@ -1,5 +1,5 @@
 // Vista previa de la pantalla de pago del comensal, con datos de ejemplo. Vive dentro de un <iframe> del mismo origen en
-// Personalización. Recibe la marca en borrador por postMessage ({ css, tema, nombre, logo, pie }): no crea mesas ni cobros,
+// Personalización. Recibe la marca en borrador por postMessage ({ css, tema, nombre, sucursal, logo, pie }): no crea mesas ni cobros,
 // no llama a Pey y no lee ni escribe nada en la base. El CSS lo genera el servidor con el mismo código que /marca.css.
 // Usa las mismas clases del brandbook que la pantalla real (app/comensal/comensal.js, pPagar y pieMarca).
 
@@ -15,8 +15,10 @@ const estilo = document.getElementById("borrador");
 const cabecera = document.getElementById("cabecera");
 const pantalla = document.getElementById("pantalla");
 
-function cabeceraMarca(nombre, logo) {
-  return h("header", { class: "m-marca" }, logo ? h("img", { class: "m-marca__logo", src: logo, alt: "", height: "40" }) : null, h("span", { class: "m-marca__nombre" }, nombre));
+function cabeceraMarca(nombre, logo, sucursal) {
+  const n = h("span", { class: "m-marca__nombre" }, nombre);
+  return h("header", { class: "m-marca" }, logo ? h("img", { class: "m-marca__logo", src: logo, alt: "", height: "40" }) : null,
+    sucursal ? h("span", { class: "m-marca__texto" }, n, h("span", { class: "m-marca__sucursal" }, sucursal)) : n);
 }
 
 /** Datos de ejemplo: la mesa de Ana, Beto y Carla de AGENTS.md §3.4 (Ana paga $203.50). */
@@ -29,7 +31,7 @@ function pie(mostrar) {
 function pintar(m) {
   estilo.textContent = String(m.css ?? "");
   document.documentElement.dataset.theme = m.tema === "noche" ? "noche" : "dia";
-  cabecera.replaceChildren(cabeceraMarca(String(m.nombre ?? "Mesa"), typeof m.logo === "string" ? m.logo : null));
+  cabecera.replaceChildren(cabeceraMarca(String(m.nombre ?? "Mesa"), typeof m.logo === "string" ? m.logo : null, typeof m.sucursal === "string" ? m.sucursal : ""));
   const fila = (nombre, orden, clase, ic, texto) => h("li", {}, h("span", { class: "m-avatar m-avatar--chico", "data-color": String(orden) }, nombre[0]),
     h("span", { class: "quien__nombre" }, nombre), h("span", { class: `m-estado m-estado--${clase}` }, icono(ic), texto));
   pantalla.replaceChildren(

@@ -523,3 +523,43 @@ test("iconosDelHtml y pngDeIco", () => {
   assert.equal(pngDeIco(Buffer.from("no es ico")), null);
   assert.deepEqual(pngDeIco(ico(PNG)), PNG);
 });
+
+// ---------- sucursal y nombres prohibidos ----------
+
+test("la sucursal se guarda con la marca, sale bajo el nombre en el comensal y en la vista previa, y vacía no deja nada", async () => {
+  const { app, j } = montar();
+  const r = await j("PUT", "/api/restaurante/marca", borrador({ nombre: "La Cigarra Zurda", sucursal: " Roma Norte " }));
+  assert.equal(r.status, 200);
+  assert.equal(r.json.config.sucursal, "Roma Norte");
+  assert.match((await app.inject({ url: "/m/demo" })).body, /<span class="m-marca__nombre">La Cigarra Zurda<\/span><span class="m-marca__sucursal">Roma Norte<\/span>/);
+  assert.match((await app.inject({ url: "/panel" })).body, /m-marca__sucursal">Roma Norte</);
+  assert.equal((await app.inject({ url: "/marca.json" })).json().sucursal, "Roma Norte");
+  assert.match((await app.inject({ url: "/marca.css" })).body, /\.m-marca__sucursal \{[^}]*var\(--tinta-suave\)/);
+  const v = await j("POST", "/api/restaurante/marca/vista-previa", borrador({ nombre: "Mesa", sucursal: "Centro" }));
+  assert.equal(v.json.sucursal, "Centro");
+  // Vacía: no se muestra nada.
+  const sin = await j("PUT", "/api/restaurante/marca", borrador({ nombre: "La Cigarra Zurda", sucursal: "" }));
+  assert.equal(sin.json.config.sucursal, "");
+  assert.doesNotMatch((await app.inject({ url: "/m/demo" })).body, /sucursal/);
+  assert.equal("sucursal" in (await app.inject({ url: "/marca.json" })).json(), false);
+  // Marca guardada antes de existir el campo (sin "sucursal"): sigue siendo válida.
+  assert.equal((await j("PUT", "/api/restaurante/marca", borrador({ nombre: "Mesa" }))).json.config.sucursal, "");
+});
+
+test("nombre y sucursal prohibidos, con < > o muy largos se rechazan con 400 al guardar y en la vista previa", async () => {
+  const { j, db } = montar();
+  const malos = ["P3Y", "p.e.y", "Рey", "CoDi Tacos", "C0D1", "Co-Di", "B4nx1co", "Banco de México", "bancodemexico", "a<b", "x".repeat(41)];
+  for (const m of malos) for (const campo of ["nombre", "sucursal"]) {
+    const c = borrador({ [campo]: m });
+    for (const [metodo, url] of [["PUT", "/api/restaurante/marca"], ["POST", "/api/restaurante/marca/vista-previa"]]) {
+      const r = await j(metodo!, url!, c);
+      assert.equal(r.status, 400, `${campo} ${m} ${url}`);
+    }
+  }
+  const r = await j("PUT", "/api/restaurante/marca", borrador({ sucursal: "Sucursal Pey" }));
+  assert.match(r.json.error, /sucursal: No puede parecer Pey, CoDi o Banxico\./);
+  assert.equal((await j("PUT", "/api/restaurante/marca", borrador({ sucursal: 5 }))).status, 400);
+  assert.equal((db.prepare("SELECT COUNT(*) AS n FROM marca_guardada").get() as { n: number }).n, 0);
+  // Nombres legítimos parecidos pasan.
+  for (const ok of ["Peyote Bar", "Taco di Roma", "La Cigarra Zurda"]) assert.equal((await j("POST", "/api/restaurante/marca/vista-previa", borrador({ nombre: ok }))).status, 200, ok);
+});

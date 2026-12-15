@@ -3,9 +3,10 @@
 // Todo lo que viene del servidor entra al DOM con textContent o atributos, nunca con HTML armado a mano.
 // Nada se guarda hasta "Guardar y publicar"; la vista previa usa un borrador que el servidor valida sin guardar.
 import { derivados, fusionar, normalizarHex } from "./personalizacion-color.js";
+import { errorTextoMarca } from "../compartido/nombres.js";
+import { bloquearAngulares } from "./campo-marca.js";
 
 const MAX_LOGO = 200 * 1024;
-const OFICIAL = /\b(pey|banxico|codi)\b|banco\s+de\s+m[eé]xico/i;
 const HEX = /^#[0-9a-f]{6}$/i;
 const ES_FAMILIA = /^[\p{L}\p{N} -]{1,60}$/u;
 
@@ -89,7 +90,7 @@ export async function vistaPersonalizacion(ctx) {
   }
   function enviarAlMarco() {
     if (!prev || !marco.contentWindow) return;
-    marco.contentWindow.postMessage({ tipo: "mesa-vista-previa", css: prev.css, tema, nombre: prev.nombre, logo: logoUrl(), pie: prev.mostrarPie }, location.origin);
+    marco.contentWindow.postMessage({ tipo: "mesa-vista-previa", css: prev.css, tema, nombre: prev.nombre, sucursal: prev.sucursal, logo: logoUrl(), pie: prev.mostrarPie }, location.origin);
   }
   const alMensaje = (ev) => { if (ev.origin === location.origin && ev.source === marco.contentWindow && ev.data?.tipo === "mesa-vista-previa-lista") enviarAlMarco(); };
   window.addEventListener("message", alMensaje);
@@ -134,16 +135,26 @@ export async function vistaPersonalizacion(ctx) {
     cambio();
   }
 
-  // ---------- nombre ----------
-  const fNombre = campo({ id: "pers-nombre", etiqueta: "Nombre del restaurante", maxlength: "40", autocomplete: "off", ayuda: "De 1 a 40 caracteres, sin < ni >. No puede sugerir que eres Pey, CoDi o Banxico." });
-  function errorNombre(v) {
-    const t = v.trim();
-    if (!t) return "Escribe el nombre de tu restaurante.";
-    if (t.length > 40 || /[<>]/.test(t)) return "Usa de 1 a 40 caracteres, sin < ni >.";
-    if (OFICIAL.test(t)) return "Ese nombre sugiere que Mesa es un producto oficial de Pey, CoDi o Banxico. Escribe el nombre de tu restaurante.";
-    return null;
+  // ---------- nombre y sucursal ----------
+  // Las reglas (largo, < >, nombres que sugieren Pey/CoDi/Banxico) son las del servidor: app/compartido/nombres.js.
+  const fNombre = campo({ id: "pers-nombre", etiqueta: "Nombre del restaurante", maxlength: "40", autocomplete: "off", ayuda: "De 1 a 40 caracteres, sin < ni >. No puede parecer Pey, CoDi o Banxico." });
+  const fSucursal = campo({ id: "pers-sucursal", etiqueta: "Sucursal (opcional)", maxlength: "40", autocomplete: "off", ayuda: "Se muestra debajo del nombre. Mismas reglas que el nombre." });
+  const anuncioTexto = h("p", { class: "m-ayuda", role: "status", "aria-live": "polite" });
+  const errorNombre = (v) => errorTextoMarca(v, { obligatorio: true, etiqueta: "el nombre" });
+  const errorSucursal = (v) => errorTextoMarca(v, { obligatorio: false, etiqueta: "la sucursal" });
+  /** Marca los campos inválidos y apaga Guardar y publicar mientras alguno lo esté. Nunca borra lo escrito. */
+  function validarTextos() {
+    const en = errorNombre(borr.nombre ?? ""), es = errorSucursal(borr.sucursal ?? "");
+    fNombre.error(en); fSucursal.error(es);
+    fNombre.input.setAttribute("aria-invalid", String(Boolean(en)));
+    fSucursal.input.setAttribute("aria-invalid", String(Boolean(es)));
+    publicar.disabled = Boolean(en || es);
+    return en ?? es;
   }
-  fNombre.input.addEventListener("input", () => { borr.nombre = fNombre.input.value; fNombre.error(errorNombre(borr.nombre)); cambio(); });
+  for (const [f, clave] of [[fNombre, "nombre"], [fSucursal, "sucursal"]]) {
+    bloquearAngulares(f.input, (t) => { anuncioTexto.textContent = ""; setTimeout(() => { anuncioTexto.textContent = t; }, 30); });
+    f.input.addEventListener("input", () => { borr[clave] = f.input.value; validarTextos(); cambio(); });
+  }
 
   // ---------- logo ----------
   const miniatura = h("img", { class: "pers__logo", alt: "", width: "64", height: "64", hidden: true });
@@ -278,8 +289,7 @@ export async function vistaPersonalizacion(ctx) {
   // ---------- acciones ----------
   const estadoGuardado = h("p", { class: "m-ayuda", role: "status" });
   const publicar = boton("Guardar y publicar", { variante: "primario", onclick: () => ocupado(publicar, async () => {
-    const e = errorNombre(borr.nombre ?? "");
-    if (e) { fNombre.error(e); fNombre.input.focus(); return; }
+    if (validarTextos()) return;
     try {
       est = await api("PUT", "/restaurante/marca", carga(true));
       iniciar();
@@ -289,7 +299,7 @@ export async function vistaPersonalizacion(ctx) {
       pedirPrevia();
     } catch (err) { falla(err, "No se publicó."); }
   }) });
-  const descartar = boton("Descartar cambios", { onclick: () => { iniciar(); fNombre.error(null); errorLogo.hidden = true; cambio(); } });
+  const descartar = boton("Descartar cambios", { onclick: () => { iniciar(); errorLogo.hidden = true; cambio(); } });
   const deshacer = boton("Deshacer última publicación", { variante: "fantasma", onclick: () => {
     if (!deshacerArmado) {
       deshacerArmado = true;
@@ -326,6 +336,8 @@ export async function vistaPersonalizacion(ctx) {
     marcar(botonTema, tema);
     marcar(botonTema2, tema);
     if (document.activeElement !== fNombre.input) fNombre.input.value = borr.nombre ?? "";
+    if (document.activeElement !== fSucursal.input) fSucursal.input.value = borr.sucursal ?? "";
+    validarTextos();
     const pal = completa(tema);
     for (const [token, { color, texto }] of refs) {
       const v = pal[token];
@@ -386,7 +398,7 @@ export async function vistaPersonalizacion(ctx) {
 
   const controles = h("div", { class: "pers__controles" },
     seccion("t-pers-temas", "Temas", "Elige un tema completo de un toque. Después puedes ajustar todo lo demás. Un tema no cambia tu nombre ni tu logo.", tarjetasPreset),
-    seccion("t-pers-nombre", "Nombre", null, fNombre.el),
+    seccion("t-pers-nombre", "Nombre", null, fNombre.el, fSucursal.el, anuncioTexto),
     seccion("t-pers-logo", "Logo", "PNG o SVG de hasta 200 KB. Lo guardamos en Mesa; no hace falta que lo alojes en ningún lado.",
       h("div", { class: "pers__logo-fila" }, miniatura, h("div", { class: "pers__logo-acciones" }, archivo, elegir, quitar)), estadoLogo, errorLogo,
       fSitio.el, buscar),

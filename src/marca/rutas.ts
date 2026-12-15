@@ -20,6 +20,9 @@ const fontFace = (f: Fuente) => f.archivos.map((a) =>
 const CSS_ESTRUCTURA = `.m-marca { display: flex; align-items: center; gap: var(--espacio-3); padding: var(--espacio-3) var(--espacio-4); box-sizing: border-box; max-width: var(--ancho-mesero); margin: 0 auto; color: var(--tinta); }
 .m-marca__logo { display: block; height: 40px; width: auto; max-width: 160px; object-fit: contain; }
 .m-marca__nombre { font-family: var(--font-display); font-size: 24px; line-height: 28px; font-weight: 800; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.m-marca__texto { display: flex; flex-direction: column; min-width: 0; }
+.m-marca__sucursal { font-family: var(--font-ui); font-size: 14px; line-height: 20px; font-weight: 500; color: var(--tinta-suave); overflow-wrap: anywhere; }
+.panel__logo .m-marca__sucursal { font-size: 12px; line-height: 16px; }
 .panel__logo .m-marca { padding: 0; margin: 0; max-width: none; }
 .panel__logo .m-marca__logo { height: 32px; }
 .panel__logo .m-marca__nombre { font-size: 20px; line-height: 24px; }
@@ -112,8 +115,11 @@ function cssLogoDelPie(m: Marca): string[] {
 export function cabeceraHtml(m: Marca): string {
   const logo = urlLogo(m);
   // Marca de Mesa sin logo: las apps se quedan como hoy, sin cabecera extra.
-  if (!logo && m.nombre === "Mesa") return "";
-  return `<header class="m-marca">${logo ? `<img class="m-marca__logo" src="${logo}" alt="" height="40">` : ""}<span class="m-marca__nombre">${escHtml(m.nombre)}</span></header>`;
+  if (!logo && m.nombre === "Mesa" && !m.sucursal) return "";
+  const nombre = `<span class="m-marca__nombre">${escHtml(m.nombre)}</span>`;
+  // La sucursal va debajo del nombre, en texto secundario; vacía no deja nada.
+  const texto = m.sucursal ? `<span class="m-marca__texto">${nombre}<span class="m-marca__sucursal">${escHtml(m.sucursal)}</span></span>` : nombre;
+  return `<header class="m-marca">${logo ? `<img class="m-marca__logo" src="${logo}" alt="" height="40">` : ""}${texto}</header>`;
 }
 
 /** Rellena los marcadores de los HTML de las apps. */
@@ -132,7 +138,7 @@ export function rutasMarca(app: FastifyInstance, viva: MarcaViva) {
   let de: Marca | null = null, css = "", muestras = "";
   const poner = () => { if (de !== viva.actual) { de = viva.actual; css = cssDeMarca(de); muestras = muestrasHtml(de, catalogo); } };
   app.get("/marca.css", async (_req, res) => { poner(); return res.type("text/css; charset=utf-8").header("Cache-Control", "no-cache").send(css); });
-  app.get("/marca.json", async (_req, res) => { const m = viva.actual; return res.header("Cache-Control", "no-cache").send({ nombre: m.nombre, logo: urlLogo(m), mostrarFuncionaConMesa: m.mostrarFuncionaConMesa }); });
+  app.get("/marca.json", async (_req, res) => { const m = viva.actual; return res.header("Cache-Control", "no-cache").send({ nombre: m.nombre, ...(m.sucursal ? { sucursal: m.sucursal } : {}), logo: urlLogo(m), mostrarFuncionaConMesa: m.mostrarFuncionaConMesa }); });
   app.get("/marca/logo", async (_req, res) => {
     const m = viva.actual;
     if (!m.logo) return res.code(404).send({ error: "No hay logo.", codigo: "no_encontrado" });

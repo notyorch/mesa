@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { abrirDb, sembrarPrueba } from "../db.ts";
 import { crearApp } from "../app.ts";
+import { cabeceraHtml } from "./rutas.ts";
 import { cargarMarca, construirMarca, paletasBase, revisarContraste, MAX_LOGO_BYTES } from "./marca.ts";
 import { contraste, esColorValido, leerColor } from "./color.ts";
 
@@ -209,10 +210,26 @@ test("fuentes .woff2 locales: se declaran con @font-face y se sirven; un archivo
 });
 
 test("nombre que sugiere un producto oficial de Pey, CoDi o Banxico se rechaza", () => {
-  for (const n of ["Pey Pay", "Banxico Café", "CoDi Tacos", "Banco de México"]) {
+  for (const n of ["Pey Pay", "Banxico Café", "CoDi Tacos", "Banco de México", "P3Y", "Рey", "C0D1", "B4nx1co", "bancodemexico"]) {
     const m = construirMarca({ nombre: n }, ".", "t");
     assert.equal(m.nombre, "Mesa", n);
-    assert.match(m.advertencias.join(""), /producto oficial/);
+    assert.match(m.advertencias.join(""), /No puede parecer Pey, CoDi o Banxico/);
+  }
+});
+
+test("sucursal opcional en marca.json: se guarda, se muestra bajo el nombre y vacía no deja nada", () => {
+  const m = construirMarca({ nombre: "La Cigarra Zurda", sucursal: "  Roma Norte " }, ".", "t");
+  assert.equal(m.sucursal, "Roma Norte");
+  assert.match(cabeceraHtml(m), /<span class="m-marca__nombre">La Cigarra Zurda<\/span><span class="m-marca__sucursal">Roma Norte<\/span>/);
+  for (const v of [undefined, "", "   ", null]) {
+    const x = construirMarca({ nombre: "La Cigarra Zurda", sucursal: v }, ".", "t");
+    assert.equal(x.sucursal, "");
+    assert.doesNotMatch(cabeceraHtml(x), /sucursal/);
+  }
+  for (const mala of ["Centro <b>", "Sucursal CoDi", "x".repeat(41), 5]) {
+    const x = construirMarca({ nombre: "La Cigarra Zurda", sucursal: mala }, ".", "t");
+    assert.equal(x.sucursal, "", String(mala));
+    assert.match(x.advertencias.join(""), /sucursal:/);
   }
 });
 
