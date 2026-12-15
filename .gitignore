@@ -34,3 +34,6 @@ data/
 *.swp
 *.swo
 *~
+
+# Respaldos del instalador
+respaldos/

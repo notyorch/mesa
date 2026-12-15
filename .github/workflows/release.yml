@@ -1,0 +1,99 @@
+name: Release
+# Al empujar un tag vX.Y.Z: corre tipos y pruebas, publica la imagen en ghcr.io/notyorch/mesa:<versión> y :latest,
+# y adjunta al release de GitHub el paquete mesa-instalador-<versión>.tar.gz (carpeta instalador/).
+# No usa secretos de Pey; solo GITHUB_TOKEN. La primera vez, el paquete de GHCR nace privado: hazlo público en
+# https://github.com/users/notyorch/packages/container/mesa/settings para que el instalador pueda bajarlo sin iniciar sesión.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: [self-hosted, personal, mesa]
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      packages: write
+    env:
+      IMAGEN: ghcr.io/notyorch/mesa
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Versión del tag
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then echo "Tag no válido: $GITHUB_REF_NAME (usa vX.Y.Z)"; exit 1; fi
+          actual="$(node -p "require('./package.json').version" 2>/dev/null || sed -n 's/.*"version": "\(.*\)".*/\1/p' package.json | head -1)"
+          if [ "$actual" != "$version" ]; then echo "package.json dice $actual pero el tag es $GITHUB_REF_NAME"; exit 1; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          # :latest solo para versiones finales (sin sufijo -rc, -beta...).
+          if [[ "$version" == *-* ]]; then echo "latest=false" >> "$GITHUB_OUTPUT"; else echo "latest=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Instalar dependencias
+        run: npm ci --ignore-scripts
+      - name: Tipos
+        run: npm run tipos
+      - name: Pruebas
+        run: npm test
+
+      # arm64 (EC2 t4g, Lightsail ARM) se emula con QEMU. Si el runner no puede instalarlo (sin permiso para binfmt), se publica solo amd64.
+      - name: QEMU (arm64)
+        id: qemu
+        continue-on-error: true
+        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+        with:
+          platforms: arm64
+      - name: Plataformas
+        id: plataformas
+        run: |
+          if [ "${{ steps.qemu.outcome }}" = "success" ]; then echo "lista=linux/amd64,linux/arm64" >> "$GITHUB_OUTPUT"
+          else echo "::warning::QEMU no está disponible en este runner: se publica solo linux/amd64."; echo "lista=linux/amd64" >> "$GITHUB_OUTPUT"; fi
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Construir y publicar la imagen
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          platforms: ${{ steps.plataformas.outputs.lista }}
+          push: true
+          build-args: |
+            VERSION=${{ steps.version.outputs.version }}
+            REVISION=${{ github.sha }}
+          tags: |
+            ${{ env.IMAGEN }}:${{ steps.version.outputs.version }}
+            ${{ steps.version.outputs.latest == 'true' && format('{0}:latest', env.IMAGEN) || '' }}
+
+      - name: Armar el paquete del instalador
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          carpeta="mesa-instalador-$version"
+          rm -rf "$carpeta"; mkdir "$carpeta"
+          cp instalador/docker-compose.yml instalador/Caddyfile instalador/comun.sh instalador/instalar.sh instalador/actualizar.sh instalador/respaldar.sh instalador/README.md "$carpeta/"
+          chmod +x "$carpeta"/*.sh
+          echo "$version" > "$carpeta/VERSION"
+          # El compose del paquete queda fijado a la versión del release.
+          sed -i "s/MESA_VERSION:-[0-9][0-9.A-Za-z-]*}/MESA_VERSION:-$version}/g" "$carpeta/docker-compose.yml"
+          tar czf "$carpeta.tar.gz" "$carpeta"
+          sha256sum "$carpeta.tar.gz" > "$carpeta.tar.gz.sha256"
+      - name: Release de GitHub
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          files: |
+            mesa-instalador-${{ steps.version.outputs.version }}.tar.gz
+            mesa-instalador-${{ steps.version.outputs.version }}.tar.gz.sha256
+          generate_release_notes: true
+          prerelease: ${{ steps.version.outputs.latest != 'true' }}

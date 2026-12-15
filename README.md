@@ -95,4 +95,4 @@ Trabajen solo dentro de `app/comensal/` o `app/panel/`. Pidan los montos al back
 
 ## Docker
 
-`Dockerfile` y `docker-compose.yml` están definidos para más adelante; aún no se han usado en ningún servidor.
+Desde la 0.1.0 Mesa se instala con Docker: cada release publica la imagen `ghcr.io/notyorch/mesa:<versión>` (amd64 y arm64) y el paquete `mesa-instalador-<versión>.tar.gz` con un instalador interactivo, Caddy con TLS automático y respaldos. Guía: [`instalador/README.md`](instalador/README.md). `Dockerfile` y `docker-compose.yml` (en la raíz) siguen sirviendo para construir y probar la imagen desde el código. La verificación TLS opcional vive en `scripts/verificar-tls.ts` (pruebas en `src/verificar-tls.test.ts`).
