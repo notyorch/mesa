@@ -179,9 +179,9 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
     const id = nuevoId();
     const t = reloj().getTime();
     db.prepare(
-      `INSERT INTO cobros (id, mesa_id, comensal_id, monto_centavos, consumo_centavos, propina_centavos, partes_json, estado, cubre_cobro_id, expira_en, creado_en)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'pendiente', ?, ?, ?)`,
-    ).run(id, d.mesa.id, comensalId, montoCentavos, consumo, propina, JSON.stringify(partes), cubreCobroId, new Date(t + plazoMs).toISOString(), new Date(t).toISOString());
+      `INSERT INTO cobros (id, mesa_id, comensal_id, monto_centavos, consumo_centavos, propina_centavos, partes_json, estado, cubre_cobro_id, expira_en, creado_en, mesero_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'pendiente', ?, ?, ?, (SELECT mesero_id FROM mesas WHERE id = ?))`,
+    ).run(id, d.mesa.id, comensalId, montoCentavos, consumo, propina, JSON.stringify(partes), cubreCobroId, new Date(t + plazoMs).toISOString(), new Date(t).toISOString(), d.mesa.id);
     return id;
   }
 
@@ -437,9 +437,10 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
     },
 
     /** Mesas más recientes primero, con su avance de cobro. */
-    listarMesas(limite: number) {
+    listarMesas(limite: number, filtro?: (nombre: string) => boolean) {
       expirarVencidos();
-      const ids = db.prepare("SELECT id FROM mesas ORDER BY creada_en DESC, rowid DESC LIMIT ?").all(limite) as { id: string }[];
+      const todas = db.prepare("SELECT id, nombre FROM mesas ORDER BY creada_en DESC, rowid DESC").all() as { id: string; nombre: string }[];
+      const ids = (filtro ? todas.filter((m) => filtro(m.nombre)) : todas).slice(0, limite);
       return {
         mesas: ids.map(({ id }) => {
           const d = cargar(id);
@@ -476,12 +477,12 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
       });
     },
 
-    abrirMesa(p: { nombre: string; comensalesEsperados?: number | null; articulos?: ArticuloNuevo[] }) {
+    abrirMesa(p: { nombre: string; comensalesEsperados?: number | null; articulos?: ArticuloNuevo[]; meseroId?: string | null }) {
       const arts = (p.articulos ?? []).map(resolverArticulo);
       if (arts.length > MAX_ARTICULOS) throw new ErrorApi(409, "limite_alcanzado", `Máximo ${MAX_ARTICULOS} artículos por mesa.`);
       const id = nuevoId();
       ejecutar(() => {
-        db.prepare("INSERT INTO mesas (id, nombre, estado, comensales_esperados, creada_en) VALUES (?, ?, 'abierta', ?, ?)").run(id, p.nombre, p.comensalesEsperados ?? null, ahora());
+        db.prepare("INSERT INTO mesas (id, nombre, estado, comensales_esperados, creada_en, mesero_id) VALUES (?, ?, 'abierta', ?, ?, ?)").run(id, p.nombre, p.comensalesEsperados ?? null, ahora(), p.meseroId ?? null);
         arts.forEach((a, i) =>
           db.prepare("INSERT INTO articulos (id, mesa_id, nombre, monto_centavos, orden, menu_id) VALUES (?, ?, ?, ?, ?, ?)").run(nuevoId(), id, a.nombre, a.montoCentavos, i + 1, a.menuId));
       });

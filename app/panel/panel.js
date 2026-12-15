@@ -2,6 +2,9 @@
 // Todo lo que viene del servidor entra al DOM con textContent o atributos, nunca con HTML armado a mano.
 // El token del mesero vive solo en sessionStorage y en la cabecera X-Panel-Token; no se imprime ni va en la URL.
 import { abrirRecibo } from "../recibo/recibo.js";
+import { contadores } from "../compartido/turno.js";
+import { bloqueInstalar, registrarServiceWorker } from "./instalar.js";
+import { estadoTurno, textoRestante } from "./turno.js";
 import {
   EVENTOS, alertasFaltante, anuncios, estadoFila, filaMesaReciente, hora, instantanea, pesos, pesosACentavos, reembolsos, resumen, alertasPago,
 } from "./vista.js";
@@ -24,7 +27,30 @@ function guardado(clave, valor) {
   return "";
 }
 const CLAVE_TOKEN = "mesa.panel.token";
-let token = guardado(CLAVE_TOKEN);
+// Acceso de mesero (#52): el link del encargado trae la clave en el fragmento (#t=...), que no viaja al servidor ni queda en sus registros.
+// Se guarda en localStorage (para que la app instalada siga con sesión) y se limpia la URL.
+const CLAVE_MESERO = "mesa.mesero.acceso";
+const almacenLocal = (valor) => {
+  try {
+    if (valor === undefined) return localStorage.getItem(CLAVE_MESERO) ?? "";
+    if (valor === null) localStorage.removeItem(CLAVE_MESERO);
+    else localStorage.setItem(CLAVE_MESERO, valor);
+  } catch {
+    // Sin localStorage: queda en sessionStorage.
+  }
+  return "";
+};
+const delLink = (() => {
+  const m = /^#t=([A-Za-z0-9_-]{20,100})$/.exec(location.hash);
+  if (!m) return "";
+  history.replaceState(null, "", location.pathname + location.search);
+  return m[1];
+})();
+if (delLink) {
+  almacenLocal(delLink);
+  guardado(CLAVE_TOKEN, delLink);
+}
+let token = delLink || guardado(CLAVE_TOKEN) || almacenLocal();
 
 const ID_VALIDO = /^[A-Za-z0-9_-]{1,32}$/;
 let mesaId = (() => {
@@ -210,6 +236,7 @@ async function api(metodo, ruta, cuerpo, conToken = true) {
   }
   const datos = await res.json().catch(() => ({}));
   if (res.ok) return datos;
+  if (res.status === 403 && datos.codigo === "turno_inactivo") void sincronizarSesion(); // el servidor manda: se vuelve a leer el turno
   if (conToken && res.status === 401) throw new ErrorPanel(401, "token_invalido", "El token no es correcto. Revísalo e intenta otra vez.");
   if (conToken && res.status === 503) throw new ErrorPanel(503, "panel_sin_configurar", "El panel no está configurado en el servidor. Avisa a quien lo administra.");
   throw new ErrorPanel(res.status, datos.codigo ?? "error", datos.error ?? "No se pudo completar. Intenta otra vez.");
@@ -299,13 +326,89 @@ function tarjeta(titulo, ...contenido) {
 function cerrarSesion(mensaje) {
   token = "";
   guardado(CLAVE_TOKEN, null);
+  almacenLocal(null);
+  sesion = { rol: "general", nombre: "", turno: null, desfaseMs: 0 };
+  sesionLista = false;
   pantallaAcceso(mensaje);
 }
 
-/** Valida el token con `GET /api/panel/sesion`: 200 si es bueno; 401 o 503 (o sin conexión) lanzan el error de `api`. */
+// ---------- turno del mesero (#52) ----------
+// El servidor decide: aquí solo se muestra el reloj y se deshabilitan los botones. Si el servidor responde 403 `turno_inactivo`, se vuelve a leer el turno.
+
+let sesion = { rol: "general", nombre: "", turno: null, desfaseMs: 0 };
+let sesionLista = false;
+
+/** Valida el token con `GET /api/panel/sesion`: 200 si es bueno; 401 o 503 (o sin conexión) lanzan el error de `api`. Guarda el rol y el turno. */
 async function verificarToken() {
-  await api("GET", "/panel/sesion");
+  const r = await api("GET", "/panel/sesion");
+  sesionLista = true;
+  sesion = r.rol === "mesero"
+    ? { rol: "mesero", nombre: r.mesero.nombre, turno: r.turno, desfaseMs: r.turno.servidorMs - Date.now() }
+    : { rol: "general", nombre: "", turno: null, desfaseMs: 0 };
 }
+
+/** Lectura silenciosa del turno (cada minuto, al volver a la app y al vencer). Un acceso revocado devuelve al ingreso. */
+async function sincronizarSesion() {
+  if (!token || sesion.rol !== "mesero") return;
+  try {
+    await verificarToken();
+    pintarFranjas();
+  } catch (e) {
+    if (e.codigo === "token_invalido") cerrarSesion("Tu acceso ya no es válido. Pide un link nuevo al encargado.");
+  }
+}
+
+const franjas = new Set();
+let antesActivo = null;
+
+/** Franja con el reloj: horas grandes, minutos como segundo contador y, sin turno, el aviso. `alCambiar(activo)` bloquea o libera los controles. */
+function franjaTurno(alCambiar = () => {}) {
+  if (sesion.rol !== "mesero") return null;
+  const horas = h("span", { class: "turno__num" });
+  const minutos = h("span", { class: "turno__num turno__num--min" });
+  const reloj = h("div", { class: "turno__reloj", role: "timer" },
+    h("span", { class: "turno__cont" }, horas, h("span", { class: "turno__unidad" }, "h")),
+    h("span", { class: "turno__cont" }, minutos, h("span", { class: "turno__unidad" }, "min")));
+  const fin = h("p", { class: "m-ayuda turno__fin" });
+  const aviso = h("p", { class: "turno__aviso", role: "status" });
+  const el = h("section", { class: "turno", "aria-label": "Tu turno" }, h("p", { class: "turno__nombre" }, `Turno de ${sesion.nombre}`), reloj, fin, aviso);
+  const f = {
+    el,
+    pintar() {
+      const { estado, seg } = estadoTurno(sesion.turno, sesion.desfaseMs, Date.now());
+      const activo = estado !== "inactivo";
+      el.dataset.estado = estado;
+      reloj.hidden = fin.hidden = !activo;
+      aviso.hidden = activo;
+      if (activo) {
+        const c = contadores(seg);
+        setTexto(horas, String(c.horas));
+        setTexto(minutos, String(c.minutos));
+        reloj.setAttribute("aria-label", `Te quedan ${textoRestante(seg)}`);
+        setTexto(fin, `Termina a las ${new Date(Date.parse(sesion.turno.fin)).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })}`);
+        setTexto(aviso, "");
+      } else {
+        setTexto(aviso, "Tu turno no está activo, pídelo al encargado.");
+      }
+      alCambiar(activo);
+    },
+  };
+  franjas.add(f);
+  f.pintar();
+  return f;
+}
+
+function pintarFranjas() {
+  for (const f of franjas) if (!f.el.isConnected) franjas.delete(f);
+  for (const f of franjas) f.pintar();
+  const activo = sesion.rol === "mesero" && estadoTurno(sesion.turno, sesion.desfaseMs, Date.now()).estado !== "inactivo";
+  if (antesActivo === true && !activo) void sincronizarSesion(); // el reloj local llegó a cero: confirma con el servidor
+  antesActivo = activo;
+}
+setInterval(pintarFranjas, 1000);
+setInterval(sincronizarSesion, 60_000);
+
+const instalarBoton = (texto, onclick) => boton(texto, { variante: "secundario", onclick });
 
 function pantallaAcceso(mensaje) {
   detener();
@@ -335,7 +438,7 @@ function pantallaAcceso(mensaje) {
     guardado(CLAVE_TOKEN, token);
     iniciar();
   });
-  mostrar(tarjeta("Panel del mesero", form));
+  mostrar(tarjeta("Panel del mesero", form, bloqueInstalar(h, instalarBoton)));
   f.input.focus();
 }
 
@@ -378,7 +481,14 @@ function pantallaAbrir(mensaje) {
   const abrir = boton("Abrir mesa", { variante: "primario", type: "submit", nombreIcono: "mesa" });
   const volver = mesaId ? boton("Volver a la mesa", { variante: "fantasma", onclick: () => iniciar() }) : null;
   const salir = boton("Salir", { variante: "fantasma", onclick: () => cerrarSesion() });
-  const form = h("form", { class: "formulario", novalidate: true }, nombre.el, esperados.el, ayuda, error, h("div", { class: "fila-botones" }, abrir, volver, salir));
+  // Con acceso de mesero: las mesas de su turno como atajos, y sin turno vigente todo lo que abre mesas queda deshabilitado (el servidor también responde 403).
+  const atajos = sesion.rol === "mesero" && sesion.turno?.activo
+    ? h("div", { class: "grupo-chips", role: "group", "aria-label": "Mesas de tu turno" },
+      ...sesion.turno.mesas.map((m) => h("button", { class: "m-chip", type: "button", onclick: () => { nombre.input.value = /^\d+$/.test(m) ? `Mesa ${m}` : m; nombre.input.focus(); } }, m)))
+    : null;
+  const zona = h("fieldset", { class: "zona-turno" }, nombre.el, atajos, esperados.el, ayuda, error, h("div", { class: "fila-botones" }, abrir, volver));
+  const form = h("form", { class: "formulario", novalidate: true }, zona, h("div", { class: "fila-botones" }, salir));
+  const franja = franjaTurno((activo) => { zona.disabled = !activo; });
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     nombre.error(null);
@@ -402,8 +512,8 @@ function pantallaAbrir(mensaje) {
       error.hidden = false;
     }
   });
-  mostrar(tarjeta("Abrir una mesa", form, listaRecientes()));
-  nombre.input.focus();
+  mostrar(...(franja ? [franja.el] : []), tarjeta("Abrir una mesa", form, listaRecientes(), bloqueInstalar(h, instalarBoton)));
+  if (!zona.disabled) nombre.input.focus();
 }
 
 function pantallaNoEncontrada() {
@@ -613,6 +723,10 @@ function crearVista(opciones = {}) {
     h("div", { class: "panel__col" }, bloqueProgreso, cerradaBanner, zonaRecibos, zonaAlertas, zonaReembolsos,
       h("h2", { class: "titulo-lista" }, "Comensales"), listaComensales, sinComensales),
     h("div", { class: "panel__col" }, cuenta));
+
+  // Con acceso de mesero, sin turno vigente todos los controles de la mesa quedan deshabilitados (fieldset); el servidor igual responde 403.
+  const zonaTurno = h("fieldset", { class: "zona-turno" }, cuerpo);
+  const franja = franjaTurno((activo) => { zonaTurno.disabled = !activo; });
 
   // --- QR de la mesa ---
   const qrCaja = h("div", { class: "m-qr" });
@@ -938,7 +1052,7 @@ function crearVista(opciones = {}) {
   }
 
   return {
-    nodos: [barra, cuerpo, dialogo],
+    nodos: [barra, ...(franja ? [franja.el] : []), zonaTurno, dialogo],
     pintar,
     abrirQR,
     conexion(ok) { conexion.hidden = ok; },
@@ -951,6 +1065,14 @@ function crearVista(opciones = {}) {
 async function iniciar({ mostrarQR = false } = {}) {
   detener();
   if (!token) return pantallaAcceso();
+  if (!sesionLista) {
+    try {
+      await verificarToken();
+    } catch (e) {
+      if (e.codigo === "token_invalido") return cerrarSesion("Tu acceso ya no es válido. Escribe el token otra vez o pide un link nuevo.");
+      // Sin red o servidor sin configurar: se sigue; cada acción vuelve a avisar.
+    }
+  }
   if (!mesaId) return pantallaAbrir();
   history.replaceState(null, "", `/panel?mesa=${encodeURIComponent(mesaId)}`);
   const v = crearVista();
@@ -988,5 +1110,7 @@ async function iniciar({ mostrarQR = false } = {}) {
 }
 
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refrescar(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) void sincronizarSesion(); });
+registrarServiceWorker();
 Mesa.tema("noche");
 iniciar();

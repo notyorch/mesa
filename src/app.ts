@@ -15,6 +15,7 @@ import type { LlaveMaestra } from "./seguridad/cifrado.ts";
 import { cargarMarca, type Marca } from "./marca/marca.ts";
 import { rellenarHtml, rutasMarca, type MarcaViva } from "./marca/rutas.ts";
 import { marcaPublicada, rutasPersonalizacion } from "./marca/personalizacion.ts";
+import { crearMeseros } from "./meseros/meseros.ts";
 import type { OpcionesFavicon } from "./marca/favicon.ts";
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -54,6 +55,7 @@ export function crearApp(db: DatabaseSync, opciones: OpcionesApp = {}) {
   // Aviso al POS (#44): la configuración se lee de la base en cada cierre; `webhookPos` (entorno) es solo el respaldo.
   const depsPos: DepsNotificador = { maestra: opciones.restaurante?.llaveMaestra ?? null, entorno: opciones.restaurante?.webhookPos, opciones: opciones.restaurante?.envio, ahoraMs };
   const notificarPos = crearNotificadorPos(db, depsPos);
+  const meseros = crearMeseros(db, ahoraMs);
   const servicio = crearServicio(db, {
     puerto: opciones.puerto ?? puertoSinPey, reloj: opciones.reloj, plazoCobroMs: opciones.plazoCobroMs,
     alCerrarMesa: (id) => void notificarPos(id),
@@ -78,15 +80,18 @@ export function crearApp(db: DatabaseSync, opciones: OpcionesApp = {}) {
   rutasMarca(app, viva);
   app.get("/m/:mesa", async (_req, res) => res.type("text/html").send(rellenarHtml(html("app/comensal/index.html"), viva.actual)));
   app.get("/panel", async (_req, res) => res.type("text/html").send(rellenarHtml(html("app/panel/index.html"), viva.actual)));
+  // App instalable del mesero (#52): el manifest y el service worker salen de rutas propias para fijar su tipo y su alcance (/panel).
+  app.get("/panel.webmanifest", async (_req, res) => res.type("application/manifest+json; charset=utf-8").header("Cache-Control", "no-cache").send(html("app/panel/manifest.webmanifest")));
+  app.get("/panel-sw.js", async (_req, res) => res.type("text/javascript; charset=utf-8").header("Cache-Control", "no-cache").header("Service-Worker-Allowed", "/panel").send(html("app/panel/sw.js")));
   app.get("/restaurante", async (_req, res) => res.type("text/html").send(rellenarHtml(html("app/restaurante/index.html"), viva.actual)));
   // Vista previa de Personalización: el panel le manda el borrador por postMessage; no toca la base ni a Pey.
   app.get("/restaurante/vista-previa", async (_req, res) => res.type("text/html").send(html("app/restaurante/vista-previa.html")));
   app.get("/salud", async () => ({ ok: true }));
 
-  app.register(async (api) => rutasApi(api, servicio, opciones.panelToken, { ...LIMITE_POR_OMISION, max: opciones.limitePorMinuto ?? LIMITE_POR_OMISION.max, ahora: opciones.reloj ? () => opciones.reloj!().getTime() : Date.now }), { prefix: "/api" });
+  app.register(async (api) => rutasApi(api, servicio, opciones.panelToken, { ...LIMITE_POR_OMISION, max: opciones.limitePorMinuto ?? LIMITE_POR_OMISION.max, ahora: opciones.reloj ? () => opciones.reloj!().getTime() : Date.now }, meseros), { prefix: "/api" });
   app.register(async (api) => rutasRestaurante(api, db, {
     token: opciones.restaurante?.token, panelToken: opciones.panelToken, pey: opciones.restaurante?.pey,
-    pos: depsPos, ahora: ahoraMs,
+    pos: depsPos, ahora: ahoraMs, meseros,
   }), { prefix: "/api" });
   app.register(async (api) => rutasPersonalizacion(api, db, { token: opciones.restaurante?.token, viva, respaldo, ahora: ahoraMs, favicon: opciones.restaurante?.favicon }), { prefix: "/api" });
   for (const ext of opciones.extensiones ?? []) app.register(async (inst) => ext(inst, servicio));

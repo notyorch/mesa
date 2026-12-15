@@ -1,0 +1,18 @@
+{
+  "name": "Mesa · Mesero",
+  "short_name": "Mesa",
+  "description": "Panel del mesero: abre mesas y cobra con CoDi durante tu turno.",
+  "lang": "es-MX",
+  "id": "/panel",
+  "start_url": "/panel",
+  "scope": "/panel",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#130b24",
+  "background_color": "#130b24",
+  "icons": [
+    { "src": "/app/panel/iconos/icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/app/panel/iconos/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/app/panel/iconos/icono-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

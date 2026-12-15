@@ -3,6 +3,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { ErrorApi, noEncontrado, peticionInvalida } from "./errores.ts";
 import type { ArticuloNuevo, Servicio } from "./servicio.ts";
+import { claveMesa, type Meseros, type SesionMesero } from "../meseros/meseros.ts";
 
 type Params = Record<string, string>;
 type Cuerpo = Record<string, unknown>;
@@ -57,6 +58,7 @@ export async function rutasApi(
   servicio: Servicio,
   panelToken: string | undefined,
   limite: LimitePeticiones = { ...LIMITE_POR_OMISION, ahora: Date.now },
+  meseros?: Meseros,
 ): Promise<void> {
   // shortcut: contador en memoria de un solo proceso; con varias instancias hay que moverlo a un almacén compartido.
   const cuentas = new Map<string, { desde: number; n: number }>();
@@ -81,11 +83,23 @@ export async function rutasApi(
     }
   });
 
+  // Quien entra con un acceso de mesero (#52) y no con PANEL_TOKEN. PANEL_TOKEN es el acceso general: sin turno ni restricción de mesas.
+  const sesiones = new WeakMap<FastifyRequest, SesionMesero>();
   const exigirPanel = async (req: FastifyRequest) => {
+    const recibido = req.headers["x-panel-token"];
+    const mesero = meseros?.porToken(recibido);
+    if (mesero) return void sesiones.set(req, mesero);
     if (!panelToken) throw new ErrorApi(503, "panel_sin_configurar", "El panel del mesero no está configurado en el servidor.");
-    if (!mismoToken(panelToken, req.headers["x-panel-token"])) throw new ErrorApi(401, "token_invalido", "Falta el token del mesero o es incorrecto.");
+    if (!mismoToken(panelToken, recibido)) throw new ErrorApi(401, "token_invalido", "Falta el token del mesero o es incorrecto.");
   };
   const panel = { preHandler: exigirPanel };
+  /** Rutas que cobran o cambian una cuenta: con acceso de mesero exigen turno vigente y que la mesa sea de su turno (403 `turno_inactivo`). */
+  const exigirTurnoEnMesa = async (req: FastifyRequest) => {
+    await exigirPanel(req);
+    const m = sesiones.get(req);
+    if (m) meseros!.exigirTurno(m, meseros!.nombreDeMesa((req.params as Params).mesa ?? "") ?? undefined);
+  };
+  const panelTurno = { preHandler: exigirTurnoEnMesa };
 
   const p = (req: FastifyRequest) => req.params as Params;
   const b = (req: FastifyRequest) => objeto(req.body ?? {});
@@ -93,14 +107,16 @@ export async function rutasApi(
   // ----- mesero -----
   app.post("/mesas", panel, async (req, res) => {
     const o = b(req);
+    const mesero = sesiones.get(req);
+    if (mesero) meseros!.exigirTurno(mesero, texto(o.nombre, "nombre"));
     const articulos = o.articulos === undefined ? [] : Array.isArray(o.articulos) ? o.articulos.map(articuloNuevo) : (() => { throw peticionInvalida('"articulos" debe ser una lista.'); })();
     const comensalesEsperados = o.comensalesEsperados == null ? null : entero(o.comensalesEsperados, "comensalesEsperados", 1, 30);
-    return res.code(201).send(servicio.abrirMesa({ nombre: texto(o.nombre, "nombre"), articulos, comensalesEsperados }));
+    return res.code(201).send(servicio.abrirMesa({ nombre: texto(o.nombre, "nombre"), articulos, comensalesEsperados, meseroId: mesero?.id ?? null }));
   });
 
-  app.post("/mesas/:mesa/articulos", panel, async (req, res) => res.code(201).send(servicio.crearArticulo(p(req).mesa!, articuloNuevo(req.body))));
+  app.post("/mesas/:mesa/articulos", panelTurno, async (req, res) => res.code(201).send(servicio.crearArticulo(p(req).mesa!, articuloNuevo(req.body))));
 
-  app.patch("/mesas/:mesa/articulos/:articulo", panel, async (req) => {
+  app.patch("/mesas/:mesa/articulos/:articulo", panelTurno, async (req) => {
     const o = b(req);
     if (o.nombre === undefined && o.montoCentavos === undefined) throw peticionInvalida("Indica nombre o montoCentavos.");
     return servicio.editarArticulo(p(req).mesa!, p(req).articulo!, {
@@ -109,28 +125,37 @@ export async function rutasApi(
     });
   });
 
-  app.delete("/mesas/:mesa/articulos/:articulo", panel, async (req) => servicio.borrarArticulo(p(req).mesa!, p(req).articulo!));
+  app.delete("/mesas/:mesa/articulos/:articulo", panelTurno, async (req) => servicio.borrarArticulo(p(req).mesa!, p(req).articulo!));
 
-  app.post("/mesas/:mesa/cobros/:cobro/tradicional", panel, async (req) => {
+  app.post("/mesas/:mesa/cobros/:cobro/tradicional", panelTurno, async (req) => {
     const metodo = b(req).metodo;
     if (metodo !== "efectivo" && metodo !== "tarjeta") throw peticionInvalida('"metodo" debe ser "efectivo" o "tarjeta".');
     return servicio.tradicional(p(req).mesa!, p(req).cobro!, metodo);
   });
 
-  app.get("/panel/sesion", panel, async () => ({ ok: true }));
+  /** Sesión del panel. Con acceso de mesero devuelve su nombre y el estado de su turno (hora del servidor); con PANEL_TOKEN solo `ok`. */
+  app.get("/panel/sesion", panel, async (req) => {
+    const m = sesiones.get(req);
+    return m ? { ok: true, rol: "mesero", mesero: { nombre: m.nombre }, turno: meseros!.vistaTurno(m.id) } : { ok: true };
+  });
 
   app.get("/mesas", panel, async (req) => {
     const l = (req.query as Params).limite;
     const limite = l === undefined ? 20 : /^\d+$/.test(l) ? Number(l) : NaN;
     if (!(limite >= 1 && limite <= 100)) throw peticionInvalida('"limite" debe ser un entero entre 1 y 100.');
-    return servicio.listarMesas(limite);
+    const mesero = sesiones.get(req);
+    if (!mesero) return servicio.listarMesas(limite);
+    // Con acceso de mesero solo se ven las mesas de su turno; sin turno, ninguna.
+    const t = meseros!.vistaTurno(mesero.id);
+    const claves = new Set(t.mesas.map(claveMesa));
+    return servicio.listarMesas(limite, t.activo ? (nombre) => claves.has(claveMesa(nombre)) : () => false);
   });
 
-  app.post("/mesas/:mesa/cobros/:cobro/reembolsado", panel, async (req) => servicio.reembolsado(p(req).mesa!, p(req).cobro!));
+  app.post("/mesas/:mesa/cobros/:cobro/reembolsado", panelTurno, async (req) => servicio.reembolsado(p(req).mesa!, p(req).cobro!));
 
-  app.post("/mesas/:mesa/alertas/:evento/resuelta", panel, async (req) => servicio.alertaResuelta(p(req).mesa!, p(req).evento!));
+  app.post("/mesas/:mesa/alertas/:evento/resuelta", panelTurno, async (req) => servicio.alertaResuelta(p(req).mesa!, p(req).evento!));
 
-  app.post("/mesas/:mesa/pagada-tradicional", panel, async (req) => {
+  app.post("/mesas/:mesa/pagada-tradicional", panelTurno, async (req) => {
     const metodo = b(req).metodo;
     if (metodo !== "efectivo" && metodo !== "tarjeta") throw peticionInvalida('"metodo" debe ser "efectivo" o "tarjeta".');
     return servicio.pagadaTradicional(p(req).mesa!, metodo);
@@ -138,9 +163,9 @@ export async function rutasApi(
 
   app.get("/mesas/:mesa/recibo", panel, async (req) => servicio.reciboMesa(p(req).mesa!));
 
-  app.delete("/mesas/:mesa", panel, async (req) => servicio.eliminar(p(req).mesa!));
+  app.delete("/mesas/:mesa", panelTurno, async (req) => servicio.eliminar(p(req).mesa!));
 
-  app.post("/mesas/:mesa/cerrar", panel, async (req) => servicio.cerrar(p(req).mesa!));
+  app.post("/mesas/:mesa/cerrar", panelTurno, async (req) => servicio.cerrar(p(req).mesa!));
 
   // ----- comensal -----
   app.get("/mesas/:mesa", async (req) => servicio.vista(p(req).mesa!));

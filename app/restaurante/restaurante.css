@@ -135,3 +135,17 @@
 .pers__opcion .m-estado, .pers__pares .m-estado { white-space: normal; justify-self: start; }
 .pers__opciones, .pers__opcion, .pers__seccion { min-width: 0; }
 .rest .mesero-cuerpo { overflow-wrap: anywhere; } .rest .mesero-cuerpo .m-estado, .rest .mesero-cuerpo .estado-fila { white-space: normal; }
+
+/* Meseros y turnos (#52) */
+.meseros__lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: var(--espacio-4); }
+.tarjeta-sec { background: var(--superficie); border: 2px solid var(--linea-control); border-radius: var(--radio-l); padding: var(--espacio-5); min-width: 0; }
+.mesero-tarjeta { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--espacio-3); align-content: start; background: var(--superficie); border: 2px solid var(--linea-control); border-radius: var(--radio-l); padding: var(--espacio-5); box-shadow: var(--sombra-1); min-width: 0; overflow-wrap: anywhere; }
+.mesero-tarjeta h3, .mesero-tarjeta p { margin: 0; }
+.pasos { display: flex; flex-wrap: wrap; gap: var(--espacio-5); }
+.paso { display: inline-flex; align-items: center; gap: var(--espacio-3); }
+.paso__cifra { display: inline-flex; align-items: baseline; gap: var(--espacio-2); min-width: 5rem; justify-content: center; }
+.paso__valor { font-family: var(--font-display); font-size: 40px; line-height: 44px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.paso__unidad { font-weight: 800; }
+.turno-mesas { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: var(--espacio-2); }
+.turno-mesa { display: inline-flex; align-items: center; gap: var(--espacio-2); }
+.turno-selector, .turno-selector .formulario { min-width: 0; }

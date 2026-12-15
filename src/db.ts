@@ -1,5 +1,5 @@
 // SQLite con node:sqlite (incluido en Node 24, sin dependencias). Dinero en centavos enteros.
-// Migraciones por user_version (1 = esquema inicial, 2 = reembolsado_en y propina_fija_centavos, 3 = alertas_pago, 4 = medio, codi_id, celular_final y comision_centavos, 5 = datos del pago para el recibo, 6 = menu y articulos.menu_id, 7 = menu.moneda, 8 = pos_config y llaves_mesa, 9 = medio 'pn' pasa a 'push_notification', 10 = marca_guardada). Este archivo es el único dueño del esquema: quien necesite
+// Migraciones por user_version (1 = esquema inicial, 2 = reembolsado_en y propina_fija_centavos, 3 = alertas_pago, 4 = medio, codi_id, celular_final y comision_centavos, 5 = datos del pago para el recibo, 6 = menu y articulos.menu_id, 7 = menu.moneda, 8 = pos_config y llaves_mesa, 9 = medio 'pn' pasa a 'push_notification', 10 = marca_guardada, 11 = meseros, turnos y mesero_id). Este archivo es el único dueño del esquema: quien necesite
 // otra columna u otra tabla la pide en el issue #6 en vez de crear su propia migración.
 import { DatabaseSync } from "node:sqlite";
 import type { AlertaPago, Articulo, CobroPropio, ComensalApi, Mesa, Reclamo } from "./tipos.ts";
@@ -7,7 +7,7 @@ import type { CoberturaRegla } from "./reglas/pagos.ts";
 import { calcularCuenta } from "./reglas/cuenta.ts";
 import { articulosPrueba, comensalesPrueba, mesaPrueba, reclamosPrueba } from "./datos/prueba.ts";
 
-const VERSION = 10;
+const VERSION = 11;
 
 /**
  * v8 → v9 (aditiva): el medio `pn` se llama `push_notification`. SQLite no cambia un CHECK con ALTER; se reescribe su texto en el esquema
@@ -126,6 +126,40 @@ const MARCA_GUARDADA = `
   );
 `;
 
+/**
+ * v10 → v11 (aditiva): meseros con acceso propio, turnos con reloj y registro de qué mesero abrió cada mesa y cada cobro.
+ * Del token del mesero solo se guarda su hash SHA-256. La baja es lógica (`baja_en`) para no romper `mesero_id`.
+ */
+const MESEROS = `
+  CREATE TABLE meseros (
+    id TEXT PRIMARY KEY,
+    nombre TEXT NOT NULL,
+    mesas_json TEXT NOT NULL DEFAULT '[]',   -- mesas que atiende (texto libre: "7", "Terraza 2")
+    token_hash TEXT,                         -- SHA-256 (hex) del token; null = sin acceso (revocado o aún no generado)
+    token_creado_en TEXT,
+    creado_en TEXT NOT NULL,
+    baja_en TEXT
+  );
+  CREATE UNIQUE INDEX meseros_token ON meseros(token_hash) WHERE token_hash IS NOT NULL;
+  CREATE TABLE turnos (
+    id TEXT PRIMARY KEY,
+    mesero_id TEXT NOT NULL REFERENCES meseros(id),
+    mesas_json TEXT NOT NULL,                -- mesas que cubre en este turno
+    inicio TEXT NOT NULL,                    -- reloj del servidor, ISO 8601
+    fin TEXT NOT NULL,
+    terminado_en TEXT                        -- "Terminar turno ahora"; null = corre hasta fin
+  );
+  CREATE INDEX turnos_mesero ON turnos(mesero_id, inicio);
+`;
+function migracion11(db: DatabaseSync): void {
+  // Tolerante a repetirse: las pruebas arman "bases viejas" quitando solo algunas piezas del esquema nuevo.
+  db.exec(MESEROS.replace(/CREATE TABLE /g, "CREATE TABLE IF NOT EXISTS ").replace(/CREATE (UNIQUE )?INDEX /g, "CREATE $1INDEX IF NOT EXISTS "));
+  for (const tabla of ["mesas", "cobros"]) {
+    const columnas = db.prepare(`PRAGMA table_info(${tabla})`).all() as { name: string }[];
+    if (!columnas.some((c) => c.name === "mesero_id")) db.exec(`ALTER TABLE ${tabla} ADD COLUMN mesero_id TEXT REFERENCES meseros(id)`);
+  }
+}
+
 const ESQUEMA = `
   CREATE TABLE menu (                     -- menú predefinido del restaurante (#36)
     id TEXT PRIMARY KEY,
@@ -144,7 +178,8 @@ const ESQUEMA = `
     estado TEXT NOT NULL CHECK (estado IN ('abierta','pagando','cerrada')),
     comensales_esperados INTEGER CHECK (comensales_esperados >= 1), -- la mesa no cierra sola con menos comensales unidos
     creada_en TEXT NOT NULL,
-    cerrada_en TEXT
+    cerrada_en TEXT,
+    mesero_id TEXT REFERENCES meseros(id)  -- mesero que la abrió con su token (v11); null = abierta con PANEL_TOKEN
   );
   CREATE TABLE articulos (
     id TEXT PRIMARY KEY,
@@ -205,7 +240,8 @@ const ESQUEMA = `
     expira_en TEXT,                       -- plazo de Mesa (R7); null = sin plazo
     error_detalle TEXT,
     creado_en TEXT NOT NULL,
-    pagado_en TEXT
+    pagado_en TEXT,
+    mesero_id TEXT REFERENCES meseros(id) -- mesero de la mesa al crear el cobro (v11)
   );
   CREATE INDEX cobros_mesa ON cobros(mesa_id);
   CREATE INDEX cobros_vencen ON cobros(estado, expira_en);
@@ -243,6 +279,7 @@ const ESQUEMA = `
   );
   ${TABLAS_POS}
   ${MARCA_GUARDADA}
+  ${MESEROS}
 `;
 
 /** `ruta` es obligatoria: el archivo sale de `DB_PATH`; ":memory:" solo en pruebas. */
@@ -266,6 +303,7 @@ export function abrirDb(ruta: string): DatabaseSync {
         if (actual <= 7) db.exec(TABLAS_POS);
         if (actual <= 8) migracion9(db);
         if (actual <= 9) db.exec(MARCA_GUARDADA);
+        if (actual <= 10) migracion11(db);
       }
       db.exec(`PRAGMA user_version = ${VERSION}`);
       db.exec("COMMIT");

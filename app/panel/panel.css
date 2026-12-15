@@ -82,3 +82,23 @@ body { margin: 0; background: var(--fondo); color: var(--tinta); font-family: va
   .m-avisos { left: var(--espacio-3); right: var(--espacio-3); max-width: none; }
 }
 .panel__logo { display: flex; align-items: center; }
+
+/* Fieldset sin marco: solo sirve para deshabilitar de una vez los controles de la mesa cuando el turno no está activo (#52). */
+.zona-turno { border: 0; margin: 0; padding: 0; min-width: 0; display: contents; }
+.zona-turno:disabled { opacity: 0.55; }
+.instalar:empty { display: none; }
+
+/* Reloj de turno: horas grandes como contador principal y minutos como segundo contador. */
+.turno { width: min(100% - var(--espacio-6), 40rem); margin: var(--espacio-4) auto 0; display: grid; gap: var(--espacio-2); padding: var(--espacio-4) var(--espacio-5); background: var(--superficie); border: 2px solid var(--linea-control); border-radius: var(--radio-l); box-shadow: var(--sombra-1); box-sizing: border-box; }
+.panel__barra + .turno { width: min(100% - var(--espacio-6), var(--ancho-mesero)); }
+.turno__nombre { margin: 0; font-weight: 800; font-size: 18px; line-height: 24px; overflow-wrap: anywhere; }
+.turno__reloj { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--espacio-5); }
+.turno__cont { display: inline-flex; align-items: baseline; gap: var(--espacio-2); }
+.turno__num { font-family: var(--font-display); font-weight: 800; font-size: 56px; line-height: 60px; font-variant-numeric: tabular-nums; }
+.turno__num--min { font-size: 32px; line-height: 40px; }
+.turno__unidad { font-weight: 800; font-size: 18px; }
+.turno__fin { margin: 0; }
+.turno__aviso { margin: 0; font-weight: 800; font-size: 18px; line-height: 26px; }
+.turno[data-estado="poco"] { border-color: var(--primario); border-width: 4px; }
+.turno[data-estado="inactivo"] { border-style: dashed; }
+@media (max-width: 560px) { .turno { padding: var(--espacio-3) var(--espacio-4); } .turno__num { font-size: 44px; line-height: 48px; } }

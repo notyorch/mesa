@@ -5,6 +5,7 @@ import {
   ES_CODI, MONEDAS, NOMBRES_MEDIO, NOMBRES_MONEDA, anchosDesglose, barrasPorDia, cifra, diaCorto, duracion, huellaCorta, pesos, porcentaje, rangoPreset, textoPrecio, textoTendencia, validarPrecio,
 } from "./vista.js";
 import { vistaPersonalizacion } from "./personalizacion.js";
+import { vistaMeseros } from "./meseros.js";
 
 const Mesa = window.Mesa;
 const raiz = document.getElementById("raiz");
@@ -141,7 +142,7 @@ function pantallaAcceso(mensaje) {
 
 // ---------- estructura ----------
 
-const PESTANAS = [["adopcion", "Adopción"], ["platillos", "Platillos"], ["menu", "Menú"], ["conexiones", "Conexiones"], ["personalizacion", "Personalización"]];
+const PESTANAS = [["meseros", "Meseros"], ["adopcion", "Adopción"], ["platillos", "Platillos"], ["menu", "Menú"], ["conexiones", "Conexiones"], ["personalizacion", "Personalización"]];
 let pestana = "adopcion";
 let preset = "7";
 
@@ -168,7 +169,7 @@ function principal() {
   async function mostrar() {
     cuerpo.replaceChildren(h("p", { class: "m-ayuda" }, "Cargando…"));
     try {
-      const vista = await { adopcion: vistaAdopcion, platillos: vistaPlatillos, menu: vistaMenu, conexiones: vistaConexiones, personalizacion: () => vistaPersonalizacion({ h, boton, campo, api, aviso, falla, ocupado, icono, Mesa, alPublicar: pintarMarca }) }[pestana]();
+      const vista = await { meseros: () => vistaMeseros({ h, boton, campo, api, aviso, falla, ocupado, icono, Mesa }), adopcion: vistaAdopcion, platillos: vistaPlatillos, menu: vistaMenu, conexiones: vistaConexiones, personalizacion: () => vistaPersonalizacion({ h, boton, campo, api, aviso, falla, ocupado, icono, Mesa, alPublicar: pintarMarca }) }[pestana]();
       cuerpo.replaceChildren(vista);
     } catch (e) {
       cuerpo.replaceChildren(h("p", { class: "m-ayuda m-ayuda--error", role: "alert" }, e.message));

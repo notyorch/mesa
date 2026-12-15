@@ -17,6 +17,7 @@ import { ErrorCifrado } from "../seguridad/cifrado.ts";
 import { huella, importarPublica, mensajeEntrada, VENTANA_SEG, verificarMensaje } from "../seguridad/firmas.ts";
 import { eventoDePrueba, VERSION_CONTRATO } from "./contrato.ts";
 import { guardarConfigPos, leerConfigPos, llaveMesa, llavePublicaMesa, type CambiosPos } from "./posConfig.ts";
+import { crearMeseros, MAX_TURNO_MINUTOS, MIN_TURNO_MINUTOS, PASO_MINUTOS, TURNO_POR_OMISION_MINUTOS, validarMesas, validarMinutos, validarNombre, type Meseros } from "../meseros/meseros.ts";
 import { destinoPos, enviarEvento, GRUPOS_TLS, urlWebhookValida, type DepsNotificador } from "./webhook.ts";
 
 const MENSAJE_SIN_LLAVE = "Falta configurar la llave maestra: corre npm run configurar.";
@@ -31,6 +32,8 @@ export type OpcionesRestaurante = {
   pey?: EstadoPey;
   /** Aviso saliente al POS (#44): llave maestra, respaldo por entorno y opciones de envío. La configuración vive en la base. */
   pos?: DepsNotificador;
+  /** Meseros y turnos (#52). Por omisión se crea uno sobre `db`. */
+  meseros?: Meseros;
   ahora: () => number;
 };
 
@@ -87,6 +90,7 @@ export async function rutasRestaurante(app: FastifyInstance, db: DatabaseSync, o
     if (!mismoToken(o.token, recibido)) throw new ErrorApi(401, "token_invalido", "Falta el token del restaurante o es incorrecto.");
   };
   const rest = { preHandler: exigirRestaurante };
+  const meseros = o.meseros ?? crearMeseros(db, o.ahora);
   const ahora = () => new Date(o.ahora()).toISOString();
   const pos: DepsNotificador = o.pos ?? { maestra: null, ahoraMs: o.ahora };
   /** Solo el host, nunca la URL completa ni secretos. */
@@ -178,6 +182,36 @@ export async function rutasRestaurante(app: FastifyInstance, db: DatabaseSync, o
     if (plan.some((r) => r.error !== null)) return res.code(422).send({ error: "Corrige las filas con error antes de guardar.", codigo: "csv_con_errores", ...respuestaPlan(plan, null) });
     return respuestaPlan(plan, aplicarMenu(db, plan, ahora()));
   });
+
+  // ----- meseros y turnos (#52): alta, acceso propio (clave aleatoria; en la base solo su hash) y reloj de turno -----
+  const idMesero = (req: FastifyRequest) => (req.params as Q).id!;
+  app.get("/restaurante/meseros", rest, async () => ({
+    meseros: meseros.listar(),
+    turno: { pasoMinutos: PASO_MINUTOS, minimoMinutos: MIN_TURNO_MINUTOS, maximoMinutos: MAX_TURNO_MINUTOS, porOmisionMinutos: TURNO_POR_OMISION_MINUTOS },
+    servidorMs: o.ahora(),
+  }));
+  /** Devuelve la clave de acceso en claro una sola vez; en la base solo queda su hash SHA-256. */
+  app.post("/restaurante/meseros", rest, async (req, res) => {
+    const b = cuerpo(req);
+    return res.code(201).send(meseros.crear(validarNombre(b.nombre), validarMesas(b.mesas)));
+  });
+  app.patch("/restaurante/meseros/:id", rest, async (req) => {
+    const b = cuerpo(req);
+    if (b.nombre === undefined && b.mesas === undefined) throw peticionInvalida("Indica nombre o mesas.");
+    return { mesero: meseros.editar(idMesero(req), { ...(b.nombre !== undefined && { nombre: validarNombre(b.nombre) }), ...(b.mesas !== undefined && { mesas: validarMesas(b.mesas) }) }) };
+  });
+  app.delete("/restaurante/meseros/:id", rest, async (req) => meseros.baja(idMesero(req)));
+  app.post("/restaurante/meseros/:id/token", rest, async (req) => meseros.regenerarToken(idMesero(req)));
+  app.delete("/restaurante/meseros/:id/token", rest, async (req) => meseros.revocarToken(idMesero(req)));
+  app.post("/restaurante/meseros/:id/turno", rest, async (req, res) => {
+    const b = cuerpo(req);
+    const m = meseros.listar().find((x) => x.id === idMesero(req));
+    if (!m) throw noEncontrado("este mesero");
+    const minutos = validarMinutos(b.minutos === undefined ? TURNO_POR_OMISION_MINUTOS : b.minutos);
+    return res.code(201).send({ turno: meseros.activarTurno(m.id, minutos, b.mesas === undefined ? m.mesas : validarMesas(b.mesas)) });
+  });
+  app.post("/restaurante/meseros/:id/turno/extender", rest, async (req) => ({ turno: meseros.extenderTurno(idMesero(req), validarMinutos(cuerpo(req).minutos)) }));
+  app.delete("/restaurante/meseros/:id/turno", rest, async (req) => ({ turno: meseros.terminarTurno(idMesero(req)) }));
 
   // ----- estado de Pey (solo sí/no; los secretos viven en el entorno del servidor) -----
   app.get("/restaurante/pey", rest, async () => {
@@ -294,8 +328,10 @@ export async function rutasRestaurante(app: FastifyInstance, db: DatabaseSync, o
 
   // ----- menú activo para el panel del mesero (token del mesero) -----
   app.get("/menu", { preHandler: async (req: FastifyRequest) => {
+    const recibido = req.headers["x-panel-token"];
+    if (meseros.porToken(recibido)) return; // el mesero con acceso propio también lee el menú
     if (!o.panelToken) throw new ErrorApi(503, "panel_sin_configurar", "El panel del mesero no está configurado en el servidor.");
-    if (!mismoToken(o.panelToken, req.headers["x-panel-token"])) throw new ErrorApi(401, "token_invalido", "Falta el token del mesero o es incorrecto.");
+    if (!mismoToken(o.panelToken, recibido)) throw new ErrorApi(401, "token_invalido", "Falta el token del mesero o es incorrecto.");
   } }, async () => {
     // Solo se cobra en pesos (CoDi cobra en MXN): los platillos en otra moneda no se ofrecen aquí; `omitidos` dice cuántos quedaron fuera.
     const activos = listarMenu(db, true);
