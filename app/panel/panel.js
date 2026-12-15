@@ -534,7 +534,7 @@ function crearVista(opciones = {}) {
   const chipFaltantes = h("span", { class: "m-estado m-estado--grande m-estado--faltante", hidden: true }, icono("alerta"), h("span"));
   const conexion = h("span", { class: "m-estado m-estado--grande m-estado--pendiente", role: "status", hidden: true }, icono("sin-red"), "Reconectando…");
   const btnQR = boton("QR de la mesa", { nombreIcono: "qr", onclick: () => abrirQR() });
-  const btnTema = h("button", { class: "m-boton m-boton--secundario m-boton--mesero boton-icono", type: "button", "aria-label": "Cambiar tema", onclick: cambiarTema }, icono("sol"));
+  const btnTema = h("button", { class: "m-boton m-boton--secundario m-boton--mesero boton-icono", type: "button", "aria-label": "Cambiar tema", onclick: cambiarTema }, icono(window.MesaTema.actual() === "noche" ? "sol" : "luna"));
   const btnNueva = boton("Nueva mesa", { variante: "fantasma", onclick: () => pantallaAbrir() });
   const btnSalir = boton("Salir", { variante: "fantasma", onclick: () => cerrarSesion() });
   pintarIconos(btnTema);
@@ -544,8 +544,7 @@ function crearVista(opciones = {}) {
   const barra = h("header", { class: "panel__barra" }, h("div", { class: "panel__logo" }, ...(marcaPropia ? [marcaPropia] : [logo("blanco"), logo("negro")])), titulo, meta, chipFaltantes, conexion, btnQR, btnTema, btnNueva, btnSalir);
 
   function cambiarTema() {
-    const t = document.documentElement.getAttribute("data-theme") === "noche" ? "dia" : "noche";
-    Mesa.tema(t);
+    const t = window.MesaTema.alternar();
     btnTema.replaceChildren(icono(t === "noche" ? "sol" : "luna"));
     pintarIconos(btnTema);
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", getComputedStyle(document.documentElement).getPropertyValue("--fondo").trim());
@@ -1113,5 +1112,4 @@ async function iniciar({ mostrarQR = false } = {}) {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refrescar(); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) void sincronizarSesion(); });
 registrarServiceWorker();
-Mesa.tema("noche");
 iniciar();

@@ -122,7 +122,19 @@
 /* Barra fija arriba en todas las pestañas: logo, pestañas y Salir; fondo sólido para que nada se transparente al bajar. */
 .rest__fija { position: sticky; top: 0; z-index: 30; background: var(--superficie); }
 .rest__fija .rest__pestanas { flex: 1 1 auto; min-width: 0; }
-.rest__fija .rest__pestanas + .m-boton { margin-left: auto; }
+.rest__fija .rest__pestanas ~ .m-boton:first-of-type { margin-left: auto; }
+.rest__icono { padding: 0; width: var(--tactil-minimo); min-width: var(--tactil-minimo); flex: none; }
+/* Celular: una sola fila (logo chico, pestañas que se desplazan de lado, tema y Salir); la barra fija no pasa de ~72 px. */
+@media (max-width: 700px) {
+  .rest__fija { flex-wrap: nowrap; gap: var(--espacio-2); padding: var(--espacio-2) var(--espacio-3); }
+  .rest__fija .panel__logo { flex: none; }
+  .rest__fija .panel__logo img { height: 20px; width: auto; }
+  .rest__fija .m-marca__logo { height: 24px; width: auto; }
+  .rest__fija .m-marca__nombre { max-width: 7rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 18px; }
+  .rest__fija .rest__pestanas { flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; gap: var(--espacio-2); padding-block: var(--espacio-1); }
+  .rest__fija .rest__pestanas::-webkit-scrollbar { display: none; }
+  .rest__fija .rest__pestanas .m-chip { flex: none; scroll-snap-align: start; white-space: nowrap; }
+}
 /* Escritorio: título y controles a la izquierda en una sola columna larga; el celular, fijo a la derecha, bajo la barra. */
 @media (min-width: 900px) {
   .pers { grid-template-columns: minmax(0, 1fr) 430px; grid-template-areas: "titulo previa" "cuerpo previa"; column-gap: var(--espacio-5); align-items: start; }

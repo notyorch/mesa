@@ -163,9 +163,21 @@ async function pintarMarca() {
 function principal() {
   const cuerpo = h("div", { class: "rest__cuerpo" });
   const nav = h("div", { class: "rest__pestanas", role: "group", "aria-label": "Secciones" });
-  const pintarNav = () => nav.replaceChildren(...PESTANAS.map(([clave, texto]) =>
+  const pintarNav = () => {
+    nav.replaceChildren(...PESTANAS.map(([clave, texto]) =>
     h("button", { class: `m-chip`, type: "button", "aria-pressed": String(pestana === clave), onclick: () => { pestana = clave; pintarNav(); mostrar(); } }, texto)));
-  const salir = boton("Salir", { variante: "fantasma", onclick: () => cerrarSesion() });
+    nav.querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: "nearest", block: "nearest" }); // en el celular las pestañas se desplazan de lado
+  };
+  // Salir y el tema van como iconos (con nombre accesible) para que la barra quepa en una fila en el celular.
+  const salir = boton("", { variante: "fantasma", nombreIcono: "cerrar", onclick: () => cerrarSesion(), "aria-label": "Salir", title: "Salir" });
+  salir.classList.add("rest__icono");
+  const btnTema = boton("", { variante: "secundario", nombreIcono: window.MesaTema.actual() === "noche" ? "sol" : "luna", "aria-label": "Cambiar entre Día y Noche", title: "Cambiar entre Día y Noche" });
+  btnTema.classList.add("rest__icono");
+  btnTema.addEventListener("click", () => {
+    const t = window.MesaTema.alternar();
+    btnTema.replaceChildren(icono(t === "noche" ? "sol" : "luna"));
+    Mesa.pintarIconos(btnTema);
+  });
   async function mostrar() {
     cuerpo.replaceChildren(h("p", { class: "m-ayuda" }, "Cargando…"));
     try {
@@ -178,7 +190,7 @@ function principal() {
   }
   pintarNav();
   raiz.replaceChildren(
-    h("header", { class: "panel__barra rest__fija" }, cabeceraMarca, h("h1", { class: "m-oculto" }, "Panel del restaurante"), nav, salir),
+    h("header", { class: "panel__barra rest__fija" }, cabeceraMarca, h("h1", { class: "m-oculto" }, "Panel del restaurante"), nav, btnTema, salir),
     h("div", { class: "rest" }, cuerpo),
   );
   // La barra queda fija arriba: su alto (varía al partirse en celular) se publica para que la vista previa se fije justo debajo.
