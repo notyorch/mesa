@@ -177,9 +177,12 @@ function principal() {
   }
   pintarNav();
   raiz.replaceChildren(
-    h("header", { class: "panel__barra" }, cabeceraMarca, h("h1", { class: "mesero-titulo" }, "Panel del restaurante"), h("span", { class: "m-mesa__meta" }, "Mesa · restaurante"), salir),
-    h("div", { class: "rest" }, nav, cuerpo),
+    h("header", { class: "panel__barra rest__fija" }, cabeceraMarca, h("h1", { class: "m-oculto" }, "Panel del restaurante"), nav, salir),
+    h("div", { class: "rest" }, cuerpo),
   );
+  // La barra queda fija arriba: su alto (varía al partirse en celular) se publica para que la vista previa se fije justo debajo.
+  const barra = raiz.querySelector(".rest__fija");
+  new ResizeObserver(() => { raiz.style.setProperty("--rest-barra", `${barra.offsetHeight}px`); window.dispatchEvent(new Event("resize")); }).observe(barra);
   mostrar();
   pintarMarca();
 }

@@ -34,6 +34,25 @@ try {
   await marco.locator(".pie-marca").waitFor();
   await p.waitForTimeout(500);
 
+  // Escritorio 1328x820: barra fija, celular entero a la vista y fijo al bajar; Opciones avanzadas cerrado.
+  await p.setViewportSize({ width: 1328, height: 820 });
+  await p.waitForTimeout(500);
+  await p.screenshot({ path: join(salida, "escritorio-1328x820-arriba.png") });
+  const cel = () => p.locator(".pers__telefono").boundingBox();
+  await p.mouse.wheel(0, 300);
+  await p.waitForTimeout(300);
+  const antes = await cel();
+  ok(antes.y >= 0 && antes.y + antes.height <= 820, `el celular no cabe en 820 px: y ${antes.y}, alto ${antes.height}`);
+  await p.mouse.wheel(0, 700);
+  await p.waitForTimeout(300);
+  const despues = await cel();
+  ok(Math.abs(despues.y - antes.y) < 2, `el celular no se queda fijo: ${antes.y} -> ${despues.y}`);
+  await p.screenshot({ path: join(salida, "escritorio-1328x820-abajo.png") });
+  await p.mouse.wheel(0, -2000);
+  await p.waitForTimeout(200);
+  ok((await p.locator(".rest__fija").boundingBox()).y === 0, "la barra de pestañas no queda fija arriba");
+  ok(!(await p.locator("#pers-avanzadas").evaluate((d) => d.open)), "Opciones avanzadas debe estar cerrado por omisión");
+
   for (const ancho of [390, 768, 1366]) {
     await p.setViewportSize({ width: ancho, height: 900 });
     await p.waitForTimeout(400);
@@ -58,6 +77,8 @@ try {
 
   // Un color con poco contraste se avisa en vivo, sin bloquear.
   await p.getByRole("button", { name: /^Mesa/ }).first().click();
+  await p.locator("#pers-avanzadas > summary").click();
+  await p.screenshot({ path: join(salida, "escritorio-avanzadas-abiertas.png"), fullPage: true });
   await p.getByRole("group", { name: "Tema de la vista previa" }).getByRole("button", { name: "Día" }).click();
   await p.locator('input[aria-label^="Código hexadecimal: Tinta"]').fill("#e0e0e0");
   await p.waitForTimeout(700);

@@ -77,3 +77,22 @@ test("la llave pública de Mesa está oculta por omisión: botones Mostrar/Ocult
   assert.match(js, /id: "pos-key", etiqueta: "API key de tu POS", type: "password"/);
   assert.match(js, /Los secretos no se capturan ni se ven aquí/);
 });
+
+test("Personalización: barra de pestañas fija, Opciones avanzadas cerrado por omisión y Guardar después de ellas", async () => {
+  const css = await texto("/app/restaurante/restaurante.css");
+  const fija = reglas(css).find((r) => r.sel === ".rest__fija");
+  assert.ok(fija && /position:\s*sticky/.test(fija.cuerpo) && /top:\s*0/.test(fija.cuerpo) && /z-index:\s*\d+/.test(fija.cuerpo) && /background:\s*var\(--superficie\)/.test(fija.cuerpo));
+  assert.doesNotMatch(css, /\.pers__acciones\s*\{[^}]*sticky/); // Guardar va al final de la página, no pegado abajo
+  const js = await texto("/app/restaurante/restaurante.js");
+  assert.match(js, /h\("header", \{ class: "panel__barra rest__fija" \}[^\n]*nav, salir/); // las pestañas viven en la barra fija de todas las vistas
+  const pers = await texto("/app/restaurante/personalizacion.js");
+  const det = pers.match(/h\("details", \{ class: "pers__avanzadas"[^)]*\)/)?.[0] ?? "";
+  assert.ok(det && !/\bopen\b/.test(det.split("h(\"summary\"")[0]), "<details> sin atributo open");
+  assert.ok(pers.includes('"Opciones avanzadas: colores y tipografía"'));
+  const orden = (t) => pers.indexOf(t, pers.indexOf("const controles = h("));
+  assert.ok(orden("avanzadas,") > 0 && orden("avanzadas,") < orden('h("div", { class: "pers__acciones" }'));
+  assert.ok(orden('h("div", { class: "pers__acciones" }') < orden("publicar, descartar, deshacer"));
+  // Colores y tipografía solo existen dentro de las opciones avanzadas.
+  const ctl = pers.slice(pers.indexOf("const controles = h("));
+  assert.doesNotMatch(ctl, /seccion\("t-pers-(colores|tipografia)"/);
+});

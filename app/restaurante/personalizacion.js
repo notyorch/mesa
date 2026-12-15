@@ -59,6 +59,7 @@ export async function vistaPersonalizacion(ctx) {
   let borr, logoBorr, guardadoCanon;
   let tema = "dia";
   let prev = null;
+  let encabezadoPrevia = null;
   let seq = 0, reloj = null, deshacerArmado = false;
 
   const iniciar = () => { borr = clon(est.config); borr.colores ??= { dia: {}, noche: {} }; borr.colores.dia ??= {}; borr.colores.noche ??= {}; logoBorr = "conservar"; guardadoCanon = canon(borr); };
@@ -78,7 +79,10 @@ export async function vistaPersonalizacion(ctx) {
   function ajustar() {
     const ancho = caja.parentElement?.clientWidth || 410;
     const angosto = window.matchMedia("(max-width: 899px)").matches;
-    const escala = Math.max(0.3, Math.min(angosto ? 0.62 : 1, ancho / 414));
+    // En escritorio el celular entero cabe en la altura de la ventana: se resta la barra fija y el encabezado de la vista previa.
+    const barra = parseFloat(getComputedStyle(document.getElementById("raiz")).getPropertyValue("--rest-barra")) || 0;
+    const alto = angosto ? Infinity : (window.innerHeight - barra - (encabezadoPrevia?.offsetHeight ?? 0) - 48) / 868;
+    const escala = Math.max(0.3, Math.min(angosto ? 0.62 : 1, ancho / 414, alto));
     telefono.style.transform = `scale(${escala})`;
     caja.style.width = `${Math.round(414 * escala)}px`;
     caja.style.height = `${Math.round(868 * escala)}px`;
@@ -89,6 +93,8 @@ export async function vistaPersonalizacion(ctx) {
   }
   const alMensaje = (ev) => { if (ev.origin === location.origin && ev.source === marco.contentWindow && ev.data?.tipo === "mesa-vista-previa-lista") enviarAlMarco(); };
   window.addEventListener("message", alMensaje);
+  const alRedimensionar = () => (caja.isConnected ? ajustar() : window.removeEventListener("resize", alRedimensionar));
+  window.addEventListener("resize", alRedimensionar);
   marco.addEventListener("load", enviarAlMarco);
 
   const errorBorrador = h("p", { class: "m-ayuda m-ayuda--error", role: "alert", hidden: true });
@@ -363,11 +369,20 @@ export async function vistaPersonalizacion(ctx) {
     return b;
   }));
   Mesa.pintarIconos(interruptorPrevia);
-  const previa = h("aside", { class: "pers__previa", "aria-labelledby": "t-pers-previa" },
+  encabezadoPrevia = h("div", { class: "pers__previa-cabeza" },
     h("h3", { id: "t-pers-previa" }, "Vista previa del pago"),
     h("p", { class: "m-ayuda" }, "Así verá tu cliente la pantalla de pago, con datos de ejemplo. No crea cobros ni llama al banco."),
-    h("div", { class: "rest__rangos" }, interruptorPrevia, alternar),
-    cuerpoPrevia, errorBorrador);
+    h("div", { class: "pers__previa-controles" }, interruptorPrevia, alternar));
+  const previa = h("aside", { class: "pers__previa", "aria-labelledby": "t-pers-previa" }, encabezadoPrevia, cuerpoPrevia, errorBorrador);
+  // Ocultar/mostrar cambia la altura del encabezado y el espacio: se reajusta el celular.
+  new ResizeObserver(ajustar).observe(encabezadoPrevia);
+
+  const colores = seccion("t-pers-colores", "Colores", "Cada color de texto se revisa contra su fondo con el contraste WCAG AA (4.5:1). El aviso no bloquea: puedes guardar igual.",
+    grupoTema, resumen, h("div", { class: "pers__paleta" }, filasPaleta), reiniciarPaleta);
+  const tipografia = seccion("t-pers-tipografia", "Tipografía", "Elige una de las 8 combinaciones: títulos y texto.", tarjetasCombo);
+  // Cerrado por omisión: <details> no pinta su contenido ni le da espacio hasta que se abre.
+  const avanzadas = h("details", { class: "pers__avanzadas", id: "pers-avanzadas" },
+    h("summary", { class: "pers__avanzadas-titulo" }, "Opciones avanzadas: colores y tipografía"), colores, tipografia);
 
   const controles = h("div", { class: "pers__controles" },
     seccion("t-pers-temas", "Temas", "Elige un tema completo de un toque. Después puedes ajustar todo lo demás. Un tema no cambia tu nombre ni tu logo.", tarjetasPreset),
@@ -375,16 +390,15 @@ export async function vistaPersonalizacion(ctx) {
     seccion("t-pers-logo", "Logo", "PNG o SVG de hasta 200 KB. Lo guardamos en Mesa; no hace falta que lo alojes en ningún lado.",
       h("div", { class: "pers__logo-fila" }, miniatura, h("div", { class: "pers__logo-acciones" }, archivo, elegir, quitar)), estadoLogo, errorLogo,
       fSitio.el, buscar),
-    seccion("t-pers-colores", "Colores", "Cada color de texto se revisa contra su fondo con el contraste WCAG AA (4.5:1). El aviso no bloquea: puedes guardar igual.",
-      grupoTema, resumen, h("div", { class: "pers__paleta" }, filasPaleta), reiniciarPaleta),
-    seccion("t-pers-tipografia", "Tipografía", "Elige una de las 8 combinaciones: títulos y texto.", tarjetasCombo),
     seccion("t-pers-forma", "Forma de los widgets", "Esquinas de tarjetas, botones y campos.", grupoForma),
     seccion("t-pers-fondo", "Fondo de los widgets", "Cómo se ven las tarjetas, los botones y los campos. El contraste se revisa con cada estilo.", grupoFondo),
+    avanzadas,
     h("div", { class: "pers__acciones" }, estadoGuardado, h("div", { class: "rest__rangos" }, publicar, descartar, deshacer)));
 
   const sec = h("section", { class: "rest pers", "aria-labelledby": "t-personalizacion" },
-    h("h2", { id: "t-personalizacion" }, "Personalización"),
-    h("p", { class: "mesero-cuerpo" }, "Pon tu marca en la pantalla de pago de tus clientes: nombre, logo, colores, letras y forma. Lo que publiques se ve en toda la app sin reiniciar nada."),
+    h("div", { class: "pers__titulo" },
+      h("h2", { id: "t-personalizacion" }, "Personalización"),
+      h("p", { class: "mesero-cuerpo" }, "Pon tu marca en la pantalla de pago de tus clientes: nombre, logo, colores, letras y forma. Lo que publiques se ve en toda la app sin reiniciar nada.")),
     h("div", { class: "pers__cuadricula" }, previa, controles));
 
   sincronizar();
