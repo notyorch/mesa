@@ -39,6 +39,9 @@ test("se sirve la app del comensal sin copiar el sistema de diseño", async () =
     // Pantalla de pago con enlace (#32): botón principal, QR plegado y manejo del regreso del banco.
     const js = await (await fetch(`${base}/app/comensal/comensal.js`)).text();
     for (const t of ["Pagar con mi banco", "Pagar desde otro dispositivo", "Estamos confirmando tu pago", "Cancelaste el pago"]) assert.ok(js.includes(t), t);
+    // Push CoDi: el celular se pide solo al pagar, con teclado de teléfono, y la espera dice el monto exacto.
+    for (const t of ["Tu celular (10 dígitos)", "Te llegará una solicitud de pago CoDi en la app de tu banco. Solo se usa para enviarte este cobro.", "Abre la app de tu banco y acepta la solicitud de", "Enviado al ****", "Reenviar la solicitud", 'inputmode: "tel"']) assert.ok(js.includes(t), t);
+    assert.doesNotMatch(js, /localStorage\.setItem\([^)]*celular/, "el celular no se guarda en el navegador");
     assert.doesNotMatch(js, /target:\s*"_blank"/, "el enlace de pago se abre en la misma pestaña");
     assert.doesNotMatch(html, /https?:\/\//, "sin CDN ni recursos remotos en el HTML");
     assert.match(html, /lang="es-MX"/);

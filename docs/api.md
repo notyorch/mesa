@@ -1,4 +1,4 @@
-# API de Mesa · contrato congelado v1 (con cambios aditivos hasta v1.7)
+# API de Mesa · contrato congelado v1 (con cambios aditivos hasta v1.8)
 
 Contrato entre el backend (`src/api/`), las dos interfaces (`app/comensal/`, `app/panel/`) y el cliente de Pey (`src/pey/`). Reglas de negocio: `AGENTS.md` §3. Los cambios se anotan en el [registro de cambios](#registro-de-cambios) del final; no se cambia nada sin anotarlo.
 
@@ -33,6 +33,9 @@ Contrato entre el backend (`src/api/`), las dos interfaces (`app/comensal/`, `ap
 | 409 | `faltante_invalido` | `cubrir`/`tradicional` sobre un cobro que no es faltante o ya está cubierto |
 | 409 | `reembolso_invalido` | `reembolsado` sobre un cobro que no tiene `requiereReembolso` (v1.3) |
 | 429 | `demasiadas_peticiones` | Más de 30 peticiones por minuto (por mesa, IP y ruta) a `listo`, `desbloquear` o `cubrir`, que llaman a Pey (v1.4). Configurable con `LIMITE_PETICIONES_POR_MINUTO` |
+| 400 | `celular_requerido` | Con push CoDi (`requiereCelular`), `listo`, `reenviar` o `cubrir` sin `celular` (v1.8) |
+| 409 | `cobro_vigente` | `reenviar` con la solicitud anterior todavía vigente (v1.8) |
+| 422 | `celular_rechazado` | Pey no pudo enviar el push a ese número; el cobro queda `error` y el comensal queda sin bloquear para probar otro (v1.8) |
 | 502 | `pey_no_disponible` | El puerto de cobros falló al crear el cobro; el cobro queda `error` y el comensal vuelve a no estar "Listo" |
 
 ## Modelo
@@ -69,6 +72,7 @@ Un comensal tiene a lo sumo **un cobro vigente propio** (el último que no esté
   "estado": "pendiente",            // pendiente | pagado | expirado | cancelado | error
   "cubreCobroId": null,             // id del cobro expirado que este cobro cubre
   "requiereReembolso": false,
+  "comisionCentavos": null,         // v1.8: comisión que Pey sumó al pagador en un enlace (amountBreakdown.fee); no cuenta para R6
   "reembolsadoEn": null,            // v1.3: cuándo el mesero devolvió un pago tardío
   "expiraEn": "2026-12-12T18:40:00.000Z", "creadoEn": "…", "pagadoEn": null }
 // AlertaPago (v1.4): un pago que Mesa no aplicó sola
@@ -78,7 +82,9 @@ Un comensal tiene a lo sumo **un cobro vigente propio** (el último que no esté
   "esperadoCentavos": 20350,        // el monto del cobro
   "recibidoEn": "…", "resueltaEn": null }
 // CobroPropio (solo en la vista del comensal): lo anterior más
-{ "enlace": "https://…" , "qr": "…" }   // ambos pueden ser null (puerto por omisión). Con PEY_MEDIO=link: enlace de pago y qr null; con qr: al revés (v1.7)
+{ "enlace": "https://…" , "qr": "…",   // ambos pueden ser null (puerto por omisión). Con PEY_MEDIO=link: enlace de pago y qr null; con qr: al revés (v1.7)
+  "medio": "pn",                        // v1.8: "pn" | "link" | "qr" | null (cobros anteriores a la v1.8 o sin Pey)
+  "celularFinal": "1234" }              // v1.8: solo con pn, últimos 4 dígitos ("Enviado al ****1234"); el número completo no se guarda
 
 // Faltante
 { "cobroId": "k3J9xQ2a", "comensalId": "beto", "montoCentavos": 23650,
@@ -140,7 +146,8 @@ Sin cuerpo. `:evento` es el `eventoId` de la alerta. Pone `resueltaEn` y respond
   "cobros":     [ Cobro ],                            // todos, también cancelados
   "alertasPago": [ AlertaPago ],                      // v1.4: pagos duplicados o de monto distinto; las resueltas traen resueltaEn
   "faltantes":  [ Faltante ],
-  "pagadoCentavos": 0, "faltaCentavos": 58300, "cerrada": false }
+  "pagadoCentavos": 0, "faltaCentavos": 58300, "cerrada": false,
+  "requiereCelular": true }                           // v1.8: true con push CoDi; la app pide el celular al tocar Listo
 ```
 `404 no_encontrado`. Compatible con la versión anterior (mismos campos, más los nuevos).
 
@@ -163,13 +170,16 @@ Petición: `{ "comensalId": "ana", "valor": true }` (`comensalId`: quien lo hace
 Petición: **exactamente uno** de `{ "propinaBps": 1500 }` o `{ "propinaCentavos": 1234 }` (v1.3; entero de 0 a 10 000 000). Con `propinaCentavos` se guarda el monto exacto, sin redondeo a puntos base, y manda hasta que el comensal vuelva a mandar `propinaBps`; el consumo puede cambiar y el monto no. `comensal.propinaFijaCentavos` trae ese monto (o `null`), y `cuenta.propinaBps` queda como el porcentaje equivalente redondeado, solo informativo. Ambos o ninguno: `400`. `200`: `{ "comensal": {…}, "cuenta": CuentaComensal }`. Error `seleccion_bloqueada` si ya está "Listo".
 
 ### `POST /api/mesas/:mesa/comensales/:comensal/listo` · "Listo" (R5, R9)
-Sin cuerpo. Calcula la cuenta, guarda el snapshot, bloquea la selección y pide el cobro al puerto. Idempotente: si ya estaba "Listo" responde `200` con el cobro vigente. `201` (nuevo) o `200`: `{ "comensal": {…}, "cuenta": CuentaComensal, "cobro": CobroPropio | null }` (`cobro` es `null` solo si el total es 0). Errores: `pey_no_disponible` (502), `mesa_cerrada`.
+Cuerpo (v1.8): `{ "celular": "5512345678" }`, obligatorio si `requiereCelular` (acepta espacios, guiones y paréntesis; 10 dígitos, sin +52; si no, `400 peticion_invalida`; si falta, `400 celular_requerido`). Con otro medio se ignora. Calcula la cuenta, guarda el snapshot, bloquea la selección y pide el cobro al puerto. Idempotente: si ya estaba "Listo" responde `200` con el cobro vigente. `201` (nuevo) o `200`: `{ "comensal": {…}, "cuenta": CuentaComensal, "cobro": CobroPropio | null }` (`cobro` es `null` solo si el total es 0). Errores: `celular_requerido` (400), `celular_rechazado` (422), `pey_no_disponible` (502), `mesa_cerrada`.
+
+### `POST /api/mesas/:mesa/comensales/:comensal/reenviar` · reenviar la solicitud de pago (v1.8)
+Petición: `{ "celular": "5512345678" }`. Solo si el cobro vigente venció o falló: cancela lo local (como `desbloquear`) y vuelve a tocar "Listo" con el celular. Con un cobro `pendiente` responde `409 cobro_vigente` y no llama a Pey, así nunca hay dos solicitudes vivas del mismo comensal. Misma respuesta y errores que `listo`, más `cobro_pagado_bloquea` (409) si su parte ya está pagada o cubierta.
 
 ### `POST /api/mesas/:mesa/comensales/:comensal/desbloquear` · editar de nuevo / regenerar (R9)
 Sin cuerpo. Cancela el cobro `pendiente` (también en el puerto) y quita el bloqueo; luego vuelve a tocar "Listo" para generar un cobro nuevo. `200`: `{ "comensal": {…}, "cobroCancelado": "<id>" | null }`. Errores: `cobro_pagado_bloquea` (409: su cobro ya está pagado o cubierto), `mesa_cerrada`. Si su cobro está `expirado` o `error` sin cubrir, desbloquear también es válido.
 
 ### `POST /api/mesas/:mesa/cobros/:cobro/cubrir` · cubrir un faltante (R7)
-Petición: `{ "comensalId": "carla" }` (quien paga; puede ser el mismo del faltante). `:cobro` es un faltante vigente sin cobertura. Crea un cobro nuevo por el mismo monto, `cubreCobroId = :cobro`. `201`: `{ "cobro": CobroPropio, "faltante": {…} }`. Errores: `faltante_invalido` (409), `pey_no_disponible` (502), `mesa_cerrada`. Nota de producto: cubrir a otro genera una deuda privada entre ellos (AGENTS.md §3.3, pendiente).
+Petición: `{ "comensalId": "carla", "celular": "…" }` (`celular` solo con `requiereCelular`, v1.8; quien paga; puede ser el mismo del faltante). `:cobro` es un faltante vigente sin cobertura. Crea un cobro nuevo por el mismo monto, `cubreCobroId = :cobro`. `201`: `{ "cobro": CobroPropio, "faltante": {…} }`. Errores: `faltante_invalido` (409), `pey_no_disponible` (502), `mesa_cerrada`. Nota de producto: cubrir a otro genera una deuda privada entre ellos (AGENTS.md §3.3, pendiente).
 
 ## Tiempo real · `GET /api/mesas/:mesa/eventos`
 
@@ -211,13 +221,14 @@ interface PuertoCobros {
                   montoCentavos: number; concepto: string; expiraEn: string }): Promise<CobroCreado>;
   cancelarCobro(p: { cobroId: string; peyId: string | null }): Promise<void>;
 }
-type CobroCreado = { peyId: string | null; enlace: string | null; qr: string | null };
+type CobroCreado = { peyId: string | null; enlace: string | null; qr: string | null; medio?: "pn" | "link" | "qr"; codiId?: string | null };  // v1.8
+// PeticionCobro suma `celular?` (solo push); PuertoCobros suma `requiereCelular?: boolean`. ErrorCobro(mensaje, "celular_rechazado") → 422.
 ```
 
 - `crearCobro` debe lanzar si Pey rechaza; Mesa deja el cobro en `error` (502 al comensal). `cobroId` es la referencia de Mesa (úsala como idempotencia/referencia en Pey). `cancelarCobro` es de mejor esfuerzo: si lanza, Mesa lo registra y sigue; un pago posterior queda como `requiereReembolso`.
 - La implementación por omisión (`puertoSinPey`) deja el cobro `pendiente` sin referencia, enlace ni QR. **No es una integración con Pey** y no debe usarse en la demo.
 - Hook del webhook (idempotente, con el cierre R6 dentro):
-  `servicio.registrarPago(cobroId, eventoId, { montoCentavos? })` → `{ resultado: "aplicado" | "repetido" | "duplicado" | "no_encontrado" | "monto_distinto", mesaCerrada: boolean }`. `eventoId` es la llave de idempotencia del pago: `tx:<transactionId>` de Pey (la misma para el webhook y para la conciliación por consulta) o, si el evento no trae `transactionId`, el `webhook-id`; se guarda en `eventos_webhook` y un `eventoId` repetido devuelve `repetido` sin tocar nada. Si `montoCentavos` no coincide con el cobro, no se marca pagado (`monto_distinto`) y queda una `AlertaPago`. Un pago con otro `eventoId` sobre un cobro ya `pagado` (el QR de Pey admite varios pagos hasta que expira) es `duplicado`: queda una `AlertaPago` para devolverlo y no cuenta para R6. Pago sobre un cobro `expirado`/`cancelado`/`error` ver Modelo.
+  `servicio.registrarPago(cobroId, eventoId, { montoCentavos?, comisionCentavos? })` → `{ resultado: "aplicado" | "repetido" | "duplicado" | "no_encontrado" | "monto_distinto", mesaCerrada: boolean }`. `eventoId` es la llave de idempotencia del pago: `tx:<transactionId>` de Pey (la misma para el webhook y para la conciliación por consulta) o, si el evento no trae `transactionId`, el `webhook-id`; se guarda en `eventos_webhook` y un `eventoId` repetido devuelve `repetido` sin tocar nada. Si `montoCentavos` no coincide con el cobro, no se marca pagado (`monto_distinto`) y queda una `AlertaPago`. Un pago con otro `eventoId` sobre un cobro ya `pagado` (el QR de Pey admite varios pagos hasta que expira) es `duplicado`: queda una `AlertaPago` para devolverlo y no cuenta para R6. Pago sobre un cobro `expirado`/`cancelado`/`error` ver Modelo.
   `servicio.registrarFallo(cobroId, eventoId, "expirado" | "error" | "cancelado")` para avisos de Pey del mismo tipo.
 - Se obtiene el servicio por `crearApp(db, { puerto, panelToken, extensiones: [(app, servicio) => …] })`; las extensiones se registran encapsuladas (ahí va la ruta del webhook, con su propio parser de cuerpo crudo para verificar `webhook-signature`).
 
@@ -249,3 +260,4 @@ Si el cobro de Carla vence a los 10 min: `cobro_expirado`; Ana llama `POST …/c
 | v1.5 | 2026-12-15 | Sin cambios de rutas ni objetos. **Llave de pago:** el webhook de Pey ahora usa `tx:<transactionId>` como `eventoId` de `registrarPago` (antes el `webhook-id`; sin `transactionId` sigue el `webhook-id`). **Conciliación por consulta:** `servicio.cobrosAConciliar()` y `src/pey/conciliacion.ts` consultan `GET /transaction/codi/qr/{id}` cada `PEY_CONSULTA_CADA_SEG` s (15 por omisión, 0 la apaga, solo modo real) y aplican los pagos `PAID` con la misma llave, así el mismo pago por webhook y por consulta no genera `AlertaPago` `duplicado`. Panel del mesero (solo UI): muestra el Total, sin propinas. |
 | v1.6 | 2026-12-15 | Rutas nuevas 🔒: `POST /api/mesas/:mesa/pagada-tradicional` (el mesero cobró todo lo que falta, con `metodo`) y `DELETE /api/mesas/:mesa` (solo sin pagos reales de Pey). Errores nuevos: `mesa_sin_comensales`, `mesa_con_pagos_reales`. Evento SSE `mesa_eliminada`. Sin cambios de esquema (sigue `user_version` 3). Panel: botones "Marcar mesa como pagada" y "Eliminar mesa"; app del comensal: "Esta mesa ya no existe". |
 | v1.7 | 2026-12-15 | Cobro por link de pago de Pey (`POST /payment-link/create`) como medio por omisión (`PEY_MEDIO=link\|qr`, `MESA_URL_PUBLICA`). `CobroPropio.enlace` trae la URL https de pago y `qr` es null; un cobro usa un solo medio. El webhook `payment_link.status_updated` con `status: PAID` llama a `registrarPago` con `tx:<transactionId>` (PROCESSING y PARTIAL se ignoran); la conciliación consulta `GET /payment-link/{id}` para cobros con `enlace`. Nuevo: error `502 pey_no_disponible` con el mensaje "Falta configurar la URL pública de Mesa…" si falta `MESA_URL_PUBLICA`. El link no expira ni se cancela en Pey: R7 sigue por el reloj de Mesa y el pago posterior es pago tardío. Sin cambios de esquema (sigue `user_version` 3). |
+| v1.8 | 2026-12-15 | Cobro por push CoDi de Pey (`POST /codi/pn`) como medio por omisión (`PEY_MEDIO=pn\|link\|qr`; `MESA_URL_PUBLICA` ya no es obligatoria con `pn`). Nuevo: `celular` en `listo`, `cubrir` y la ruta `reenviar`; `GET /api/mesas/:mesa` trae `requiereCelular`; `CobroPropio.medio` y `celularFinal` (solo últimos 4 dígitos; el número completo no se guarda ni se registra); `Cobro.comisionCentavos` (comisión de Pey en enlaces, solo informativa). Errores nuevos: `celular_requerido` (400), `celular_rechazado` (422), `cobro_vigente` (409). El webhook `codi.pn.payment_received` ubica el cobro por `metadata.externalMetadata.cobroId` o por `transactionId` = `pey_id`; la conciliación consulta `GET /transaction/{id}`. Esquema: `user_version` 4 (aditiva: `medio`, `codi_id`, `celular_final`, `comision_centavos`; conserva los datos y los cobros por enlace existentes se siguen conciliando). |

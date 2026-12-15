@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   pantalla, tarjetaPlatillo, progreso, tarjetasCubrir, estadoDeComensal, leerPesos, bpsParaPropina, datosDePago, retornoDePago,
-  errorParaMostrar, nombresEnLista, cobrosPorPagar, detalleParte, segundosPara, pesos, avisoParaTodaLaMesa,
+  errorParaMostrar, celularValido, nombresEnLista, cobrosPorPagar, detalleParte, segundosPara, pesos, avisoParaTodaLaMesa,
 } from "./estado.js";
 import { qrMatriz, qrTrazo } from "./qr.js";
 
@@ -173,4 +173,17 @@ test("link de pago: datosDePago da enlace https y sin QR; retornoDePago reconoce
   assert.equal(retornoDePago("?pago=otro"), null);
   assert.equal(retornoDePago(""), null);
   assert.equal(retornoDePago(undefined), null);
+});
+
+test("celularValido: 10 dígitos con o sin separadores; todo lo demás es null", () => {
+  assert.equal(celularValido("5500000000"), "5500000000");
+  assert.equal(celularValido(" 55 0000-0000 "), "5500000000");
+  assert.equal(celularValido("(55) 0000.0000"), "5500000000");
+  for (const malo of ["", "12345", "55000000001", "+525500000000", "55000000ab", null, undefined]) assert.equal(celularValido(malo), null, String(malo));
+});
+
+test("errorParaMostrar: celular requerido, rechazado y solicitud vigente", () => {
+  assert.equal(errorParaMostrar({ codigo: "celular_requerido" }).titulo, "Falta tu celular");
+  assert.match(errorParaMostrar({ codigo: "celular_rechazado" }).texto, /otro número/);
+  assert.equal(errorParaMostrar({ codigo: "cobro_vigente" }).titulo, "Tu solicitud sigue vigente");
 });
