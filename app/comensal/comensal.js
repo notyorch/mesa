@@ -11,7 +11,7 @@ const $ = (c) => (window.Mesa ? window.Mesa.dineroDeCentavos(c) : pesos(c));
 const mesaId = decodeURIComponent(location.pathname.split("/").filter(Boolean).pop() ?? "");
 const claveId = `mesa:comensal:${mesaId}`;
 const EVENTOS = ["conectado", "comensal_unido", "reclamo_cambiado", "articulo_cambiado", "propina_cambiada", "listo", "comensal_desbloqueado",
-  "cobro_creado", "cobro_pagado", "cobro_expirado", "cobro_cancelado", "cobro_error", "faltante_cubierto", "mesa_cerrada"];
+  "cobro_creado", "cobro_pagado", "cobro_expirado", "cobro_cancelado", "cobro_error", "faltante_cubierto", "mesa_cerrada", "mesa_eliminada"];
 
 const st = { yoId: leerId(), datos: null, vista: null, ui: { paso: "eligiendo", red: "ok", otra: null, otraError: null, cuentaCambio: false }, errorMesa: null, errores: {}, ocupado: new Set(), pantallaPrev: null, listoPrev: false, pidiendo: false, repetir: false };
 let limpiezas = [];

@@ -118,3 +118,25 @@ Cortos, en pasado, sin acción obligatoria; desaparecen solos a los 4 segundos, 
 | Insignias de mesa | "Abierta", "Pagando", "Cerrada" |
 | Detalle de la fila | "3 comensales · Pagado $203.50 · Falta $379.50" (cerrada: "3 comensales · Pagado $583.00") |
 | Botón de la fila | "Abrir" (nombre accesible: "Abrir Mesa 4") |
+
+## Panel del mesero: marcar mesa como pagada y eliminar mesa (API v1.6)
+
+| Dónde | Texto |
+|---|---|
+| Botón en la cuenta | "Marcar mesa como pagada" |
+| Ayuda bajo el botón | "Si ya cobraste lo que falta en efectivo o con tarjeta, regístralo aquí." |
+| Diálogo, título | "Marcar mesa como pagada" |
+| Diálogo, monto | "Se registran $X como cobrados de forma tradicional." |
+| Diálogo, aviso | "Ese dinero no pasa por CoDi. Confírmalo solo cuando ya lo tengas." |
+| Diálogo, método (grupo de opciones) | "Cómo cobraste": "Efectivo", "Tarjeta" |
+| Diálogo, confirmar / cancelar | "Ya cobré $X" / "Cancelar" |
+| Aviso al registrar | "La mesa quedó pagada." |
+| Error: mesa ya cerrada | "Esta mesa ya se cerró." |
+| Error: sin comensales | "Esta mesa todavía no tiene comensales." |
+| Botón en la cuenta y en cada fila de mesas recientes | "Eliminar mesa" / "Eliminar" (nombre accesible: "Eliminar Mesa 4") |
+| Diálogo de eliminar, título | "¿Eliminar esta mesa?" |
+| Diálogo de eliminar, texto | "Se borra Mesa 4 con sus platillos, comensales y cobros. No se puede deshacer." |
+| Diálogo de eliminar, confirmar / cancelar | "Sí, eliminar mesa" / "Cancelar" |
+| Aviso al eliminar | "Eliminaste Mesa 4." |
+| Error: pagos reales de Pey | "Esta mesa tiene pagos reales de Pey y se conserva como registro." |
+| Comensal, mesa eliminada (sustituye el título de "Mesa no encontrada") | "Esta mesa ya no existe" / "Pídele al mesero el QR de tu mesa." |

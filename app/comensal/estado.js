@@ -172,7 +172,7 @@ export function errorParaMostrar(err) {
   if (cod === "seleccion_bloqueada") return t("Tu selección está bloqueada", "Ya generaste tu cobro. Si necesitas cambiar algo, cancela tu cobro y genera otro.");
   if (cod === "pey_no_disponible") return t("No pudimos generar tu cobro", "No se te cobró nada. Intenta de nuevo en unos segundos.");
   if (cod === "mesa_cerrada") return t("La mesa está cerrada", "Ya se pagó la cuenta completa. Gracias por comer en grupo.");
-  if (cod === "no_encontrado") return t("Esta mesa ya no está abierta", "Pídele al mesero el QR de tu mesa.");
+  if (cod === "no_encontrado") return t("Esta mesa ya no existe", "Pídele al mesero el QR de tu mesa.");
   if (cod === "cobro_pagado_bloquea") return t("No se pudo cambiar", "Alguien de la mesa ya pagó y ese cambio movería su monto. No se te cobró nada.");
   if (cod === "cuenta_cambio") return t("La cuenta cambió", "No se te cobró nada. Revisa tu total y toca Listo otra vez.");
   if (cod === "faltante_invalido") return t("Esa parte ya se cubrió", "Alguien más la cubrió o el mesero la cobró. No se te cobró nada.");

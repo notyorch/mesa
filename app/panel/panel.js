@@ -53,6 +53,89 @@ function boton(texto, { variante = "secundario", nombreIcono, onclick, type = "b
   return b;
 }
 
+/** Diálogo modal de confirmación. `hijos(cerrar)` arma el contenido; se quita del documento al cerrarse. */
+function dialogoConfirmar(titulo, hijos) {
+  const d = h("dialog", { class: "dialogo-qr", "aria-labelledby": "titulo-dialogo" });
+  const cerrar = () => d.close();
+  d.append(h("h2", { class: "mesero-titulo", id: "titulo-dialogo" }, titulo), ...hijos(cerrar));
+  d.addEventListener("close", () => d.remove());
+  d.addEventListener("click", (ev) => { if (ev.target === d) cerrar(); });
+  document.body.append(d);
+  pintarIconos(d);
+  d.showModal();
+  return d;
+}
+
+/** Elimina una mesa tras confirmar. `alEliminar` corre cuando el servidor ya la borró. */
+function confirmarEliminar(id, nombre, alEliminar) {
+  dialogoConfirmar("¿Eliminar esta mesa?", (cerrar) => {
+    const error = h("p", { class: "m-ayuda m-ayuda--error", role: "alert", hidden: true });
+    const si = boton("Sí, eliminar mesa", { variante: "primario", onclick: async () => {
+      try {
+        await ocupado(si, () => api("DELETE", `/mesas/${encodeURIComponent(id)}`));
+        cerrar();
+        aviso(`Eliminaste ${nombre}.`);
+        alEliminar();
+      } catch (e) {
+        if (e.codigo === "token_invalido") { cerrar(); return falloAccion(e); }
+        setTexto(error, e.message);
+        error.hidden = false;
+      }
+    } });
+    return [
+      h("p", { class: "mesero-cuerpo" }, `Se borra ${nombre} con sus platillos, comensales y cobros. No se puede deshacer.`),
+      error,
+      h("div", { class: "fila-botones" }, si, boton("Cancelar", { variante: "fantasma", onclick: cerrar })),
+    ];
+  });
+}
+
+/** Marca la mesa como pagada de forma tradicional tras confirmar monto y método. */
+function confirmarPagada(id, falta, alExito) {
+  dialogoConfirmar("Marcar mesa como pagada", (cerrar) => {
+    let metodo = null;
+    const error = h("p", { class: "m-ayuda m-ayuda--error", role: "alert", hidden: true });
+    const grupo = h("div", { role: "radiogroup", "aria-label": "Cómo cobraste", class: "grupo-chips" });
+    const opciones = [["efectivo", "Efectivo"], ["tarjeta", "Tarjeta"]];
+    const chips = opciones.map(([valor, texto], i) => {
+      const b = h("button", { class: "m-chip", type: "button", role: "radio", "aria-checked": "false", tabindex: i === 0 ? "0" : "-1" },
+        h("span", { class: "m-chip__marca", "data-icono": "check" }), icono(valor), texto);
+      b.addEventListener("click", () => elegir(valor));
+      b.addEventListener("keydown", (ev) => {
+        const paso = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[ev.key];
+        if (!paso) return;
+        ev.preventDefault();
+        elegir(opciones[(i + paso + opciones.length) % opciones.length][0], true);
+      });
+      return b;
+    });
+    function elegir(valor, enfocar) {
+      metodo = valor;
+      chips.forEach((b, i) => { const on = opciones[i][0] === valor; b.setAttribute("aria-checked", String(on)); b.tabIndex = on ? 0 : -1; if (on && enfocar) b.focus(); });
+      confirmar.disabled = false;
+    }
+    grupo.append(...chips);
+    const confirmar = boton(`Ya cobré ${pesos(falta)}`, { variante: "primario", disabled: true, onclick: async () => {
+      try {
+        await ocupado(confirmar, () => api("POST", `/mesas/${encodeURIComponent(id)}/pagada-tradicional`, { metodo }));
+        cerrar();
+        aviso("La mesa quedó pagada.");
+        alExito();
+      } catch (e) {
+        if (e.codigo === "token_invalido") { cerrar(); return falloAccion(e); }
+        setTexto(error, e.message);
+        error.hidden = false;
+      }
+    } });
+    return [
+      h("p", { class: "mesero-cuerpo" }, `Se registran ${pesos(falta)} como cobrados de forma tradicional.`),
+      h("p", { class: "m-ayuda" }, "Ese dinero no pasa por CoDi. Confírmalo solo cuando ya lo tengas."),
+      grupo, error,
+      h("div", { class: "fila-botones" }, confirmar, boton("Cancelar", { variante: "fantasma", onclick: cerrar })),
+    ];
+  });
+}
+
 /** Deshabilita un botón (aria-busy) mientras corre la acción. */
 async function ocupado(btn, accion) {
   btn.setAttribute("aria-busy", "true");
@@ -269,7 +352,8 @@ function listaRecientes() {
         const f = filaMesaReciente(m);
         const insignia = h("span", { class: `m-estado m-estado--${f.clase}` }, icono(f.icono), f.insignia);
         const abrir = boton("Abrir", { variante: "secundario", "aria-label": `Abrir ${f.nombre}`, onclick: () => { mesaId = f.id; iniciar(); } });
-        const fila = h("div", { class: "m-alerta reciente" }, h("div", {}, h("p", { class: "m-alerta__titulo" }, f.nombre), h("p", { class: "m-alerta__texto" }, f.detalle)), insignia, abrir);
+        const quitar = boton("Eliminar", { variante: "fantasma", "aria-label": `Eliminar ${f.nombre}`, onclick: () => confirmarEliminar(f.id, f.nombre, cargar) });
+        const fila = h("div", { class: "m-alerta reciente" }, h("div", {}, h("p", { class: "m-alerta__titulo" }, f.nombre), h("p", { class: "m-alerta__texto" }, f.detalle)), insignia, abrir, quitar);
         pintarIconos(fila);
         return fila;
       }));
@@ -465,9 +549,16 @@ function crearVista(opciones = {}) {
     }
   } });
   btnCerrar.classList.add("ancho-total");
+  const ayudaPagada = h("p", { class: "m-ayuda", id: "ayuda-pagada" }, "Si ya cobraste lo que falta en efectivo o con tarjeta, regístralo aquí.");
+  const btnPagada = boton("Marcar mesa como pagada", { variante: "secundario", "aria-describedby": "ayuda-pagada", onclick: () => {
+    if (ultimo) confirmarPagada(mesaId, resumen(ultimo).falta, () => refrescar());
+  } });
+  btnPagada.classList.add("ancho-total");
+  const btnEliminar = boton("Eliminar mesa", { variante: "fantasma", onclick: () => confirmarEliminar(mesaId, ultimo?.mesa.nombre ?? "esta mesa", () => { mesaId = ""; history.replaceState(null, "", "/panel"); pantallaAbrir(); }) });
+  btnEliminar.classList.add("ancho-total");
 
   const cuenta = h("section", { class: "cuenta", "aria-labelledby": "titulo-cuenta" },
-    h("h2", { id: "titulo-cuenta" }, "La cuenta"), listaArticulos, sinArticulos, sumas, formArticulo, ayudaCierre, btnCerrar);
+    h("h2", { id: "titulo-cuenta" }, "La cuenta"), listaArticulos, sinArticulos, sumas, formArticulo, ayudaCierre, btnCerrar, ayudaPagada, btnPagada, btnEliminar);
 
   const cuerpo = h("div", { class: "panel__cuerpo" },
     h("div", { class: "panel__col" }, bloqueProgreso, cerradaBanner, zonaAlertas, zonaReembolsos,
@@ -789,6 +880,8 @@ function crearVista(opciones = {}) {
     setTexto(sumTotal, pesos(d.cuenta.totalCentavos));
     formArticulo.hidden = r.cerrada;
     btnCerrar.disabled = !r.puedeCerrar;
+    btnPagada.hidden = ayudaPagada.hidden = r.cerrada;
+    btnPagada.disabled = r.falta <= 0 || d.comensales.length === 0;
     setTexto(btnCerrar.lastChild, r.cerrada ? "Mesa cerrada" : "Cerrar mesa");
     setTexto(ayudaCierre, r.cerrada ? "La cuenta quedó pagada." : r.completo ? "¡Todo pagado! Ya puedes cerrar la mesa." : `Se cierra al llegar al 100%. Falta ${pesos(r.falta)}.`);
   }

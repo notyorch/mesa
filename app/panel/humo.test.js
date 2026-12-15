@@ -154,3 +154,20 @@ test("pago tardío sobre un faltante cobrado a la manera tradicional: la mesa si
   d = (await llamar("GET", `/api/mesas/${mesa}`, undefined, "")).json;
   assert.ok(d.cobros[0].reembolsadoEn);
 });
+
+test("el panel usa las rutas de 'pagada' y 'eliminar', y el servidor las atiende", async () => {
+  const aqui = dirname(fileURLToPath(import.meta.url));
+  const js = readFileSync(join(aqui, "panel.js"), "utf8");
+  assert.ok(js.includes("/pagada-tradicional") && js.includes('"DELETE", `/mesas/${encodeURIComponent(id)}`'));
+  assert.ok(js.includes("Marcar mesa como pagada") && js.includes("Eliminar mesa"));
+  assert.ok(!/nadie adelanta|sin reembolsos/i.test(js));
+  const mesa = (await llamar("POST", "/api/mesas", { nombre: "Mesa humo" })).json.mesa.id;
+  const comensal = (await llamar("POST", `/api/mesas/${mesa}/comensales`, { nombre: "Ana" }, "")).json.comensal.id;
+  await llamar("POST", `/api/mesas/${mesa}/articulos`, { nombre: "Tacos", montoCentavos: 10000 });
+  const pagada = await llamar("POST", `/api/mesas/${mesa}/pagada-tradicional`, { metodo: "efectivo" });
+  assert.equal(pagada.status, 200);
+  assert.equal(pagada.json.mesaCerrada, true);
+  assert.ok(comensal);
+  assert.equal((await llamar("DELETE", `/api/mesas/${mesa}`)).status, 200);
+  assert.equal((await llamar("GET", `/api/mesas/${mesa}`, undefined, "")).status, 404);
+});

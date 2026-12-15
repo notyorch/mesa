@@ -1,4 +1,4 @@
-# API de Mesa · contrato congelado v1 (con cambios aditivos hasta v1.5)
+# API de Mesa · contrato congelado v1 (con cambios aditivos hasta v1.6)
 
 Contrato entre el backend (`src/api/`), las dos interfaces (`app/comensal/`, `app/panel/`) y el cliente de Pey (`src/pey/`). Reglas de negocio: `AGENTS.md` §3. Los cambios se anotan en el [registro de cambios](#registro-de-cambios) del final; no se cambia nada sin anotarlo.
 
@@ -28,6 +28,8 @@ Contrato entre el backend (`src/api/`), las dos interfaces (`app/comensal/`, `ap
 | 409 | `limite_alcanzado` | Máximo 200 artículos y 30 comensales por mesa |
 | 409 | `cuenta_cambio` | La cuenta cambió mientras se generaba el cobro; el cobro se canceló, toca "Listo" otra vez |
 | 409 | `mesa_no_cubierta` | `cerrar` sin cumplir R6 (trae `faltaCentavos`) |
+| 409 | `mesa_sin_comensales` | `pagada-tradicional` en una mesa sin comensales (v1.6) |
+| 409 | `mesa_con_pagos_reales` | `DELETE /api/mesas/:mesa` con un cobro `pagado` que pasó por Pey (v1.6) |
 | 409 | `faltante_invalido` | `cubrir`/`tradicional` sobre un cobro que no es faltante o ya está cubierto |
 | 409 | `reembolso_invalido` | `reembolsado` sobre un cobro que no tiene `requiereReembolso` (v1.3) |
 | 429 | `demasiadas_peticiones` | Más de 30 peticiones por minuto (por mesa, IP y ruta) a `listo`, `desbloquear` o `cubrir`, que llaman a Pey (v1.4). Configurable con `LIMITE_PETICIONES_POR_MINUTO` |
@@ -103,6 +105,12 @@ Petición: `{ "nombre"?: "…", "montoCentavos"?: 9500 }`. `200`: `{ "articulo":
 
 ### `POST /api/mesas/:mesa/cobros/:cobro/tradicional` · faltante cobrado a la manera tradicional (R7)
 Petición: `{ "metodo": "efectivo" | "tarjeta" }`. `:cobro` debe ser un faltante vigente (`expirado` o `error`) sin cobertura activa. `200`: `{ "faltante": {…}, "mesaCerrada": false }`. Errores: `faltante_invalido` (409: el cobro no es un faltante o ya está cubierto), `mesa_cerrada`. Evento SSE `faltante_cubierto` y, si completa el 100 %, `mesa_cerrada`.
+
+### `POST /api/mesas/:mesa/pagada-tradicional` · el mesero cobró todo lo que falta (v1.6)
+Petición: `{ "metodo": "efectivo" | "tarjeta" }` (otro valor: `400`). Para cada comensal cuya parte no está pagada ni cubierta (sin "Listo", cobro pendiente, vencido o con error) calcula su total (consumo más propina), lo bloquea ("Listo"), vence su cobro vivo si lo hay y registra su parte como cubierta de forma tradicional. Las partes ya `pagado` por CoDi no se tocan. Cada parte sin cobro vivo recibe un cobro `expirado` sin `peyId` (no hay dinero de Pey), con una cobertura `tradicional`; así `pagadoCentavos + faltaCentavos` sigue sumando la cuenta con propinas (R6), y después se corre el cierre R6 sin esperar `comensalesEsperados`. Pey no cancela cobros: si alguien paga después el QR vencido, queda como pago tardío con `requiereReembolso` y no cambia las cifras. `200`: `{ "mesaCerrada": true, "metodo", "registradoCentavos": 37950, "comensales": [{ "comensalId", "montoCentavos" }] }`. Errores: `mesa_cerrada` (409; repetirla no cambia nada), `mesa_sin_comensales` (409). Eventos SSE: `cobro_expirado` por cada cobro vencido, `faltante_cubierto` por comensal y `mesa_cerrada`.
+
+### `DELETE /api/mesas/:mesa` · eliminar mesa (v1.6)
+Sin cuerpo. Borra en una transacción la mesa con sus artículos, comensales, reclamos, cobros, coberturas, alertas y eventos de webhook. **Se conserva** (`409 mesa_con_pagos_reales`, "Esta mesa tiene pagos reales de Pey y se conserva como registro.") si algún cobro está `pagado` con `peyId`; una mesa cerrada de prueba, sembrada (`demo`) o pagada de forma tradicional sí se elimina. Los cobros pendientes se piden cancelar al puerto. `200`: `{ "ok": true }`; mesa inexistente: `404`. Evento SSE `mesa_eliminada` (los clientes que tenían la mesa abierta reciben `404` en su siguiente lectura; la app del comensal muestra "Esta mesa ya no existe"). Un webhook de Pey para un cobro borrado se registra como `no_encontrado`.
 
 ### `GET /api/panel/sesion` · validar el token (v1.3)
 Sin cuerpo. `200`: `{ "ok": true }` con token bueno; `401 token_invalido` o `503 panel_sin_configurar` como el resto de rutas 🔒. El panel lo usa al entrar, en lugar de adivinar con una escritura.
@@ -189,6 +197,7 @@ Server-Sent Events (`text/event-stream`), sin token. Cada mensaje: `id: <n>`, `e
 | `pago_monto_distinto` | igual que `pago_duplicado` (v1.4) |
 | `alerta_pago_resuelta` | `eventoId`, `cobroId`, `comensalId` (v1.4) |
 | `mesa_cerrada` | — |
+| `mesa_eliminada` | — (v1.6) |
 
 Los ocho primeros acordados son `comensal_unido`, `reclamo_cambiado`, `listo`, `cobro_creado`, `cobro_pagado`, `cobro_expirado`, `faltante_cubierto` y `mesa_cerrada`; el resto son avisos adicionales.
 
@@ -238,3 +247,4 @@ Si el cobro de Carla vence a los 10 min: `cobro_expirado`; Ana llama `POST …/c
 | v1.3 | 2026-12-12 | Aditivo, sin romper v1. **Corrección R6:** un pago tardío (`requiereReembolso`) sobre un faltante ya cubierto (cobro tradicional o cobro de otro comensal) ya no borra la cobertura: antes la mesa cerraba con `faltaCentavos` y `pagadoCentavos` incoherentes (por ejemplo falta $110 y pagado $0). Rutas nuevas 🔒: `GET /api/panel/sesion`, `GET /api/mesas`, `POST …/cobros/:cobro/reembolsado` (campo `reembolsadoEn` en `Cobro`, código `reembolso_invalido`, evento `reembolso_resuelto`). `PUT …/propina` acepta también `propinaCentavos` (uno de los dos); `comensal.propinaFijaCentavos`; el evento `propina_cambiada` suma `propinaCentavos`. Esquema SQLite a user_version 2 (migración automática de bases v1). |
 | v1.4 | 2026-12-12 | Aditivo, sin romper v1. **Pago duplicado:** otro pago (otro `webhook-id`) sobre un cobro ya pagado ya no se ignora: se guarda como `AlertaPago` `duplicado`, no cuenta para R6 y se avisa. **Monto distinto:** también deja `AlertaPago` (`monto_distinto`); el cobro sigue sin pagarse. Campo `alertasPago` en `GET /api/mesas/:mesa`; ruta 🔒 `POST …/alertas/:evento/resuelta`; eventos `pago_duplicado`, `pago_monto_distinto` y `alerta_pago_resuelta`. Código `429 demasiadas_peticiones` en `listo`, `desbloquear` y `cubrir`. Esquema SQLite a user_version 3 (tabla `alertas_pago`, migración automática). |
 | v1.5 | 2026-12-15 | Sin cambios de rutas ni objetos. **Llave de pago:** el webhook de Pey ahora usa `tx:<transactionId>` como `eventoId` de `registrarPago` (antes el `webhook-id`; sin `transactionId` sigue el `webhook-id`). **Conciliación por consulta:** `servicio.cobrosAConciliar()` y `src/pey/conciliacion.ts` consultan `GET /transaction/codi/qr/{id}` cada `PEY_CONSULTA_CADA_SEG` s (15 por omisión, 0 la apaga, solo modo real) y aplican los pagos `PAID` con la misma llave, así el mismo pago por webhook y por consulta no genera `AlertaPago` `duplicado`. Panel del mesero (solo UI): muestra el Total, sin propinas. |
+| v1.6 | 2026-12-15 | Rutas nuevas 🔒: `POST /api/mesas/:mesa/pagada-tradicional` (el mesero cobró todo lo que falta, con `metodo`) y `DELETE /api/mesas/:mesa` (solo sin pagos reales de Pey). Errores nuevos: `mesa_sin_comensales`, `mesa_con_pagos_reales`. Evento SSE `mesa_eliminada`. Sin cambios de esquema (sigue `user_version` 3). Panel: botones "Marcar mesa como pagada" y "Eliminar mesa"; app del comensal: "Esta mesa ya no existe". |
