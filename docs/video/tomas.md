@@ -1,51 +1,64 @@
-# Lista de tomas para la prueba interna del 13 dic (#18, #21)
+# Lista de tomas reales para la prueba (#18, #21)
 
-Apoya a `docs/video/guion.md`. Todo se graba en **producción**, con cobros CoDi reales de $1 o $2 que después se devuelven. Nada de dobles de prueba.
+Apoya a `docs/video/guion-blender.md` (guion vigente: animación en Blender, voz de Bella). El guion de three.js (`guion.md`) queda como respaldo. Esta lista se actualizó para el flujo de hoy: **cobro por push CoDi**, confirmación por webhook o consulta, cierre de mesa y recibo simbólico en PDF.
+
+Todo se graba en **producción**, con cobros CoDi reales de **$0.05 o $1** que después se devuelven. Nada de dobles de prueba ni de `PEY_MODO=doble`.
 
 ## Preparación
 
-- [ ] Mesa de prueba lista con 3 comensales y una cuenta chica. Una parte compartida entre dos y una parte "Para toda la mesa".
-- [ ] Dos celulares para comensales y una tablet o navegador para el mesero. Pantallas limpias: sin notificaciones personales, modo no molestar activado.
-- [ ] Grabación de pantalla en cada celular y en el panel. Voz en off se graba después, no en las tomas.
-- [ ] Orientación vertical para celulares, horizontal para el panel. Brillo alto.
-- [ ] Ocultar o desenfocar después: número de cuenta, nombre completo, saldos y notificaciones del banco.
-- [ ] Credenciales de Pey fuera de cuadro. Nunca abrir la consola, variables de entorno ni archivos `.env` en pantalla.
-- [ ] Formatos de consentimiento firmados antes de grabar (ver abajo).
-- [ ] Reloj de la mesa visible o anotar la hora de cada toma para sincronizar.
+- [ ] Mesa de prueba con 3 comensales (A, B, C) y una cuenta chica: un platillo compartido entre dos, uno «Para toda la mesa» y el consumo propio de cada uno. Montos de prueba de centavos o $1.
+- [ ] **Dispositivos:** panel del mesero en tablet o laptop (horizontal, pantalla completa); celular A (el que graba el flujo completo); celulares B y C; un celular o cámara externa para grabar la pantalla del banco si el banco bloquea la grabación [CONFIRMAR EN LA PRUEBA REAL].
+- [ ] Cada comensal con un celular cuyo banco tenga CoDi activo y la notificación push de solicitudes habilitada. Verificar con $0.05 antes de grabar.
+- [ ] Pantallas limpias: modo no molestar, sin notificaciones personales. Brillo alto. Celulares en vertical, panel en horizontal.
+- [ ] Grabación de pantalla en cada celular y en el panel. La voz en off se graba aparte (Bella).
+- [ ] **Privacidad:** no mostrar el celular completo (usar número de prueba o difuminar el campo), ni nombre completo, saldo, cuenta ni notificaciones del banco. Credenciales de Pey, `.env` y consola fuera de cuadro.
+- [ ] Consentimiento firmado por cada persona que salga, y por Bella (voz). Ver abajo.
+- [ ] Reloj visible o una hoja con la hora de cada toma, para sincronizar.
+
+## Orden de grabación (una sola corrida continua, y luego repeticiones)
+
+1. Corrida completa de principio a fin, con todos los dispositivos grabando a la vez (T1 → T12). Es la que garantiza que lo que se ve sea real y consistente.
+2. Repetir las tomas marcadas con ★ (las dependen del pago real), con otra mesa y montos de $0.05.
+3. Tomas de marca (T15), recibo (T13, T14) y cierre (T16, T17) al final.
 
 ## Tomas
 
-Cada toma dice qué escena del guion cubre. Grabar cada una al menos dos veces. Las que dependen del cobro real quedan marcadas [PENDIENTE DE DEMO REAL] hasta que se confirme que funcionan.
-
 | # | Toma | Escena | Dispositivo | Qué debe verse | Duración útil |
 |---|---|---|---|---|---|
-| T1 | Mesero abre la mesa y captura la cuenta | 4.1 | Panel | Abrir mesa, capturar, QR, "Falta" con el total | 15 s |
-| T2 | Escaneo del QR | 4.2 | Celular A | Cámara escaneando el QR de la pantalla del mesero, "¡Hola! Estás en la Mesa …" | 8 s |
-| T3 | Reclamar platillos | 4.2 | Celular A | Tocar lo propio, compartir un platillo con otra persona, "Para toda la mesa" | 20 s |
-| T4 | Segundo comensal reclamando | 4.2 | Celular B | Reclama el platillo compartido; se ve la parte de cada quien | 15 s |
-| T5 | Revisar total y propina | 4.3 | Celular A | "Tu total", subtotal, propina del 10%, editar y volver, total final | 15 s |
-| T6 | Generar cobro | 4.3 | Celular A | "Listo, generar mi cobro" y el cobro generado por Mesa (QR, notificación o enlace) [PENDIENTE DE DEMO REAL] | 12 s |
-| T7 | Pago en el banco | 4.4 | Celular A | Llega el cobro, se abre el banco, se confirma. Cuidar datos personales [PENDIENTE DE DEMO REAL] | 20 s |
-| T8 | Reacción del comensal | 4.5 | Celular A | "¡Listo, pagaste tu parte!" con el limón y la palomita [PENDIENTE DE DEMO REAL] | 8 s |
-| T9 | Reacción del panel (misma toma de tiempo que T8) | 4.5 | Panel | La persona pasa a "Pagado" y baja "Falta $X" [PENDIENTE DE DEMO REAL] | 15 s |
-| T10 | Evidencia del webhook | 4.5 | Panel o pantalla del servidor | Registro del evento de estatus recibido, sin llaves ni datos sensibles. Si el registro no es legible, usar un rótulo | 10 s |
-| T11 | Pagos restantes | 4.6 | Celular B y C, panel | Los demás pagan; el panel va bajando a "Falta $0.00" [PENDIENTE DE DEMO REAL] | 30 s |
-| T12 | Cierre de mesa | 4.6 | Panel y celulares | "Cubierta al 100%", "Cerrar mesa", "Mesa cerrada · $… pagados", "¡La mesa quedó pagada! Gracias." [PENDIENTE DE DEMO REAL] | 15 s |
-| T13 | Plano general de la mesa | 6 | Cámara externa | La gente con celulares en mano, sin rostros si no hay consentimiento (opcional) | 10 s |
-| T14 | Pantalla de la demo pública | 6 | Navegador | La URL pública abierta sin sesión iniciada | 6 s |
+| T1 | Mesero abre la mesa y captura la cuenta | 4.1 | Panel | Abrir mesa, capturar artículos, QR de la mesa, «Falta» con el total | 15 s |
+| T2 | Escaneo del QR | 4.2 | Celular A | La cámara escanea el QR del panel y abre «¡Hola! Estás en la Mesa …» | 8 s |
+| T3 | Reclamar platillos | 4.2 | Celular A | Tocar lo propio, compartir un platillo con B, «Para toda la mesa» | 15 s |
+| T4 | Segundo comensal reclamando | 4.2 | Celular B | Reclama el platillo compartido; se ve la parte de cada quien | 10 s |
+| T5 | Revisar total y propina | 4.3 | Celular A | «Tu total»: subtotal, propina del 10 %, editar y volver, total | 15 s |
+| T6 ★ | «Listo» y celular | 4.3 | Celular A | «Listo, generar mi cobro», campo «Tu celular (10 dígitos)» con número de prueba o difuminado, y el envío | 12 s |
+| T7 ★ | Pantalla de espera | 4.4 | Celular A | «Abre la app de tu banco y acepta la solicitud de $X» con el monto exacto y la cuenta regresiva `m:ss` | 8 s |
+| T8 ★ | Solicitud push en el banco | 4.4 | Celular A (o segunda cámara) | Llega la solicitud de CoDi a la app del banco, se abre y se acepta. Sin datos personales | 20 s |
+| T9 ★ | Reacción del comensal | 4.5 | Celular A | «¡Listo, pagaste tu parte!» con el limón y la palomita | 8 s |
+| T10 ★ | Reacción del panel (misma hora que T9) | 4.5 | Panel | A pasa a «Pagado» y baja «Falta $X» | 12 s |
+| T11 | Evidencia de la confirmación | 4.5 | Panel o registro del servidor | Registro del evento recibido, sin llaves ni datos sensibles. Anotar si llegó por webhook (`codi.pn.payment_received`) o por consulta [CONFIRMAR EN LA PRUEBA REAL]. Si el registro no se lee, se usa un rótulo | 10 s |
+| T12 ★ | Pagos restantes | 4.6 | Celulares B y C, panel | B y C aceptan su solicitud; el panel baja a «Falta $0.00» | 25 s |
+| T13 ★ | Cierre de mesa | 4.6 | Panel y celular A | «Cubierta al 100 %», «Cerrar mesa», «Mesa cerrada · $… pagados», «¡La mesa quedó pagada! Gracias.» | 12 s |
+| T14 ★ | Recibo simbólico | 4.6 | Celular A | La animación de ticket impreso en pantalla y el guardado en PDF; se ve el archivo [CONFIRMAR EN LA PRUEBA REAL: que funcione en el celular usado]. Es un recibo simbólico, no una factura | 15 s |
+| T15 | Marca de ejemplo | 4.7 | Pantalla de una copia de Mesa | La misma pantalla con la marca de Mesa y luego con la de un restaurante ficticio (nombre, logo, paleta, tipografía). Rótulo «Ejemplo: restaurante ficticio» [CONFIRMAR CUANDO ESTÉ LA MARCA DE EJEMPLO] | 20 s |
+| T16 | Plano general de la mesa | 6 | Cámara externa | La gente con celulares, sin rostros si no hay consentimiento (opcional) | 10 s |
+| T17 | Pantalla de la demo pública | 6 | Navegador | La URL pública abierta sin sesión iniciada | 6 s |
+
+Duración útil total de la demo real en el video: 118 s (4.1 a 4.7). Se graban más segundos para poder editar.
 
 ### Tomas de respaldo
 
-- [ ] B1. Un pago fallido o rechazado, con el texto calmado de la interfaz. Solo se usa si ocurre de forma natural; no se provoca para el video.
-- [ ] B2. Cobro vencido y regla del faltante (R7), solo si Pey permite cancelar o vencer un cobro y la función quedó lista. Si no, no se graba.
-- [ ] B3. Cada pantalla en tiempo real con el reloj de la cuenta regresiva `m:ss`.
+- [ ] B1. Pago fallido o solicitud vencida, con el texto calmado de la interfaz («Tu solicitud venció»). Solo si pasa de forma natural; no se provoca para el video.
+- [ ] B2. Cobro vencido y regla del faltante (R7), solo si funciona de punta a punta. Si no, no se graba ni se menciona.
+- [ ] B3. Cuenta regresiva `m:ss` en pantalla.
+- [ ] B4. Si el banco bloquea la grabación de pantalla, grabar el celular con una segunda cámara (T8), sin enseñar datos personales.
 
 ### Reglas de grabación
 
 - No simular ningún paso. Si un pago falla, repetir la toma completa; no editar para parecer que funcionó.
 - Grabar con los montos reales de la prueba. No cambiar cifras en la edición.
-- Anotar en una hoja la hora de cada toma y quién la hizo, para la declaración de componentes y para ubicarlas al editar.
-- Devolver los $1 o $2 a quien los puso. Registrar la devolución fuera del repositorio.
+- Anotar la hora de cada toma y quién la hizo, para ubicarlas al editar y para la declaración de componentes.
+- Devolver los $0.05 o $1 a quien los puso. Registrar la devolución fuera del repositorio.
+- Si la app del banco muestra marcas ajenas, déjalas fuera de foco o recórtalas en lo posible. No las resaltes.
 
 ## Formato de consentimiento (reglamento §9.5)
 
@@ -95,7 +108,8 @@ Fecha: ______________________________
 ## Verificación antes de editar
 
 - [ ] Todas las personas que salen tienen su hoja firmada.
-- [ ] Las tomas marcadas [PENDIENTE DE DEMO REAL] se grabaron con el cobro real, y se quitó la marca en `guion.md`.
+- [ ] Las tomas marcadas [CONFIRMAR EN LA PRUEBA REAL] se grabaron con el cobro real, y se quitó la marca en `guion-blender.md`.
 - [ ] Ningún cuadro muestra llaves, `.env`, tokens o datos bancarios.
 - [ ] Los montos de la grabación coinciden con la prueba.
-- [ ] Se grabaron al menos dos versiones de T6, T7, T8, T9 y T12.
+- [ ] La toma T15 (marca de ejemplo) se grabó con la marca ya lista y se rotuló como restaurante ficticio.
+- [ ] Se grabaron al menos dos versiones de T6, T8, T9, T10, T13 y T14.

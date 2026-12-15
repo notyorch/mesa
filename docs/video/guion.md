@@ -1,5 +1,8 @@
 # Guion del video de 3 minutos (#18)
 
+> **Nota (15 dic 2026): guion de respaldo.** La animación ya no será en three.js: Jorge la hace en Blender y Bella graba la voz. El guion vigente es [`guion-blender.md`](guion-blender.md) (voz en [`voz-bella.md`](voz-bella.md), técnica en [`blender-escenas.md`](blender-escenas.md)). Este archivo se conserva solo como respaldo; su demo describe el cobro por QR, no el push CoDi de hoy.
+
+
 Borrador para aprobación de Jorge. Responsable de producción: Isa. Fuentes: `AGENTS.md` (§1, §2, §3.4, §8), `diseno/README.md` (secciones 1, 6 y "Para Isa") y [reglamento](https://hackatonmexico.com/reglas).
 
 **Duración total: 2:50** (10 s de margen bajo el límite de 3:00).
