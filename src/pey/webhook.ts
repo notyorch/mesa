@@ -8,6 +8,10 @@ import type { FastifyInstance } from "fastify";
 import type { Servicio } from "../api/servicio.ts";
 import { mxnACentavos } from "./cliente.ts";
 
+/** Llave de idempotencia de un pago: `tx:<transactionId>` (docs/pey.md §8c); sin transactionId, el `webhook-id`. */
+export const claveDePago = (transactionId: unknown, respaldo: string): string =>
+  typeof transactionId === "string" && transactionId ? `tx:${transactionId.slice(0, 80)}` : respaldo;
+
 export const TOLERANCIA_SEG = 5 * 60;
 
 /** Secreto de Standard Webhooks: "whsec_<base64>". Sin prefijo se decodifica igual como base64 (como el SDK de JS). */
@@ -117,7 +121,8 @@ export function rutaWebhookPey(op: OpcionesWebhook) {
         return res.code(200).send({ ok: true, resultado: "sin_monto" });
       }
 
-      const r = servicio.registrarPago(cobroId, id!, { montoCentavos: mxnACentavos(ev.amount) });
+      // Misma llave que la conciliación por consulta (src/pey/conciliacion.ts): el pago se aplica una sola vez venga por donde venga.
+      const r = servicio.registrarPago(cobroId, claveDePago(ev.transactionId, id!), { montoCentavos: mxnACentavos(ev.amount) });
       // Un pago que no cuadra no cierra la mesa: queda para revisión del mesero/Jorge. Se responde 2xx igual (Pey no documenta reintentos).
       log(`Webhook de Pey ${id}: ${tipo} cobro ${cobroId} → ${r.resultado}${r.mesaCerrada ? " (mesa cerrada)" : ""}.`);
       return res.code(200).send({ ok: true, resultado: r.resultado, mesaCerrada: r.mesaCerrada });

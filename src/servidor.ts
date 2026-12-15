@@ -4,6 +4,7 @@ import { abrirDb, sembrarPrueba } from "./db.ts";
 import { crearApp } from "./app.ts";
 import { configurarPey } from "./pey/config.ts";
 import { iniciarRelojExpiracion } from "./pey/reloj.ts";
+import { iniciarConciliacion } from "./pey/conciliacion.ts";
 
 const puerto = Number(process.env.PORT ?? 3000);
 const host = process.env.HOST ?? "127.0.0.1";
@@ -29,6 +30,11 @@ const limitePorMinuto = Number(process.env.LIMITE_PETICIONES_POR_MINUTO) || unde
 const app = crearApp(db, { panelToken, limitePorMinuto, puerto: pey.puerto, extensiones: pey.extensiones });
 // R7: al arrancar y cada 30 s vence lo que lleva más de 10 minutos pendiente.
 iniciarRelojExpiracion(app.servicio);
+// Respaldo del webhook: consulta a Pey los cobros pendientes cada PEY_CONSULTA_CADA_SEG (15 por omisión; 0 la apaga).
+if (pey.conciliacion) {
+  iniciarConciliacion({ servicio: app.servicio, cliente: pey.conciliacion.cliente, cadaSeg: pey.conciliacion.cadaSeg, cadaMs: pey.conciliacion.cadaSeg * 1000 });
+  console.log(`Conciliación por consulta cada ${pey.conciliacion.cadaSeg} s.`);
+}
 
 await app.listen({ port: puerto, host });
 console.log(`Mesa lista en http://${host}:${puerto}  (comensal: /m/demo · mesero: /panel)`);

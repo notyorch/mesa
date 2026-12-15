@@ -267,11 +267,27 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
     });
   }
 
+  /**
+   * Cobros que la conciliación por consulta (src/pey/conciliacion.ts) debe preguntarle a Pey: pendientes, y vencidos
+   * hace menos de `vencidosMs` (pago tardío). Solo con `pey_id` y de mesas abiertas; los pagados no se consultan.
+   */
+  function cobrosAConciliar(vencidosMs = 3_600_000): { cobroId: string; peyId: string; estado: EstadoCobro }[] {
+    const corte = new Date(reloj().getTime() - vencidosMs).toISOString();
+    return db
+      .prepare(
+        `SELECT c.id AS cobroId, c.pey_id AS peyId, c.estado AS estado FROM cobros c JOIN mesas m ON m.id = c.mesa_id
+         WHERE c.pey_id IS NOT NULL AND m.estado <> 'cerrada' AND (c.estado = 'pendiente' OR (c.estado = 'expirado' AND c.expira_en IS NOT NULL AND c.expira_en > ?))
+         ORDER BY c.creado_en`,
+      )
+      .all(corte) as { cobroId: string; peyId: string; estado: EstadoCobro }[];
+  }
+
   // ---------- operaciones ----------
 
   return {
     bus,
     expirarVencidos,
+    cobrosAConciliar,
 
     existeMesa: (id: string) => leerMesa(db, id) !== null,
 

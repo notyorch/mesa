@@ -6,6 +6,8 @@ import type { Servicio } from "../api/servicio.ts";
 import { crearPuertoPey } from "./cliente.ts";
 import { crearPuertoDoble, rutaPagoDoble } from "./doble.ts";
 import { rutaWebhookPey } from "./webhook.ts";
+import type { ClientePey } from "./cliente.ts";
+import { leerConsultaCadaSeg } from "./conciliacion.ts";
 
 export type Entorno = Record<string, string | undefined>;
 
@@ -27,6 +29,8 @@ export type ConfigPey = {
   puerto: PuertoCobros;
   extensiones: ((app: FastifyInstance, servicio: Servicio) => void | Promise<void>)[];
   advertencias: string[];
+  /** Conciliación por consulta (solo modo real). `cadaSeg` 0 = apagada. */
+  conciliacion: { cliente: ClientePey; cadaSeg: number } | null;
 };
 
 export function configurarPey(env: Entorno, opciones: { buscarPorPeyId?: (peyId: string) => string | null } = {}): ConfigPey {
@@ -38,9 +42,11 @@ export function configurarPey(env: Entorno, opciones: { buscarPorPeyId?: (peyId:
   if (modo === "doble") {
     advertencias.push("PEY_MODO=doble: los cobros son SIMULADOS. No uses esto en la demo ni en producción.");
     const puerto = crearPuertoDoble();
-    return { modo, puerto, extensiones: [webhook, rutaPagoDoble(puerto)], advertencias };
+    return { modo, puerto, extensiones: [webhook, rutaPagoDoble(puerto)], advertencias, conciliacion: null };
   }
   if (!env.PEY_API_KEY) advertencias.push("PEY_API_KEY no está definido: crear cobros fallará (502 al comensal).");
   const puerto = crearPuertoPey({ apiKey: env.PEY_API_KEY, baseUrl: env.PEY_BASE_URL || undefined });
-  return { modo, puerto, extensiones: [webhook], advertencias };
+  const cadaSeg = leerConsultaCadaSeg(env.PEY_CONSULTA_CADA_SEG);
+  if (cadaSeg === 0) advertencias.push("PEY_CONSULTA_CADA_SEG=0: la conciliación por consulta está apagada; solo el webhook registra pagos.");
+  return { modo, puerto, extensiones: [webhook], advertencias, conciliacion: env.PEY_API_KEY && cadaSeg > 0 ? { cliente: puerto.cliente, cadaSeg } : null };
 }
