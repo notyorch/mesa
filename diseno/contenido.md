@@ -98,6 +98,7 @@ Cada error dice **qué pasó, si se cobró dinero y qué hacer**, en ese orden. 
 | Monto inválido | — | "Escribe un monto válido, por ejemplo 25.50." | — |
 | Propina negativa | — | "La propina no puede ser menor a $0.00." | — |
 | Mesa no encontrada (QR viejo) | "Esta mesa ya no está abierta" | "Pídele al mesero el QR de tu mesa." | — |
+| El mesero cerró la entrada y la persona es nueva | "La mesa ya no recibe más personas" | "El mesero cerró la entrada. Pídele que la abra si te falta unirte." | — |
 | Cobro tradicional no registrado (mesero) | "No se registró el cobro" | "Revisa tu conexión e intenta otra vez. La mesa sigue abierta." | "Reintentar" |
 
 ## Avisos (toasts)
