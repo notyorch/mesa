@@ -39,11 +39,24 @@ Todo se graba en **producción**, con cobros CoDi reales de **$0.05 o $1** que d
 | T12 ★ | Pagos restantes | 4.6 | Celulares B y C, panel | B y C aceptan su solicitud; el panel baja a «Falta $0.00» | 25 s |
 | T13 ★ | Cierre de mesa | 4.6 | Panel y celular A | «Cubierta al 100 %», «Cerrar mesa», «Mesa cerrada · $… pagados», «¡La mesa quedó pagada! Gracias.» | 12 s |
 | T14 ★ | Recibo simbólico | 4.6 | Celular A | La animación de ticket impreso en pantalla y el guardado en PDF; se ve el archivo [CONFIRMAR EN LA PRUEBA REAL: que funcione en el celular usado]. Es un recibo simbólico, no una factura | 15 s |
-| T15 | Marca de ejemplo | 4.7 | Pantalla de una copia de Mesa | La misma pantalla con la marca de Mesa y luego con la de un restaurante ficticio (nombre, logo, paleta, tipografía). Rótulo «Ejemplo: restaurante ficticio» [CONFIRMAR CUANDO ESTÉ LA MARCA DE EJEMPLO] | 20 s |
+| T15 | Marca de ejemplo (La Cigarra Zurda, ficticio) | 4.7 | Celular A y panel, de la copia con marca | Orden de grabación en la sección «T15» más abajo. La misma pantalla con la marca de Mesa y luego con la de La Cigarra Zurda (nombre, logo, terracota `#b23a1e`, letra DM Serif Display). Rótulo «Ejemplo: restaurante ficticio» | 20 s |
 | T16 | Plano general de la mesa | 6 | Cámara externa | La gente con celulares, sin rostros si no hay consentimiento (opcional) | 10 s |
 | T17 | Pantalla de la demo pública | 6 | Navegador | La URL pública abierta sin sesión iniciada | 6 s |
 
-Duración útil total de la demo real en el video: 118 s (4.1 a 4.7). Se graban más segundos para poder editar.
+Duración útil total de la demo real en el video: 113 s (4.1 a 4.7; la 4.7 queda en 7 s porque la complementan las escenas [BLENDER] 4.8 y 4.9). Se graban más segundos para poder editar.
+
+### T15. Marca de ejemplo (La Cigarra Zurda, restaurante ficticio)
+
+La marca ya existe: `marca/ejemplos/cigarra-zurda/marca.json` (rama `issue-35-white-label`), con terracota `#b23a1e`, fondo `#fbf3e6`, combinación `bistro` (DM Serif Display + Work Sans) y su logo. Sin pagos: es solo mirar pantallas, no se genera ningún cobro. La copia con marca corre en el puerto 3070 con `MESA_MARCA=marca/ejemplos/cigarra-zurda/marca.json`; la de Mesa por omisión es la URL pública.
+
+Grabar en este orden (celular vertical para el comensal; laptop o tablet para el panel):
+
+1. **Con la marca de Mesa:** abrir `https://lime-server.tailcfcf99.ts.net:8113/m/demo` (la pantalla del comensal; es la misma que en T2 a T5). 5 s quieto.
+2. **Con la marca de ejemplo, la misma pantalla:** abrir la misma ruta en la copia con `MESA_MARCA` de La Cigarra Zurda (puerto 3070, `/m/demo`, o la URL pública equivalente si Jorge la publica). Se ve el nombre «La Cigarra Zurda», el logo, el botón terracota y la letra distinta. 8 s quieto y 2 toques (reclamar un platillo) para que se vea que es el mismo flujo.
+3. **Panel con la marca:** `/panel` de la copia con marca (tema Noche: fondo `#1f130d`, primario `#f08a63`). 6 s.
+4. **Muestras de tipografía:** `https://lime-server.tailcfcf99.ts.net:8113/marca/muestras` (título, monto `$203.50` y botón de cada combinación con los colores de la marca activa; en la copia con marca se ven con la terracota). Un desplazamiento lento de arriba abajo, 6 s, y detenerse en `bistro`.
+
+Cuidados: rótulo «Ejemplo: restaurante ficticio» en edición; no grabar nunca la ruta del token del panel ni el campo de celular; si en una URL se ve un token, recortar. Para el corte de 4.7 se usan los pasos 1 y 2; los 3 y 4 son material extra para la edición. Las escenas [BLENDER] 4.8 y 4.9 no necesitan grabación.
 
 ### Tomas de respaldo
 
@@ -111,5 +124,5 @@ Fecha: ______________________________
 - [ ] Las tomas marcadas [CONFIRMAR EN LA PRUEBA REAL] se grabaron con el cobro real, y se quitó la marca en `guion-blender.md`.
 - [ ] Ningún cuadro muestra llaves, `.env`, tokens o datos bancarios.
 - [ ] Los montos de la grabación coinciden con la prueba.
-- [ ] La toma T15 (marca de ejemplo) se grabó con la marca ya lista y se rotuló como restaurante ficticio.
+- [ ] La toma T15 (marca de ejemplo) se grabó con La Cigarra Zurda ya lista (ver «T15») y se rotuló «Ejemplo: restaurante ficticio».
 - [ ] Se grabaron al menos dos versiones de T6, T8, T9, T10, T13 y T14.
