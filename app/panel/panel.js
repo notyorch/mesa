@@ -388,11 +388,9 @@ function crearVista(opciones = {}) {
   // --- cuenta ---
   const listaArticulos = h("div", { class: "cuenta__lista" });
   const sinArticulos = h("p", { class: "m-ayuda" }, "Aún no hay artículos. Agrega lo que pidió la mesa.");
-  const sumConsumo = h("span", { class: "m-monto" });
-  const sumPropinas = h("span", { class: "m-monto" });
   const sumTotal = h("span", { class: "m-monto" });
   const fila3 = (et, v) => h("div", { class: "cuenta__fila" }, h("span", {}, et), h("span"), v);
-  const sumas = h("div", { class: "cuenta__suma" }, fila3("Consumo", sumConsumo), fila3("Propinas", sumPropinas), fila3("Total", sumTotal));
+  const sumas = h("div", { class: "cuenta__suma" }, fila3("Total", sumTotal));
 
   // formulario de artículo (agregar o corregir)
   let editando = null;
@@ -788,8 +786,6 @@ function crearVista(opciones = {}) {
     for (const id of [...articulos.keys()]) if (!d.articulos.some((a) => a.id === id)) articulos.delete(id);
     sincronizar(listaArticulos, vistosArt);
     sinArticulos.hidden = d.articulos.length > 0;
-    setTexto(sumConsumo, pesos(d.articulos.reduce((s, a) => s + a.montoCentavos, 0)));
-    setTexto(sumPropinas, pesos(d.cuenta.propinaCentavos));
     setTexto(sumTotal, pesos(d.cuenta.totalCentavos));
     formArticulo.hidden = r.cerrada;
     btnCerrar.disabled = !r.puedeCerrar;

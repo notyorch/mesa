@@ -41,6 +41,7 @@ test("el código del panel no usa innerHTML, CDN ni consola, y no trae el token"
     assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(t), `${f}: HTML dinámico`);
     assert.ok(!/console\./.test(t), `${f}: consola`);
     assert.ok(!/https?:\/\/(?!www\.w3\.org)/.test(t), `${f}: URL externa`);
+    if (f === "panel.js") assert.ok(!/propina/i.test(t.replace(/"propina_cambiada"/g, "")), "el panel del mesero no muestra propina");
     assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(t.replace(/<meta[^>]*theme-color[^>]*>/, "")), `${f}: color literal`);
   }
 });
