@@ -299,7 +299,7 @@ async function vistaMenu() {
     const n = ++contador;
     const f = {
       id: p?.id ?? null, enCurso: false, repetir: false,
-      ultimo: p ? { nombre: p.nombre, precio: textoPrecio(p.precioCentavos, p.moneda), moneda: p.moneda, categoria: p.categoria, activo: p.activo } : { nombre: "", precio: "", moneda: "MXN", categoria: "", activo: true },
+      ultimo: p ? { nombre: p.nombre, precio: textoPrecio(p.precioCentavos, p.moneda ?? "MXN"), moneda: p.moneda ?? "MXN", categoria: p.categoria, activo: p.activo } : { nombre: "", precio: "", moneda: "MXN", categoria: "", activo: true },
     };
     const idEstado = `hoja-estado-${n}`;
     const inNombre = h("input", { class: "hoja__entrada", type: "text", maxlength: "80", autocomplete: "off", "data-col": "nombre", "aria-describedby": idEstado });
@@ -371,7 +371,7 @@ async function vistaMenu() {
         const r = await api(nueva ? "POST" : "PATCH", nueva ? "/restaurante/menu" : `/restaurante/menu/${encodeURIComponent(f.id)}`, cuerpoPeticion);
         const p = r.platillo;
         f.id = p.id;
-        f.ultimo = { nombre: p.nombre, precio: textoPrecio(p.precioCentavos, p.moneda), moneda: p.moneda, categoria: p.categoria, activo: p.activo };
+        f.ultimo = { nombre: p.nombre, precio: textoPrecio(p.precioCentavos, p.moneda ?? "MXN"), moneda: p.moneda ?? "MXN", categoria: p.categoria, activo: p.activo };
         // No se pisa lo que la persona ya está escribiendo en otra celda mientras se guardaba.
         for (const [col, c] of Object.entries(campos)) if (c !== document.activeElement) c.value = f.ultimo[col];
         etiquetar();
