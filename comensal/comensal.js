@@ -213,6 +213,16 @@
     pantallaEstado({ carga: true, titulo: "Poniendo la mesa…" });
   }
 
+  /* El mesero cerró la entrada (panel del mesero): los que ya estaban siguen, los nuevos no entran. */
+  function pantallaEntradaCerrada() {
+    app.setAttribute("aria-busy", "false");
+    pantallaEstado({
+      alerta: true, icono: "mesa",
+      titulo: "La mesa ya no recibe más personas",
+      texto: "El mesero cerró la entrada. Pídele que la abra si te falta unirte."
+    });
+  }
+
   function pantallaMesaCerrada() {
     app.setAttribute("aria-busy", "false");
     pantallaEstado({
@@ -281,6 +291,7 @@
         pantallaReclamar(idMesa, yo);
       }, function (e) {
         if (e.tipo === "red") { boton.removeAttribute("aria-busy"); boton.disabled = false; return; }
+        if (e.tipo === "entrada-cerrada") { pantallaEntradaCerrada(); return; }
         pantallaMesaCerrada();
       });
     });
