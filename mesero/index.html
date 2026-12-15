@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="es-MX" data-theme="noche">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#130b24">
+  <title>Mesa · Panel del mesero</title>
+  <link rel="stylesheet" href="../diseno/tokens.css">
+  <link rel="stylesheet" href="../diseno/bundle.css">
+  <script defer src="../diseno/bundle.js"></script>
+  <script defer src="vendor/qrcode-generator.js"></script>
+  <script defer src="mesero.js"></script>
+  <style>
+    body { margin: 0; background: var(--fondo); color: var(--tinta); font-family: var(--font-ui); }
+    .oculto { display: none !important; }
+    .app { max-width: var(--ancho-mesero); margin: 0 auto; min-height: 100vh; display: grid; grid-template-rows: auto 1fr; }
+    .app > .m-barra-red { margin: var(--espacio-3) var(--espacio-6) 0; }
+
+    .panel__barra { display: flex; align-items: center; gap: var(--espacio-4); flex-wrap: wrap; padding: var(--espacio-4) var(--espacio-6); border-bottom: 2px solid var(--linea-control); background: var(--superficie); }
+    .panel__barra h1 { margin: 0; }
+    .panel__barra .m-mesa__meta { margin-right: auto; }
+    .panel__cuerpo { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: var(--espacio-6); padding: var(--espacio-6); align-items: start; }
+    .cuenta { min-width: 0; box-sizing: border-box; }
+    .cuenta .m-campo, .cuenta .m-campo__caja { min-width: 0; }
+    .cuenta .m-campo__entrada { min-width: 0; width: 100%; }
+    .panel__col { display: grid; gap: var(--espacio-5); min-width: 0; }
+    .titulo-lista { margin: 0; font-family: var(--font-display); font-size: 26px; line-height: 30px; font-weight: 800; }
+    .boton-icono { padding: 0; width: var(--tactil-mesero); }
+
+    .cuenta { background: var(--superficie); border: 2px solid var(--linea-control); box-shadow: var(--sombra-2); border-radius: var(--radio-l); padding: var(--espacio-5); display: grid; gap: var(--espacio-3); }
+    .cuenta h2 { margin: 0; font-family: var(--font-display); font-size: 26px; line-height: 30px; font-weight: 800; }
+    .cuenta__fila { display: grid; grid-template-columns: 1fr auto auto auto; gap: var(--espacio-3); align-items: center; font-size: 18px; line-height: 26px; font-variant-numeric: tabular-nums; }
+    .cuenta__fila > :nth-child(3) { font-weight: 700; text-align: right; min-width: 88px; }
+    .cuenta__quitar { width: var(--tactil-minimo); min-height: var(--tactil-minimo); padding: 0; }
+    .cuenta__suma { border-top: 2px solid var(--linea-control); padding-top: var(--espacio-3); display: grid; gap: var(--espacio-1); }
+    .cuenta__suma .cuenta__fila:last-child { font-family: var(--font-display); font-size: 26px; line-height: 32px; font-weight: 800; }
+    .cuenta p { margin: 0; }
+    .captura { display: grid; gap: var(--espacio-3); border-top: 2px solid var(--linea-control); padding-top: var(--espacio-4); }
+    .captura h3 { margin: 0; font-family: var(--font-display); font-size: 22px; line-height: 28px; font-weight: 800; }
+    .qr-url { word-break: break-all; font-size: 14px; line-height: 20px; color: var(--tinta-suave); }
+    .inicio { max-width: 760px; margin: 0 auto; padding: var(--espacio-6); display: grid; gap: var(--espacio-5); width: 100%; box-sizing: border-box; }
+    .inicio h1 { margin: 0; }
+    .abrir { display: flex; gap: var(--espacio-3); align-items: end; flex-wrap: wrap; }
+    .abrir .m-campo { flex: 1 1 260px; }
+    .mesas { display: grid; gap: var(--espacio-4); }
+
+    @media (max-width: 1024px) {
+      .panel__cuerpo { grid-template-columns: 1fr; padding: var(--espacio-4); }
+      .panel__barra { padding: var(--espacio-4); }
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <div id="vista" aria-busy="true">
+      <div class="m-pantalla-estado" role="status">
+        <span class="m-giro" style="width:32px;height:32px;color:var(--primario)" aria-hidden="true"></span>
+        <p class="m-pantalla-estado__titulo">Poniendo la mesa…</p>
+      </div>
+    </div>
+  </div>
+  <div class="m-barra-red oculto" id="red" role="alert" style="position:fixed;left:var(--espacio-4);right:var(--espacio-4);bottom:var(--espacio-4)">
+    <span data-icono="sin-red"></span>
+    <span><strong>Sin conexión.</strong> Revisa tu internet. La mesa sigue abierta.</span>
+  </div>
+  <div class="m-avisos" id="avisos"></div>
+  <div class="m-oculto" role="status" id="anuncios"></div>
+  <noscript><p class="m-nota" style="padding:var(--espacio-5)">Necesitas activar JavaScript para usar el panel.</p></noscript>
+</body>
+</html>

@@ -30,11 +30,15 @@ const TIPOS = {
 /* ---------- API simulada, compartida por todos los celulares ---------- */
 const datos = require("./datos-prueba.js");
 const simulado = require("./backend-simulado.js");
+const rutasMesero = require("../mesero/rutas-mesero.js");
 const memoria = new Map();
-const backend = simulado.crearManejador({
+const almacen = {
   leer: function (id) { return memoria.has(id) ? JSON.parse(memoria.get(id)) : null; },
-  guardar: function (id, estado) { memoria.set(id, JSON.stringify(estado)); }
-}, datos);
+  guardar: function (id, estado) { memoria.set(id, JSON.stringify(estado)); },
+  ids: function () { return Array.from(memoria.keys()); }
+};
+/* El panel del mesero (mesero/) agrega sus rutas encima de las del comensal; las de Bella no cambian. */
+const backend = rutasMesero.crearManejador(almacen, datos, simulado.crearManejador(almacen, datos), { simular: true });
 
 function responderJson(res, status, cuerpo) {
   res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });

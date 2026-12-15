@@ -105,3 +105,46 @@ Cada error dice **qué pasó, si se cobró dinero y qué hacer**, en ese orden. 
 Cortos, en pasado, sin acción obligatoria; desaparecen solos a los 4 segundos, salvo los de error.
 
 - "Beto pagó su parte." · "Tu propina quedó en $20.00." · "Enlace copiado." · "Carla cambió su selección."
+
+## Panel del mesero: abrir la mesa y capturar la cuenta (#16, #17)
+
+Textos agregados por el panel del mesero. Mismo tono: claro y sobrio en lo que cobra.
+
+| Dónde | Texto |
+|---|---|
+| Inicio, título | "Mesas" |
+| Inicio, ayuda | "Abre una mesa para capturar la cuenta y compartir su QR." |
+| Campo de la mesa | Etiqueta "Número o nombre de la mesa" · botón "Abrir mesa" |
+| Campo de la mesa vacío | "Escribe el número de la mesa." |
+| Campo de la mesa inválido | "Usa solo letras, números y guion." |
+| Volver a las mesas | "Mesas" · "Ver las mesas" |
+| Cuenta sin platillos | "Todavía no hay platillos." |
+| Faltante, texto de la alerta | "Su cobro venció hace 2 min. Puedes cobrarlo en efectivo o tarjeta." (sin "otro comensal puede cubrirlo" hasta decidir #11) |
+| Lista de mesas vacía | "Todavía no hay mesas abiertas." |
+| Mesa en la lista | "3 comensales · cuenta $530.00" · botón "Ver mesa" |
+| Cuenta vacía (título y texto) | "La cuenta está vacía" · "Captura los platillos para que los comensales puedan reclamarlos." |
+| Sin comensales (título y texto) | "Esperando comensales" · "Muestra el QR de la mesa para que se unan." |
+| Captura, título | "Agregar a la cuenta" |
+| Captura, campos y botón | "Platillo" (ejemplo "Tacos") · "Monto" · "Agregar a la cuenta" |
+| Captura, errores | "Escribe el nombre del platillo." · "Escribe un monto válido, por ejemplo 25.50." |
+| Captura, error de red | "No se guardó. Revisa tu conexión e intenta otra vez." |
+| Cuenta bloqueada | "La cuenta ya no se puede cambiar: hay cobros generados." |
+| Quitar un platillo | "Quitar Tacos de la cuenta" (solo para lectores de pantalla) |
+| QR, título y texto | "QR de la mesa" · "Pide a los comensales que lo escaneen para unirse." |
+| QR, botones | "Copiar enlace" · "Ocultar QR" |
+| QR, solo en esta computadora | "Este enlace solo abre en esta computadora. Para que lo abran los celulares, el panel debe estar en una dirección pública." |
+| Entrada | "Cerrar la entrada" · "Abrir la entrada" · insignia "Entrada cerrada" |
+| Entrada, ayuda | "Nadie más podrá unirse a la mesa. Hazlo cuando ya estén todos, antes de que generen su cobro." |
+| Entrada, aviso | "Entrada cerrada." · "Entrada abierta." |
+| Cobros que no suman | "Los cobros no suman la cuenta. Alguien se unió después de que otros generaron su cobro." |
+| Comensal nuevo (aviso) | "Beto entró a la mesa." |
+| Sin conexión (mesero) | "Sin conexión. Revisa tu internet. La mesa sigue abierta." |
+| Cerrar sin cuenta | "Captura la cuenta para poder cerrar la mesa." |
+| Cerrar, error | "No se pudo cerrar la mesa. Revisa tu conexión." · "Reintentar" |
+| Cerrada, acción | "Abrir otra mesa" |
+| Faltante cobrado (aviso) | "Faltante de Carla cobrado en efectivo." |
+| Cobro vencido (aviso) | "El cobro de Carla venció. Falta $143.00 para cerrar la mesa." |
+| Mesa no encontrada (mesero) | "Esa mesa no existe" · "Revisa el número o abre una mesa nueva." |
+
+Solo para desarrollo (se muestran con `?dev=1`, nunca en la demo): "Simular pago" y "Vencer cobro". Simulan lo que hará el webhook de Pey (#9).
+
