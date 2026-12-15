@@ -65,6 +65,8 @@ Todas las respuestas llevan (`src/seguridad/cabeceras.ts`): `Content-Security-Po
 
 ## 6. Lista de verificación de despliegue
 
+**Atajo (0.1.0): el paquete instalable.** `instalador/` (se descarga del release como `mesa-instalador-<versión>.tar.gz`) cumple casi toda esta lista sin pasos manuales: `instalar.sh` genera `PANEL_TOKEN`, `RESTAURANTE_TOKEN` y `MESA_LLAVE_MAESTRA` con `openssl rand`, pide las claves de Pey sin eco, escribe `.env` con permiso 600, levanta Mesa sin publicar el 3000 detrás de Caddy (TLS automático, 80 y 443) y avisa si el DNS no apunta al servidor. Quedan por tu cuenta: el firewall (solo 80 y 443; SSH restringido), IMDSv2 en EC2, `respaldar.sh` programado y copiado fuera del servidor, y el respaldo aparte de la llave maestra. La verificación opcional del certificado (`docker compose --profile verificar-tls run --rm verificar-tls`) revisa cadena, nombre, fechas, TLS 1.2+ y 1.3, HSTS y que el certificado servido sea el mismo que Caddy guardó (detecta un certificado cambiado por un intermediario). Detalles en [`instalador/README.md`](../instalador/README.md).
+
 **Variables (en `.env` del servidor, nunca en git)**
 - [ ] `PANEL_TOKEN` y `RESTAURANTE_TOKEN`: distintos, de 24+ caracteres, generados (`openssl rand -base64 32`).
 - [ ] `PEY_API_KEY`, `PEY_WEBHOOK_SECRET` (el servidor avisa si faltan), `PEY_MODO=real` (o vacío).
@@ -93,7 +95,7 @@ Todas las respuestas llevan (`src/seguridad/cabeceras.ts`): `Content-Security-Po
 
 **Mantenimiento**
 - [ ] `npm audit` (incluye dev) sin vulnerabilidades al desplegar; actualiza la imagen base `node:24-slim` al reconstruir.
-- [ ] Acciones de GitHub fijadas por SHA (`.github/workflows/ci.yml`). El CI corre en un runner propio y solo para el repo o colaboradores; no lo abras a forks.
+- [ ] Acciones de GitHub fijadas por SHA (`.github/workflows/ci.yml` y `release.yml`). El release solo usa `GITHUB_TOKEN` (sin secretos de Pey) y se dispara con tags `v*`: protege los tags en GitHub para que solo los cree quien administra. El CI corre en un runner propio y solo para el repo o colaboradores; no lo abras a forks.
 - [ ] Rota `PANEL_TOKEN` y `RESTAURANTE_TOKEN` si alguien que los conocía sale del equipo; los de mesero se regeneran desde `/restaurante`.
 
 ## 7. Hallazgos de la auditoría

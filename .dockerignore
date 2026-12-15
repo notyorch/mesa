@@ -18,7 +18,8 @@ data
 wt
 video
 docs
-scripts
+scripts/*
+!scripts/verificar-tls.ts
 contexto.md
 _to_delete
 *.log
