@@ -1,6 +1,7 @@
 // Rutas del panel del restaurante (#36) bajo /api: /restaurante/* y /pos/v1/*. Contrato en docs/api.md (v1.9) y docs/restaurante.md.
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { DatabaseSync } from "node:sqlite";
+import { createHash } from "node:crypto";
 import { ErrorApi, noEncontrado, peticionInvalida } from "../api/errores.ts";
 import { mismoToken } from "../api/rutas.ts";
 import { leerMesa } from "../db.ts";
@@ -12,6 +13,13 @@ import {
 import { MONEDAS, MONEDA_COBRABLE, esMoneda, type Moneda } from "./monedas.ts";
 import { listarPos, mesaPos } from "./pos.ts";
 import { ErrorRango, leerRango, parsearInstante } from "./rango.ts";
+import { ErrorCifrado } from "../seguridad/cifrado.ts";
+import { huella, importarPublica, mensajeEntrada, VENTANA_SEG, verificarMensaje } from "../seguridad/firmas.ts";
+import { eventoDePrueba, VERSION_CONTRATO } from "./contrato.ts";
+import { guardarConfigPos, leerConfigPos, llaveMesa, llavePublicaMesa, type CambiosPos } from "./posConfig.ts";
+import { destinoPos, enviarEvento, GRUPOS_TLS, urlWebhookValida, type DepsNotificador } from "./webhook.ts";
+
+const MENSAJE_SIN_LLAVE = "Falta configurar la llave maestra: corre npm run configurar.";
 
 export type EstadoPey = { modo: "real" | "doble"; medio: "pn" | "link" | "qr"; apiKey: boolean; secretoWebhook: boolean; urlPublica: string | null };
 
@@ -21,8 +29,8 @@ export type OpcionesRestaurante = {
   /** Valor de PANEL_TOKEN, solo para que el mesero lea el menú activo (GET /api/menu). */
   panelToken?: string;
   pey?: EstadoPey;
-  /** true si hay webhook saliente configurado; se muestra el host, nunca la URL completa ni el secreto. */
-  webhookPos?: { host: string } | null;
+  /** Aviso saliente al POS (#44): llave maestra, respaldo por entorno y opciones de envío. La configuración vive en la base. */
+  pos?: DepsNotificador;
   ahora: () => number;
 };
 
@@ -80,6 +88,45 @@ export async function rutasRestaurante(app: FastifyInstance, db: DatabaseSync, o
   };
   const rest = { preHandler: exigirRestaurante };
   const ahora = () => new Date(o.ahora()).toISOString();
+  const pos: DepsNotificador = o.pos ?? { maestra: null, ahoraMs: o.ahora };
+  /** Solo el host, nunca la URL completa ni secretos. */
+  const avisoPos = () => {
+    const v = destinoPos(db, pos);
+    return v ? { configurado: true, host: v.destino.url.host } : { configurado: false, host: null };
+  };
+
+  // El cuerpo JSON crudo se guarda para verificar la firma ML-DSA-65 del POS; el análisis es el mismo de Fastify.
+  const jsonDeFastify = app.getDefaultJsonParser("error", "error");
+  app.addContentTypeParser("application/json", { parseAs: "string" }, (req, body, done) => {
+    (req as FastifyRequest & { cuerpoCrudo?: string }).cuerpoCrudo = body as string;
+    jsonDeFastify(req, body as string, done);
+  });
+  const vistos = new Map<string, number>(); // firmas ya usadas dentro de la ventana (rechazo de repetidos)
+  /** El POS entra con RESTAURANTE_TOKEN o, si registró su llave pública ML-DSA-65 en el panel, con una firma. */
+  const exigirPos = async (req: FastifyRequest) => {
+    const firma = req.headers["pos-firma"];
+    if (firma === undefined) return exigirRestaurante(req);
+    const clave = importarPublicaPos();
+    const marca = String(req.headers["pos-timestamp"] ?? "");
+    const ahoraS = Math.floor(o.ahora() / 1000);
+    const invalida = () => new ErrorApi(401, "firma_invalida", "La firma del POS no es válida o está fuera de la ventana de 5 minutos.");
+    if (!clave || typeof firma !== "string" || !/^\d{1,12}$/.test(marca) || Math.abs(ahoraS - Number(marca)) > VENTANA_SEG) throw invalida();
+    const llave = req.headers["pos-llave"];
+    if (llave !== undefined && llave !== huella(clave)) throw invalida();
+    const cuerpoCrudo = (req as FastifyRequest & { cuerpoCrudo?: string }).cuerpoCrudo ?? "";
+    const mensaje = mensajeEntrada(marca, req.method, req.url, cuerpoCrudo);
+    if (!verificarMensaje(clave, mensaje, firma)) throw invalida();
+    // ML-DSA firma con aleatoriedad: dos firmas del mismo mensaje difieren, así que lo repetido se detecta por el mensaje firmado, no por la firma.
+    const id = createHash("sha256").update(mensaje).digest("hex");
+    for (const [k, hasta] of vistos) if (hasta < ahoraS) vistos.delete(k);
+    if (vistos.has(id)) throw invalida();
+    vistos.set(id, Number(marca) + VENTANA_SEG);
+  };
+  const importarPublicaPos = () => {
+    const pem = leerConfigPos(db)?.llavePosPublica;
+    return pem ? importarPublica(pem) : null;
+  };
+  const posAuth = { preHandler: exigirPos };
 
   app.get("/restaurante/sesion", rest, async () => ({ ok: true }));
 
@@ -139,13 +186,87 @@ export async function rutasRestaurante(app: FastifyInstance, db: DatabaseSync, o
       configurado: p !== undefined && p.apiKey && p.secretoWebhook,
       modo: p?.modo ?? null, medio: p?.medio ?? null, apiKey: p?.apiKey ?? false, secretoWebhook: p?.secretoWebhook ?? false,
       urlWebhook: p?.urlPublica ? `${p.urlPublica.replace(/\/+$/, "")}/webhooks/pey` : null,
-      webhookPos: o.webhookPos ? { configurado: true, host: o.webhookPos.host } : { configurado: false, host: null },
+      webhookPos: avisoPos(),
       comoConfigurar: "npm run configurar",
     };
   });
 
+  // ----- conexión con el POS (#44): aviso al cerrar mesas, configurable desde el panel -----
+  const vistaPos = () => {
+    const c = leerConfigPos(db);
+    const llave = pos.maestra ? llaveMesa(db, pos.maestra, ahora()) : null;
+    const publica = llave ?? llavePublicaMesa(db);
+    const posKey = c?.llavePosPublica ? importarPublica(c.llavePosPublica) : null;
+    const entorno = c === null && destinoPos(db, pos) !== null;
+    return {
+      version: VERSION_CONTRATO,
+      origen: c ? "panel" : entorno ? "entorno" : "ninguno",
+      activo: c?.activo ?? entorno, url: c?.url ?? "",
+      host: avisoPos().host,
+      apiKey: { configurada: c?.apiKeyConfigurada ?? false, ultimos4: c?.apiKeyUltimos4 ?? null },
+      hmac: { configurado: c?.hmacConfigurado ?? entorno },
+      identificadorMesa: c?.identificadorMesa ?? "numero", incluirPropinas: c?.incluirPropinas ?? true, incluirNombres: c?.incluirNombres ?? false, restauranteNombre: c?.restauranteNombre ?? "",
+      llavePos: { publicaPem: c?.llavePosPublica ?? null, huella: posKey ? huella(posKey) : null },
+      llaveMesa: publica ? { algoritmo: "ML-DSA-65", huella: publica.id, publicaPem: publica.publicaPem } : null,
+      secretos: pos.maestra
+        ? { puedeGuardar: true, motivo: null }
+        : { puedeGuardar: false, motivo: MENSAJE_SIN_LLAVE },
+      transito: { grupos: GRUPOS_TLS.split(":"), tlsMinimo: "1.3" },
+    };
+  };
+  app.get("/restaurante/pos", rest, async () => vistaPos());
+  app.put("/restaurante/pos", rest, async (req) => {
+    const b = cuerpo(req);
+    const c: CambiosPos = {};
+    if (b.activo !== undefined) c.activo = booleano(b.activo, "activo");
+    if (b.incluirPropinas !== undefined) c.incluirPropinas = booleano(b.incluirPropinas, "incluirPropinas");
+    if (b.incluirNombres !== undefined) c.incluirNombres = booleano(b.incluirNombres, "incluirNombres");
+    if (b.identificadorMesa !== undefined) {
+      if (b.identificadorMesa !== "numero" && b.identificadorMesa !== "nombre") throw peticionInvalida('"identificadorMesa" debe ser "numero" o "nombre".');
+      c.identificadorMesa = b.identificadorMesa;
+    }
+    if (b.restauranteNombre !== undefined) c.restauranteNombre = texto(b.restauranteNombre, "restauranteNombre", 80, true);
+    if (b.url !== undefined) {
+      c.url = texto(b.url, "url", 500, true);
+      if (c.url !== "" && !urlWebhookValida(c.url, pos.opciones?.permitirHttpLocal)) throw peticionInvalida("La URL debe ser https, sin usuario ni contraseña, y no puede apuntar a una dirección interna.");
+    }
+    for (const campo of ["apiKey", "hmacSecreto"] as const) {
+      const v = b[campo];
+      if (v === undefined) continue;
+      if (v === null) { c[campo] = null; continue; }
+      if (typeof v !== "string" || v.length < 8 || v.length > 512 || !/^[\x21-\x7e]+$/.test(v)) throw peticionInvalida(`"${campo}" debe tener de 8 a 512 caracteres visibles, sin espacios.`);
+      c[campo] = v;
+    }
+    if (b.llavePosPublica !== undefined) {
+      if (b.llavePosPublica === null || b.llavePosPublica === "") c.llavePosPublica = null;
+      else {
+        if (typeof b.llavePosPublica !== "string" || b.llavePosPublica.length > 8000 || !importarPublica(b.llavePosPublica)) throw peticionInvalida("La llave pública del POS debe ser un PEM ML-DSA-65 (SPKI).");
+        c.llavePosPublica = b.llavePosPublica.trim() + "\n";
+      }
+    }
+    const previa = leerConfigPos(db);
+    if ((c.activo ?? previa?.activo ?? false) && !(c.url ?? previa?.url)) throw peticionInvalida("Para activar el aviso escribe primero la URL https de tu POS.");
+    if ((c.activo ?? false) && !pos.maestra) throw new ErrorApi(409, "sin_llave_maestra", MENSAJE_SIN_LLAVE); // sin llave maestra Mesa no puede firmar el aviso
+    try {
+      guardarConfigPos(db, pos.maestra, c, ahora());
+    } catch (e) {
+      if (e instanceof ErrorCifrado) throw new ErrorApi(409, e.codigo, MENSAJE_SIN_LLAVE);
+      throw e;
+    }
+    return vistaPos();
+  });
+  /** Un solo intento con un evento de ejemplo (`prueba: true`); no se reintenta ni se guarda. */
+  app.post("/restaurante/pos/prueba", rest, async () => {
+    const v = destinoPos(db, pos, true);
+    if (!v && !pos.maestra && leerConfigPos(db)?.url) throw new ErrorApi(409, "sin_llave_maestra", MENSAJE_SIN_LLAVE);
+    if (!v) throw peticionInvalida("Guarda primero una URL https válida para tu POS.");
+    const e = eventoDePrueba(v.contrato, new Date(o.ahora()), String(o.ahora()));
+    const r = await enviarEvento(v.destino, e, o.ahora());
+    return { eventoId: e.id, ...r, host: v.destino.url.host, firmaMesa: v.destino.llave !== null };
+  });
+
   // ----- API de salida para un POS (genérica, versionada) -----
-  app.get("/pos/v1/mesas", rest, async (req) => {
+  app.get("/pos/v1/mesas", posAuth, async (req) => {
     const { desde, hasta, estado, limite, pagina } = q(req);
     if (estado !== undefined && !["abierta", "pagando", "cerrada"].includes(estado)) throw peticionInvalida('"estado" debe ser abierta, pagando o cerrada.');
     return conRango(() => listarPos(db, {
@@ -154,13 +275,13 @@ export async function rutasRestaurante(app: FastifyInstance, db: DatabaseSync, o
       estado: estado ?? null, limite: entero(limite, "limite", 50, 1, 100), pagina: entero(pagina, "pagina", 1, 1, 1_000_000),
     }));
   });
-  app.get("/pos/v1/mesas/:id", rest, async (req) => {
+  app.get("/pos/v1/mesas/:id", posAuth, async (req) => {
     const d = leerMesa(db, (req.params as Q).id!);
     if (!d) throw noEncontrado("esta mesa");
     return { version: "v1", mesa: mesaPos(db, d) };
   });
   /** El POS (o un adaptador) manda su menú: mismo esquema que el CSV más `idExterno`. Sincroniza sin duplicar. */
-  app.post("/pos/v1/menu", rest, async (req, res) => {
+  app.post("/pos/v1/menu", posAuth, async (req, res) => {
     const b = cuerpo(req);
     if (!Array.isArray(b.platillos)) throw peticionInvalida('"platillos" debe ser una lista.');
     if (b.platillos.length > MAX_FILAS_MENU) throw peticionInvalida(`Máximo ${MAX_FILAS_MENU} platillos por envío.`);

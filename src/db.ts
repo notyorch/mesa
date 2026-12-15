@@ -1,5 +1,5 @@
 // SQLite con node:sqlite (incluido en Node 24, sin dependencias). Dinero en centavos enteros.
-// Migraciones por user_version (1 = esquema inicial, 2 = reembolsado_en y propina_fija_centavos, 3 = alertas_pago, 4 = medio, codi_id, celular_final y comision_centavos, 5 = datos del pago para el recibo, 6 = menu y articulos.menu_id, 7 = menu.moneda). Este archivo es el único dueño del esquema: quien necesite
+// Migraciones por user_version (1 = esquema inicial, 2 = reembolsado_en y propina_fija_centavos, 3 = alertas_pago, 4 = medio, codi_id, celular_final y comision_centavos, 5 = datos del pago para el recibo, 6 = menu y articulos.menu_id, 7 = menu.moneda, 8 = pos_config y llaves_mesa). Este archivo es el único dueño del esquema: quien necesite
 // otra columna u otra tabla la pide en el issue #6 en vez de crear su propia migración.
 import { DatabaseSync } from "node:sqlite";
 import type { AlertaPago, Articulo, CobroPropio, ComensalApi, Mesa, Reclamo } from "./tipos.ts";
@@ -7,7 +7,7 @@ import type { CoberturaRegla } from "./reglas/pagos.ts";
 import { calcularCuenta } from "./reglas/cuenta.ts";
 import { articulosPrueba, comensalesPrueba, mesaPrueba, reclamosPrueba } from "./datos/prueba.ts";
 
-const VERSION = 7;
+const VERSION = 8;
 
 /** v1 → v2 (aditiva): bases creadas con el esquema inicial. Las nuevas ya traen estas columnas en ESQUEMA. */
 const MIGRACION_2 = `
@@ -65,6 +65,30 @@ const MIGRACION_6 = `
 
 const MIGRACION_7 = `
   ALTER TABLE menu ADD COLUMN moneda TEXT NOT NULL DEFAULT 'MXN';  -- código ISO 4217; los platillos existentes quedan en MXN
+`;
+
+/** v7 → v8 (aditiva): conexión con el POS configurable desde el panel (#44) y la llave ML-DSA-65 de Mesa. Los secretos van cifrados (AES-256-GCM), nunca en claro. */
+const TABLAS_POS = `
+  CREATE TABLE pos_config (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    activo INTEGER NOT NULL DEFAULT 0 CHECK (activo IN (0,1)),
+    url TEXT NOT NULL DEFAULT '',
+    api_key_cifrada TEXT,
+    api_key_ultimos4 TEXT,
+    hmac_cifrado TEXT,                      -- compatibilidad opcional: HMAC-SHA256 para un POS sin ML-DSA
+    identificador_mesa TEXT NOT NULL DEFAULT 'numero' CHECK (identificador_mesa IN ('numero','nombre')),
+    incluir_propinas INTEGER NOT NULL DEFAULT 1 CHECK (incluir_propinas IN (0,1)),
+    incluir_nombres INTEGER NOT NULL DEFAULT 0 CHECK (incluir_nombres IN (0,1)),
+    restaurante_nombre TEXT NOT NULL DEFAULT '',
+    llave_pos_publica TEXT,                 -- PEM ML-DSA-65 pública del POS, para verificar sus peticiones a Mesa
+    actualizado_en TEXT NOT NULL
+  );
+  CREATE TABLE llaves_mesa (
+    id TEXT PRIMARY KEY,                    -- huella SHA-256 de la llave pública
+    publica_pem TEXT NOT NULL,
+    privada_cifrada TEXT NOT NULL,
+    creada_en TEXT NOT NULL
+  );
 `;
 
 const ESQUEMA = `
@@ -182,6 +206,7 @@ const ESQUEMA = `
     resultado TEXT NOT NULL,
     recibido_en TEXT NOT NULL
   );
+  ${TABLAS_POS}
 `;
 
 /** `ruta` es obligatoria: el archivo sale de `DB_PATH`; ":memory:" solo en pruebas. */
@@ -201,7 +226,8 @@ export function abrirDb(ruta: string): DatabaseSync {
         if (actual <= 3) db.exec(MIGRACION_4);
         if (actual <= 4) db.exec(MIGRACION_5);
         if (actual <= 5) db.exec(MIGRACION_6);
-        db.exec(MIGRACION_7);
+        if (actual <= 6) db.exec(MIGRACION_7);
+        db.exec(TABLAS_POS);
       }
       db.exec(`PRAGMA user_version = ${VERSION}`);
       db.exec("COMMIT");

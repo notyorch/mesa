@@ -378,7 +378,7 @@ async function cerrarUnaMesa(c: ReturnType<typeof montar>) {
   return { id, cierre: await c.j("POST", `/api/mesas/${id}/pagada-tradicional`, { metodo: "efectivo" }, mesero) };
 }
 
-test("webhook saliente: mesa_cerrada con el JSON del POS y firma HMAC-SHA256", async () => {
+test("webhook saliente (respaldo por entorno): evento mesa.cerrada del contrato y firma HMAC-SHA256 de compatibilidad", async () => {
   const srv = await servidorFalso(() => 200);
   try {
     const c = montar({ restaurante: { token: RT, webhookPos: { url: srv.url, secreto: "secreto-falso", esperasMs: [5], permitirHttpLocal: true } } });
@@ -387,18 +387,19 @@ test("webhook saliente: mesa_cerrada con el JSON del POS y firma HMAC-SHA256", a
     await esperar(() => srv.recibidos.length >= 1);
     assert.equal(srv.recibidos.length, 1);
     const r = srv.recibidos[0]!;
-    const marca = String(r.cabeceras["x-mesa-marca-de-tiempo"]);
+    const marca = String(r.cabeceras["mesa-timestamp"]);
     assert.equal(marca, String(AHORA / 1000));
     const esperada = `sha256=${createHmac("sha256", "secreto-falso").update(`${marca}.${r.cuerpo}`).digest("hex")}`;
     assert.equal(r.cabeceras["x-mesa-firma"], esperada);
     assert.equal(firmar("secreto-falso", marca, r.cuerpo), esperada);
     assert.notEqual(firmar("otro", marca, r.cuerpo), esperada);
     const cuerpo = JSON.parse(r.cuerpo);
-    assert.equal(cuerpo.evento, "mesa_cerrada");
-    assert.equal(cuerpo.version, "v1");
-    assert.equal(r.cabeceras["x-mesa-evento-id"], cuerpo.eventoId);
-    assert.deepEqual(cuerpo.mesa, (await c.j("GET", `/api/pos/v1/mesas/${id}`)).json.mesa); // mismo JSON que la lectura
-    assert.equal(cuerpo.mesa.totales.tradicionalCentavos, 11000);
+    assert.equal(cuerpo.evento, "mesa.cerrada");
+    assert.equal(cuerpo.version, "mesa.pos.v1");
+    assert.equal(r.cabeceras["mesa-evento-id"], cuerpo.id);
+    assert.equal(cuerpo.folio, id);
+    assert.equal(cuerpo.totalCentavos, 11000);
+    assert.equal(cuerpo.pagos[0].medio, "efectivo");
     // No se manda otra vez si la mesa ya estaba cerrada.
     await c.j("POST", `/api/mesas/${id}/cerrar`, {}, mesero);
     await new Promise((ok) => setTimeout(ok, 50));
@@ -450,7 +451,7 @@ test("migración v5 → v6 sobre una copia de base con datos: conserva todo y ag
   const v4 = new DatabaseSync(origen);
   v4.exec("PRAGMA foreign_keys = ON;");
   const nueva = abrirDb(":memory:");
-  const ddl = (nueva.prepare("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'menu%'").all() as { sql: string }[])
+  const ddl = (nueva.prepare("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'menu%' AND name NOT LIKE 'pos_config%' AND name NOT LIKE 'llaves_mesa%'").all() as { sql: string }[])
     .map((x) => x.sql.replace(/,\s*menu_id TEXT REFERENCES menu\(id\)[^\n]*/, "")).join(";\n");
   v4.exec(ddl);
   v4.exec(`INSERT INTO mesas (id, nombre, estado, creada_en) VALUES ('m1', 'Vieja', 'abierta', '2026-12-01T00:00:00.000Z');
@@ -460,7 +461,7 @@ test("migración v5 → v6 sobre una copia de base con datos: conserva todo y ag
   const copia = join(dir, "copia.db");
   copyFileSync(origen, copia);
   const db = abrirDb(copia);
-  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 7);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 8);
   assert.deepEqual(db.prepare("SELECT id, nombre, monto_centavos AS m, menu_id FROM articulos").all().map((x) => ({ ...x })), [{ id: "a1", nombre: "Tacos", m: 8000, menu_id: null }]);
   assert.equal((db.prepare("SELECT COUNT(*) AS n FROM mesas").get() as { n: number }).n, 1);
   db.prepare("INSERT INTO menu (id, nombre, precio_centavos, creado_en) VALUES ('p', 'Sopa', 5000, 'x')").run();

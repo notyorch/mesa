@@ -6,6 +6,7 @@ import { configurarPey } from "./pey/config.ts";
 import { iniciarRelojExpiracion } from "./pey/reloj.ts";
 import { iniciarConciliacion } from "./pey/conciliacion.ts";
 import { urlWebhookValida } from "./restaurante/webhook.ts";
+import { leerLlaveMaestra } from "./seguridad/cifrado.ts";
 
 const puerto = Number(process.env.PORT ?? 3000);
 const host = process.env.HOST ?? "127.0.0.1";
@@ -31,16 +32,19 @@ const limitePorMinuto = Number(process.env.LIMITE_PETICIONES_POR_MINUTO) || unde
 // Panel del restaurante (#36): RESTAURANTE_TOKEN propio; POS_WEBHOOK_URL (https) y POS_WEBHOOK_SECRETO activan el aviso saliente al cerrar mesas.
 const restauranteToken = process.env.RESTAURANTE_TOKEN || undefined;
 if (!restauranteToken) console.warn("RESTAURANTE_TOKEN no está definido: /api/restaurante y /api/pos responderán 503.");
-let webhookPos: { url: string; secreto: string } | undefined;
+// Secretos en reposo (#44): sin MESA_LLAVE_MAESTRA el servidor arranca, pero el panel no deja guardar secretos.
+const maestra = leerLlaveMaestra(process.env.MESA_LLAVE_MAESTRA);
+if (!maestra.llave) console.warn(`${maestra.motivo} El panel no podrá guardar secretos (API key del POS) ni generar la llave ML-DSA-65 de Mesa.`);
+let webhookPos: { url: string; secreto: string; apiKey?: string } | undefined;
 if (process.env.POS_WEBHOOK_URL) {
   if (!urlWebhookValida(process.env.POS_WEBHOOK_URL)) console.warn("POS_WEBHOOK_URL debe ser una URL https: el webhook saliente al POS queda apagado.");
   else if (!process.env.POS_WEBHOOK_SECRETO) console.warn("POS_WEBHOOK_SECRETO no está definido: el webhook saliente al POS queda apagado.");
-  else webhookPos = { url: process.env.POS_WEBHOOK_URL, secreto: process.env.POS_WEBHOOK_SECRETO };
+  else webhookPos = { url: process.env.POS_WEBHOOK_URL, secreto: process.env.POS_WEBHOOK_SECRETO, apiKey: process.env.POS_WEBHOOK_API_KEY || undefined };
 }
 const app = crearApp(db, {
   panelToken, limitePorMinuto, puerto: pey.puerto, extensiones: pey.extensiones,
   restaurante: {
-    token: restauranteToken, webhookPos,
+    token: restauranteToken, webhookPos, llaveMaestra: maestra.llave,
     pey: { modo: pey.modo, medio: pey.medio, apiKey: Boolean(process.env.PEY_API_KEY), secretoWebhook: Boolean(process.env.PEY_WEBHOOK_SECRET), urlPublica: process.env.MESA_URL_PUBLICA?.trim() || null },
   },
 });

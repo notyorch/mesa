@@ -531,9 +531,79 @@ async function vistaConexiones() {
         fila("Secreto del webhook", si(p.secretoWebhook, p.secretoWebhook ? "definido" : "falta")),
         fila("URL del webhook a registrar en Pey", p.urlWebhook ? h("code", {}, p.urlWebhook) : "Falta MESA_URL_PUBLICA en el servidor"))),
       h("p", { class: "m-ayuda" }, "Los secretos no se capturan ni se ven aquí. Quien administra el servidor los guarda en su terminal con ", h("code", {}, p.comoConfigurar), ".")),
-    h("div", { class: "grafica" }, h("h3", {}, "Tu POS"),
-      h("p", { class: "mesero-cuerpo" }, "Aviso al cerrar una mesa (webhook saliente): ", si(p.webhookPos.configurado, p.webhookPos.configurado ? `envía a ${p.webhookPos.host}` : "apagado")),
-      h("p", { class: "m-ayuda" }, "API de lectura y sincronización de menú (genérica, versión v1): GET /api/pos/v1/mesas y POST /api/pos/v1/menu, con el token del restaurante. Detalles en docs/restaurante.md.")));
+    await seccionPos());
+}
+
+/** "Conexión con tu POS" (#44): aviso al cerrar una mesa con el contrato mesa.pos.v1. Las API keys se escriben aquí pero nunca se vuelven a mostrar. */
+async function seccionPos() {
+  const caja = h("section", { class: "grafica formulario", "aria-labelledby": "t-pos" });
+  const pintar = (c) => {
+    const estado = (ok, texto) => { const el = h("span", { class: `m-estado m-estado--${ok ? "pagado" : "pendiente"}` }, icono(ok ? "check" : "reloj"), texto); Mesa.pintarIconos(el); return el; };
+    const activo = h("input", { class: "hoja__casilla", type: "checkbox", id: "pos-activo", checked: c.activo });
+    const url = campo({ id: "pos-url", etiqueta: "URL https de tu POS", type: "url", inputmode: "url", autocomplete: "off", spellcheck: "false", value: c.url, placeholder: "https://mi-pos.example.com/mesa",
+      ayuda: "Mesa hace un POST a esta dirección cuando una mesa se cierra. Solo https, con TLS 1.3." });
+    const llave = campo({ id: "pos-key", etiqueta: "API key de tu POS", type: "password", autocomplete: "new-password", spellcheck: "false",
+      ayuda: "Viaja en la cabecera Authorization: Bearer, nunca dentro del JSON (el cuerpo queda en los registros del POS y de los proxies). Se guarda cifrada y no se vuelve a mostrar." });
+    const keyGuardada = c.apiKey.configurada;
+    const reemplazar = boton("Reemplazar", { onclick: () => { llave.el.hidden = false; filaKey.hidden = true; llave.input.focus(); } });
+    const filaKey = h("p", { class: "mesero-cuerpo", hidden: !keyGuardada }, "API key de tu POS: ", estado(true, `configurada · ---- ${c.apiKey.ultimos4 ?? ""}`), " ", reemplazar);
+    llave.el.hidden = keyGuardada;
+    const ident = h("select", { class: "hoja__entrada", id: "pos-ident" }, h("option", { value: "numero" }, "Número de la mesa"), h("option", { value: "nombre" }, "Nombre de la mesa"));
+    ident.value = c.identificadorMesa;
+    const propinas = h("input", { class: "hoja__casilla", type: "checkbox", id: "pos-propinas", checked: c.incluirPropinas });
+    const fila = (input, texto, ayuda) => h("div", { class: "fila-botones" }, input, h("label", { for: input.id, class: "mesero-cuerpo" }, texto), ayuda ? h("span", { class: "m-ayuda" }, ayuda) : null);
+    const resultado = h("div", { role: "status" });
+    const sinLlave = !c.secretos.puedeGuardar;
+    const guardar = boton("Guardar", { variante: "primario", type: "submit" });
+    const probar = boton("Enviar aviso de prueba", { disabled: !c.url || sinLlave });
+    const copiar = c.llaveMesa ? boton("Copiar llave pública", { nombreIcono: "copiar", onclick: async () => {
+      try { await navigator.clipboard.writeText(c.llaveMesa.publicaPem); aviso("Llave pública copiada."); } catch { aviso("No se pudo copiar. Selecciona el texto y cópialo.", "error"); }
+    } }) : null;
+    const form = h("form", { class: "formulario", novalidate: true },
+      sinLlave ? h("p", { class: "m-ayuda m-ayuda--error", role: "alert" }, c.secretos.motivo) : null,
+      fila(activo, "Avisar a mi POS cuando se cierre una mesa"),
+      url.el, filaKey, llave.el,
+      h("label", { class: "m-campo", for: "pos-ident" }, h("span", { class: "m-campo__etiqueta" }, "Cómo identificar la mesa"), ident),
+      fila(propinas, "Incluir propinas", "Van aparte de los platillos, como propina, no como un platillo vendido."),
+      h("div", { class: "fila-botones" }, guardar, probar), resultado);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      url.error(null);
+      const cuerpo = { activo: activo.checked, url: url.input.value.trim(), identificadorMesa: ident.value, incluirPropinas: propinas.checked };
+      if (cuerpo.url && !/^https:\/\//i.test(cuerpo.url)) return url.error("La URL debe empezar con https://");
+      if (cuerpo.activo && !cuerpo.url) return url.error("Escribe la URL de tu POS para activar el aviso.");
+      if (llave.input.value) cuerpo.apiKey = llave.input.value;
+      try {
+        const nuevo = await ocupado(guardar, () => api("PUT", "/restaurante/pos", cuerpo));
+        aviso("Conexión con tu POS guardada.");
+        pintar(nuevo);
+      } catch (e) {
+        falla(e, "No se guardó.");
+      }
+    });
+    probar.addEventListener("click", async () => {
+      try {
+        const r = await ocupado(probar, () => api("POST", "/restaurante/pos/prueba"));
+        resultado.replaceChildren(h("p", { class: "mesero-cuerpo" }, estado(r.ok, r.ok ? "Tu POS respondió" : "Tu POS no respondió bien"),
+          ` ${r.status !== null ? `HTTP ${r.status}` : r.error ?? "sin respuesta"} · ${r.ms} ms · ${r.tls ? `${r.tls.protocolo}, grupo ${r.tls.grupo ?? "desconocido"}` : "sin TLS"}`));
+      } catch (e) {
+        falla(e, "No se envió la prueba.");
+      }
+    });
+    caja.replaceChildren(
+      h("h3", { id: "t-pos" }, "Conexión con tu POS"),
+      h("p", { class: "mesero-cuerpo" }, "Aviso al cerrar una mesa: ", estado(c.activo && Boolean(c.host), c.activo && c.host ? `encendido · envía a ${c.host}` : "apagado"),
+        c.origen === "entorno" ? " (configurado en el servidor; lo que guardes aquí lo reemplaza)" : ""),
+      form,
+      h("h4", {}, "Llave pública de Mesa (ML-DSA-65)"),
+      c.llaveMesa
+        ? h("div", {}, h("p", { class: "m-ayuda pos__huella" }, `Cópiala a tu POS para verificar la cabecera Mesa-Firma de cada aviso. Huella: ${c.llaveMesa.huella}`),
+          h("textarea", { class: "pos__llave", readonly: true, "aria-label": "Llave pública de Mesa", rows: "6", spellcheck: "false" }, c.llaveMesa.publicaPem), h("div", { class: "fila-botones" }, copiar))
+        : h("p", { class: "m-ayuda" }, "Se genera cuando el servidor tenga la llave maestra."),
+      h("p", { class: "m-ayuda" }, "Formato del aviso: contrato mesa.pos.v1 (docs/contrato-pos.md). Tu POS también puede leer mesas y mandar su menú en /api/pos/v1 con el token del restaurante."));
+  };
+  pintar(await api("GET", "/restaurante/pos"));
+  return caja;
 }
 
 if (token) {

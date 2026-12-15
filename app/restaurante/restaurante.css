@@ -67,3 +67,6 @@
 
 /* Las pistas de las rejillas no crecen con su contenido (si no, una tabla ancha estira toda la página en celular) */
 .rest, .grafica, .rest__cuerpo { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+/* Conexión con tu POS (#44): la huella y la llave pública son cadenas largas sin espacios */
+.pos__huella { overflow-wrap: anywhere; }
+.pos__llave { width: 100%; font-family: monospace; font-size: 14px; }

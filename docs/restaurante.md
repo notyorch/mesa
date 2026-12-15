@@ -111,20 +111,19 @@ Genérica y versionada (`/api/pos/v1`). **No es una integración con ningún POS
 - Los campos nuevos se agregarán sin quitar ni renombrar los existentes; un cambio incompatible sería `/api/pos/v2`.
 - `POST /api/pos/v1/menu`: ver la sección 3.
 
-### Webhook saliente (opcional)
+### Aviso al cerrar una mesa (configurable desde el panel)
 
-Si el servidor tiene `POS_WEBHOOK_URL` (https) y `POS_WEBHOOK_SECRETO`, al cerrarse una mesa Mesa hace un `POST` con el evento `mesa_cerrada`:
+Se configura en la pestaña Conexiones, sección "Conexión con tu POS": activar o apagar, URL https del POS, API key del POS (se escribe una vez; después solo se ve "configurada · ---- últimos 4" y un botón "Reemplazar"), cómo identificar la mesa (número por omisión, o nombre), incluir propinas, "Enviar aviso de prueba" (muestra código HTTP, tiempo y grupo TLS) y la llave pública ML-DSA-65 de Mesa para copiarla al POS.
 
-```json
-{ "version": "v1", "evento": "mesa_cerrada", "eventoId": "mesa_cerrada:<mesa>:<cerradaEn>", "mesa": { "…": "el mismo JSON de GET /api/pos/v1/mesas/:id" } }
-```
+El formato, las cabeceras, cómo verificar la firma, el TLS y el mapeo a Odoo están en [`contrato-pos.md`](contrato-pos.md). Lo esencial:
 
-Cabeceras: `X-Mesa-Evento-Id`, `X-Mesa-Marca-De-Tiempo` (segundos Unix) y `X-Mesa-Firma: sha256=<hex>`, donde `<hex>` es el HMAC-SHA256 de `"<marca>.<cuerpo>"` con `POS_WEBHOOK_SECRETO`. Para verificarlo: recalcula el HMAC sobre el cuerpo exacto que recibes, compáralo en tiempo constante y rechaza marcas de tiempo viejas (por ejemplo, de más de 5 minutos).
-
-- **No bloquea el cierre:** se envía después de confirmar la transacción y sin esperarla. Si falla, la mesa cierra igual.
-- **Reintentos simples:** 3 reintentos tras 1 s, 5 s y 30 s si no hay respuesta 2xx. No sigue redirecciones; timeout de 10 s por intento. El `eventoId` es el mismo en cada reintento: el receptor debe ser idempotente.
+- Evento `mesa.cerrada` del contrato `mesa.pos.v1`, con propinas aparte y sin datos personales.
+- La API key del POS va en `Authorization: Bearer`, nunca en el cuerpo.
+- Firma ML-DSA-65 en `Mesa-Firma`; HMAC-SHA256 en `X-Mesa-Firma` solo como compatibilidad opcional.
+- Secretos cifrados con AES-256-GCM y `MESA_LLAVE_MAESTRA`. Sin ella, el servidor arranca, cobra normal y el aviso queda apagado; el panel dice "Falta configurar la llave maestra: corre npm run configurar.".
+- **No bloquea el cierre:** se envía después de confirmar la transacción y sin esperarla. Reintentos tras 1 s, 5 s y 30 s con el mismo `id`; sin seguir redirecciones; 10 s por intento.
+- `POS_WEBHOOK_URL` y `POS_WEBHOOK_SECRETO` siguen sirviendo como respaldo mientras no se guarde nada desde el panel.
 - shortcut: los reintentos viven en memoria. Si el servidor se reinicia a medias, el aviso se pierde; el POS puede ponerse al día con `GET /api/pos/v1/mesas?estado=cerrada&desde=…`. Cuando haga falta entrega garantizada, hay que guardar una cola en la base.
-- La URL y el secreto no se muestran en la interfaz (solo el host).
 
 ## 6. Estado de Pey
 
@@ -134,15 +133,17 @@ La pestaña Conexiones (`GET /api/restaurante/pey`) muestra: si Pey está config
 
 ## 7. Datos y migración
 
-Migración **6** (aditiva): crea `menu` y agrega `articulos.menu_id` (nullable). Conserva todos los datos. `src/restaurante/restaurante.test.ts` la prueba sobre una copia de una base v5 con datos. Migración **7** (aditiva): agrega `menu.moneda` con `MXN` en todos los platillos existentes; `src/restaurante/monedas.test.ts` la prueba sobre una copia de una base v6 con datos. Las bases nuevas ya traen el esquema final.
+Migración **6** (aditiva): crea `menu` y agrega `articulos.menu_id` (nullable). Conserva todos los datos. `src/restaurante/restaurante.test.ts` la prueba sobre una copia de una base v5 con datos. Migración **7** (aditiva): agrega `menu.moneda` con `MXN` en todos los platillos existentes; `src/restaurante/monedas.test.ts` la prueba sobre una copia de una base v6 con datos. Migración **8** (aditiva): crea `pos_config` (conexión con el POS, secretos cifrados) y `llaves_mesa` (llave ML-DSA-65 de Mesa, privada cifrada); `src/restaurante/pos.test.ts` la prueba sobre una copia de una base v7 con datos. Las bases nuevas ya traen el esquema final.
 
 ## 8. Variables de entorno nuevas
 
 | Variable | Para qué |
 |---|---|
 | `RESTAURANTE_TOKEN` | Acceso al panel del restaurante y a `/api/pos/v1` |
-| `POS_WEBHOOK_URL` | Opcional. URL https que recibe `mesa_cerrada` |
-| `POS_WEBHOOK_SECRETO` | Opcional. Secreto del HMAC; sin él el webhook queda apagado |
+| `MESA_LLAVE_MAESTRA` | 32 bytes en base64 para cifrar los secretos guardados (AES-256-GCM). La genera `npm run configurar`. Sin ella el aviso al POS queda apagado |
+| `POS_WEBHOOK_URL` | Opcional, respaldo si el panel no guardó nada. URL https que recibe `mesa.cerrada` |
+| `POS_WEBHOOK_SECRETO` | Opcional, respaldo. Secreto del HMAC de compatibilidad; sin él el respaldo queda apagado |
+| `POS_WEBHOOK_API_KEY` | Opcional, respaldo. API key del POS para `Authorization: Bearer` |
 | `ODOO_URL`, `ODOO_DB`, `ODOO_USUARIO`, `ODOO_CLAVE`, `MESA_URL` | Solo para `npm run importar:odoo` |
 
 ## 9. Qué no hay
