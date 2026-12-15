@@ -882,7 +882,7 @@ function crearVista(opciones = {}) {
       const nombre = h("span");
       const quien = h("span", { class: "m-avatares" });
       const monto = h("span", { class: "m-monto" });
-      const bEditar = boton("Corregir", { nombreIcono: "mas" });
+      const bEditar = boton("Corregir");
       const bBorrar = boton("Borrar", { nombreIcono: "cancelado" });
       const acciones = h("div", { class: "cuenta__acciones" }, bEditar, bBorrar);
       const el = h("div", { class: "cuenta__articulo" }, h("div", { class: "cuenta__fila" }, nombre, quien, monto), acciones);
@@ -1042,7 +1042,8 @@ function crearVista(opciones = {}) {
     for (const id of [...articulos.keys()]) if (!d.articulos.some((a) => a.id === id)) articulos.delete(id);
     sincronizar(listaArticulos, vistosArt);
     sinArticulos.hidden = d.articulos.length > 0;
-    setTexto(sumTotal, pesos(d.cuenta.totalCentavos));
+    // La suma de los artículos: `cuenta.totalCentavos` vale 0 mientras no hay comensales.
+    setTexto(sumTotal, pesos(d.articulos.reduce((t, a) => t + a.montoCentavos, 0)));
     formArticulo.hidden = r.cerrada;
     btnCerrar.disabled = !r.puedeCerrar;
     btnPagada.hidden = ayudaPagada.hidden = r.cerrada;

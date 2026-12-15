@@ -537,6 +537,8 @@ function importador(alGuardar) {
 
 // ---------- conexiones ----------
 
+const textoModoPey = (m) => (m === "real" ? "Real" : m === "doble" ? "Simulado (no cobra)" : "—");
+const textoMedioPey = (m) => ({ push_notification: "Solicitud de pago al celular (CoDi)", link: "Enlace de pago", qr: "QR CoDi" })[m] ?? "—";
 async function vistaConexiones() {
   const p = await api("GET", "/restaurante/pey");
   const si = (v, texto) => h("span", { class: `estado-fila estado-fila--${v ? "si" : "no"}` }, v ? `Sí · ${texto}` : `No · ${texto}`);
@@ -546,7 +548,7 @@ async function vistaConexiones() {
     h("div", { class: "grafica" }, h("h3", {}, "Pey (cobros CoDi)"),
       h("table", { class: "tabla" }, h("tbody", {},
         fila("Configurado", si(p.configurado, p.configurado ? "listo para cobrar" : "falta algo")),
-        fila("Modo", p.modo ?? "—"), fila("Medio de cobro", p.medio ?? "—"),
+        fila("Modo", textoModoPey(p.modo)), fila("Medio de cobro", textoMedioPey(p.medio)),
         fila("API key de Pey", si(p.apiKey, p.apiKey ? "definida" : "falta")),
         fila("Secreto del webhook", si(p.secretoWebhook, p.secretoWebhook ? "definido" : "falta")),
         fila("URL del webhook a registrar en Pey", p.urlWebhook ? h("code", {}, p.urlWebhook) : "Falta MESA_URL_PUBLICA en el servidor"))),

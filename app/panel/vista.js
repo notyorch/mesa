@@ -21,7 +21,8 @@ export function pesos(centavos) {
 
 /** "25.50" → 2550. Acepta "$", coma de miles y hasta dos decimales. Devuelve null si no es un monto válido. */
 export function pesosACentavos(texto) {
-  const t = String(texto ?? "").trim().replace(/^\$/, "");
+  let t = String(texto ?? "").trim().replace(/^\$/, "");
+  if (/^\d+,\d{1,2}$/.test(t)) t = t.replace(",", "."); // coma decimal: "90,25" (con tres cifras tras la coma es de miles)
   if (!/^(\d+|\d{1,3}(,\d{3})+)(\.\d{1,2})?$/.test(t)) return null;
   const [entero, dec = ""] = t.replace(/,/g, "").split(".");
   const centavos = Number(entero) * 100 + Number(dec.padEnd(2, "0"));

@@ -33,6 +33,9 @@ test("pesosACentavos: montos válidos e inválidos", () => {
   assert.equal(pesosACentavos("$1,200.5"), 120050);
   assert.equal(pesosACentavos("120"), 12000);
   assert.equal(pesosACentavos("0.07"), 7);
+  assert.equal(pesosACentavos("90,25"), 9025);
+  assert.equal(pesosACentavos("90,5"), 9050);
+  assert.equal(pesosACentavos("1,200"), 120000);
   for (const malo of ["", "abc", "25,5,0", "-3", "1.234", "25.", ".5", "100000.01"]) assert.equal(pesosACentavos(malo), null, malo);
 });
 
