@@ -468,8 +468,15 @@ function pPagar(d, v) {
         boton(ocupado("editar") ? "Cancelando…" : "Cancelar mi cobro y editar", { clase: "m-boton m-boton--fantasma", "aria-busy": ocupado("editar") || null, onclick: editarDeNuevo })) : null,
       err ? errorEnLinea(err) : null,
       progresoVista(d), quienLista(d), ...tarjetasDeCubrir(d),
+      pieMarca(),
     ],
   };
+}
+
+/** Pie "Con tecnologías de Mesa": solo en la pantalla de pago. El logotipo va como imagen; el tema elige blanco (Día) o negro (Noche). */
+function pieMarca() {
+  const logo = (color) => h("img", { clase: `marca-img marca-img--${color}`, src: `/diseno/logo/logotipo-${color}.svg`, alt: "Mesa", width: "65", height: "22" });
+  return h("footer", { clase: "pie-marca" }, h("span", {}, "Con tecnologías de"), logo("blanco"), logo("negro"));
 }
 
 function pPagado(d, v) {

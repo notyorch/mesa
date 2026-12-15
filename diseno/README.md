@@ -15,6 +15,8 @@ Esta es la guía de marca e interfaz de Mesa. Con ella cualquier persona del equ
 | [`tokens.css`](tokens.css) | Variables CSS (`--primario`, `--espacio-4`…), los temas Día y Noche y las clases de tipografía (`.movil-titulo`…) |
 | [`tokens.json`](tokens.json) | Los mismos valores en JSON: la fuente de verdad |
 | [`bundle.css`](bundle.css) | Las clases `m-*` de los 15 componentes, con sus estados. Importa las fuentes de Google Fonts |
+| [`marca.css`](marca.css) | `@font-face` de Poppins Bold y las clases del logotipo y del pie de pago |
+| [`logo/`](logo/) | Logotipo v2 en SVG sin fondo y los originales |
 | [`bundle.js`](bundle.js) | `window.Mesa`: iconos, formato de dinero, iniciales, color de avatar, cuenta regresiva y tema |
 | [`index.d.ts`](index.d.ts) | Tipos de `window.Mesa` (documentación; no se compila) |
 | [`contenido.md`](contenido.md) | **Todos los textos** de la interfaz, estado por estado, y las reglas de dinero y tono |
@@ -44,9 +46,19 @@ Mesa es juguetona: colores saturados, formas redondas y gorditas, contornos negr
 
 ### Logotipo
 
-Mesa no tiene logo de imagen: el logotipo es la palabra **Mesa** escrita en tipografía.
+El logotipo de Mesa es el diseño **v2** de Jorge: un símbolo (una mesa ovalada vista desde arriba, repartida en tres porciones de igual área con divisiones diagonales) y la palabra **Mesa** en **Poppins Bold**, ya convertidos a formas vectoriales (sin fuentes ni scripts). Esta regla reemplaza la anterior de Bricolage Grotesque **solo para el logotipo**; el resto de la tipografía de la interfaz no cambia.
 
-- **Logotipo:** "Mesa" en Bricolage Grotesque, peso 800, interletra `-0.04em`, color `--tinta`.
+| Archivo en [`logo/`](logo/) | Qué es | Dónde va |
+|---|---|---|
+| `simbolo-blanco.svg`, `simbolo-negro.svg` | Solo el símbolo | Favicon de las dos apps (negro con sistema claro, blanco con sistema oscuro) |
+| `horizontal-blanco.svg`, `horizontal-negro.svg` | Símbolo y palabra, en línea | Encabezado del panel del mesero y del panel del restaurante |
+| `logotipo-blanco.svg`, `logotipo-negro.svg` | Solo la palabra "Mesa" | Pie "Con tecnologías de Mesa" de la pantalla de pago del comensal |
+
+- **Sin fondo.** Los SVG de `logo/` son transparentes. Los originales de Jorge, con fondo negro o blanco, están en [`logo/originales/`](logo/originales/).
+- **Color según el fondo.** Fondo claro u oscuro neutro: Día usa **negro**, Noche usa **blanco**. Sobre `--primario` se usa el que contrasta con `--sobre-primario`: **blanco** en Día (`#6a2bd8`) y **negro** en Noche (`#b18bff`). Se ponen las dos imágenes y [`marca.css`](marca.css) muestra la que toca según `data-theme`. No se recolorea ni se cambian las formas.
+- **"Con tecnologías de Mesa"** aparece **solo** en el pie de la pantalla de pago del comensal: el texto en Poppins Bold (servida local desde [`fuentes/`](fuentes/), SIL OFL, sin CDN) y el logotipo como `<img alt="Mesa">`. En ningún otro lado.
+- **Texto alternativo:** `alt="Mesa"`. Área de respeto: 12 unidades por lado, ya incluida en el dibujo.
+- **No:** estirarlo, ponerle sombra o degradado, ni reescribir la palabra con una fuente.
 - **Lema:** "Una cuenta, y *cada quien paga lo suyo*." en Figtree 700. La segunda mitad va resaltada con fondo `--mango`, texto `--sobre-acento` y esquinas de 6px.
 - **Portada e ilustración:** composición de formas de la marca (losa uva, disco rosa, bloque alberca rayado, pastilla mango como la mesa, con tres avatares encima, y una sola pastilla limón con palomita). Ver [`ejemplos/Portada.html`](ejemplos/Portada.html).
 - **No:** estirarlo, ponerle sombra difusa o degradado, ni escribirlo en otra fuente o en mayúsculas.

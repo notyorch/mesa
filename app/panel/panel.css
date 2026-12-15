@@ -81,3 +81,4 @@ body { margin: 0; background: var(--fondo); color: var(--tinta); font-family: va
   .m-progreso--mesero .m-progreso__falta { font-size: 44px; line-height: 48px; }
   .m-avisos { left: var(--espacio-3); right: var(--espacio-3); max-width: none; }
 }
+.panel__logo { display: flex; align-items: center; }

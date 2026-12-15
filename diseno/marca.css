@@ -1,0 +1,18 @@
+/* Logotipo de Mesa v2 (diseno/logo/) y Poppins Bold, que solo se usa junto al logotipo. Sin CDN: la fuente se sirve local. */
+@font-face { font-family: "Poppins"; font-style: normal; font-weight: 700; font-display: swap; src: url("fuentes/poppins-latin-700.woff2") format("woff2"); }
+
+/* Cada lugar pone dos <img> (blanco y negro) y el tema decide cuál se ve. Uno oculto con display:none no entra al árbol de accesibilidad. */
+.marca-img { display: block; height: var(--marca-alto, 28px); width: auto; }
+.marca-img--blanco { display: none; }
+.marca-img--negro { display: block; }
+[data-theme="noche"] .marca-img--blanco { display: block; }
+[data-theme="noche"] .marca-img--negro { display: none; }
+
+/* Pie de la pantalla de pago del comensal: fondo --primario, texto --sobre-primario.
+   Día: primario oscuro con logo BLANCO. Noche: primario claro con logo NEGRO (--sobre-primario es oscuro). */
+.pie-marca { display: flex; align-items: center; justify-content: center; gap: var(--espacio-2); padding: var(--espacio-3) var(--espacio-4); border-radius: var(--radio-m, 12px); background: var(--primario); color: var(--sobre-primario); font-family: "Poppins", var(--font-ui), sans-serif; font-weight: 700; font-size: 14px; line-height: 20px; }
+.pie-marca .marca-img { --marca-alto: 22px; }
+.pie-marca .marca-img--blanco { display: block; }
+.pie-marca .marca-img--negro { display: none; }
+[data-theme="noche"] .pie-marca .marca-img--blanco { display: none; }
+[data-theme="noche"] .pie-marca .marca-img--negro { display: block; }

@@ -428,7 +428,8 @@ function crearVista(opciones = {}) {
   const btnNueva = boton("Nueva mesa", { variante: "fantasma", onclick: () => pantallaAbrir() });
   const btnSalir = boton("Salir", { variante: "fantasma", onclick: () => cerrarSesion() });
   pintarIconos(btnTema);
-  const barra = h("header", { class: "panel__barra" }, titulo, meta, chipFaltantes, conexion, btnQR, btnTema, btnNueva, btnSalir);
+  const logo = (color) => h("img", { class: `marca-img marca-img--${color}`, src: `/diseno/logo/horizontal-${color}.svg`, alt: "Mesa", width: "116", height: "28" });
+  const barra = h("header", { class: "panel__barra" }, h("div", { class: "panel__logo" }, logo("blanco"), logo("negro")), titulo, meta, chipFaltantes, conexion, btnQR, btnTema, btnNueva, btnSalir);
 
   function cambiarTema() {
     const t = document.documentElement.getAttribute("data-theme") === "noche" ? "dia" : "noche";
