@@ -91,12 +91,12 @@ try {
   ok(await p.getByRole("button", { name: "Descartar cambios" }).isDisabled(), "Descartar debería desactivarse al volver a lo guardado");
 
   // Publicar: la marca queda en la app sin reiniciar.
-  await p.getByRole("button", { name: /^La Cigarra Zurda/ }).click();
-  await p.fill("#pers-nombre", "La Cigarra Zurda");
+  await p.getByRole("button", { name: /^El Tejolote/ }).click();
+  await p.fill("#pers-nombre", "El Tejolote");
   await p.getByRole("button", { name: "Guardar y publicar" }).click();
   await p.waitForTimeout(1200);
   const m = await (await fetch(`${base}/marca.json`)).json();
-  ok(m.nombre === "La Cigarra Zurda", "la marca publicada debe verse en /marca.json");
+  ok(m.nombre === "El Tejolote", "la marca publicada debe verse en /marca.json");
   await p.screenshot({ path: join(salida, "menu-publicado-1366.png"), fullPage: true });
 
   ok(errores.length === 0, `errores de consola: ${errores.join(" | ")}`);

@@ -35,7 +35,7 @@ export function marcaDeConfig(c: unknown, logo: Logo | null, mostrarFuncionaConM
   const vacia = construirMarca({}, "/", "personalizada");
   if (!esObjeto(c)) return { marca: vacia, preset: null, errores: ["El cuerpo debe ser un objeto con nombre, combinacion, forma, fondo y colores."] };
   const errores: string[] = [];
-  const preset = c.preset === null || c.preset === undefined ? null : presetPorId(c.preset) ? String(c.preset) : (errores.push("preset: no existe"), null);
+  const preset = c.preset === null || c.preset === undefined ? null : presetPorId(c.preset) ? presetPorId(c.preset)!.id : (errores.push("preset: no existe"), null);
   if (typeof c.nombre !== "string") errores.push("nombre: escribe el nombre del restaurante");
   if (c.sucursal !== undefined && c.sucursal !== null && typeof c.sucursal !== "string") errores.push("sucursal: debe ser texto");
   if (typeof c.combinacion !== "string" || !Object.hasOwn(COMBINACIONES, c.combinacion)) errores.push(`combinacion: usa una de ${Object.keys(COMBINACIONES).join(", ")}`);

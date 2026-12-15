@@ -14,7 +14,7 @@ test("se bloquean Pey, CoDi, Banxico y Banco de México con sus variantes", () =
 
 test("nombres legítimos parecidos no se bloquean", () => {
   const permitidos = [
-    "Mesa", "La Cigarra Zurda", "Centro", "Roma Norte", "Peyote Bar", "Tacos Peyote", "Codicia", "Codito", "Taco di Roma", "Taquería El Pez",
+    "Mesa", "El Tejolote", "Centro", "Roma Norte", "Peyote Bar", "Tacos Peyote", "Codicia", "Codito", "Taco di Roma", "Taquería El Pez",
     "Campeyo", "Espeyo", "Pepe y Pepa", "Pa e y Ma", "Cafe y Pan", "Acodi", "Decodificado", "Banco de Tacos", "Bancos de Madera", "Mexico Lindo", "Ban Xi", "Fonda 1900", "Café 7 Mares", "Tacos 5 de Mayo",
   ];
   for (const n of permitidos) assert.equal(pareceOficial(n), false, n);
@@ -41,5 +41,5 @@ test("errorTextoMarca: nombre obligatorio, sucursal opcional, largo, < > y prohi
   assert.match(errorTextoMarca("x".repeat(41), s)!, /40/);
   assert.match(errorTextoMarca("a<b", s)!, /< ni >/);
   assert.equal(errorTextoMarca("Sucursal CoDi", s), "No puede parecer Pey, CoDi o Banxico.");
-  assert.equal(errorTextoMarca("La Cigarra Zurda", n), null);
+  assert.equal(errorTextoMarca("El Tejolote", n), null);
 });

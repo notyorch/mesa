@@ -23,7 +23,7 @@ export const PRESETS: Preset[] = [
     combinacion: "mesa", forma: "redondeada", fondo: "solido", colores: { dia: {}, noche: {} },
   },
   {
-    id: "cigarra-zurda", nombre: "La Cigarra Zurda", descripcion: "Terracota cálida y letras de bistró.",
+    id: "el-tejolote", nombre: "El Tejolote", descripcion: "Terracota cálida y letras de bistró.",
     combinacion: "bistro", forma: "redondeada", fondo: "solido",
     colores: {
       dia: {
@@ -94,4 +94,10 @@ export const PRESETS: Preset[] = [
   },
 ];
 
-export const presetPorId = (id: unknown): Preset | undefined => PRESETS.find((p) => p.id === id);
+/** Id anterior de "El Tejolote": las marcas guardadas en `marca_guardada` antes del renombre lo traen. Se acepta al leer. */
+const ALIAS: Record<string, string> = { "cigarra-zurda": "el-tejolote" };
+
+export const presetPorId = (id: unknown): Preset | undefined => {
+  const buscado = typeof id === "string" ? (ALIAS[id] ?? id) : id;
+  return PRESETS.find((p) => p.id === buscado);
+};

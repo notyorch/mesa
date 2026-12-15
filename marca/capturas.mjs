@@ -10,7 +10,7 @@ import { crearApp } from "../src/app.ts";
 import { cargarMarca, marcaPorOmision } from "../src/marca/marca.ts";
 
 const salida = process.argv[2] ?? "capturas-marca";
-const ejemplo = process.argv[3] ?? "marca/ejemplos/cigarra-zurda/marca.json";
+const ejemplo = process.argv[3] ?? "marca/ejemplos/el-tejolote/marca.json";
 mkdirSync(salida, { recursive: true });
 const TOKEN = "token-de-prueba";
 const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));

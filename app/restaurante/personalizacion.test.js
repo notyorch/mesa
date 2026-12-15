@@ -82,11 +82,11 @@ test("bloquearAngulares: teclear < o > se descarta, avisa y no mueve el cursor",
 });
 
 test("bloquearAngulares: al pegar se quitan solo < y >, lo demás se conserva y el cursor queda tras lo pegado", () => {
-  // "La <b>Cigarra" pegado en medio: el cursor quedó al final del texto pegado (posición 9 de "La <b>Cigarra" con 3 quitados antes).
-  const e = entradaFalsa("La <b>Cigarra", 6), avisos = []; let cambios = 0;
+  // "El <b>Tejolote" pegado en medio: el cursor quedó al final del texto pegado (posición 9 de "El <b>Tejolote" con 3 quitados antes).
+  const e = entradaFalsa("El <b>Tejolote", 6), avisos = []; let cambios = 0;
   bloquearAngulares(e, (t) => avisos.push(t), () => cambios++);
   e.emitir("input");
-  assert.equal(e.value, "La bCigarra");
+  assert.equal(e.value, "El bTejolote");
   assert.equal(e.selectionStart, 4);
   assert.equal(avisos.length, 1);
   assert.equal(cambios, 1);

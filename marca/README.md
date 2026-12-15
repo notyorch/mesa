@@ -42,20 +42,20 @@ Las 15 familias son SIL OFL 1.1, vienen de los paquetes npm de Fontsource (subco
 
 - Nombre y logo del **restaurante**: encabezado del comensal, encabezado del panel del mesero (reemplaza el logo de Mesa) y arriba del recibo. Sin marca propia (sin `MESA_MARCA`, o sin logo y con nombre "Mesa") todo queda como antes: el panel con el logo v2 de Mesa y el comensal sin encabezado.
 - Logo de **Mesa**: solo en el pie de la pantalla de pago ("Con tecnologías de" + logotipo, `diseno/logo/`), sobre fondo `--primario` de la marca activa. Orden de carga: `tokens.css`, `bundle.css`, `diseno/marca.css` (estático), `/marca.css` (dinámico), CSS de la app.
-- Color del logo en el pie: con los primarios de Mesa, Día blanco y Noche negro. Si la marca cambia el `primario` de un tema, el servidor calcula el contraste WCAG del blanco y del negro contra ese primario y escribe en `/marca.css` el de mayor razón. La Cigarra Zurda: Día `#b23a1e` da 5.9:1 con blanco, logo blanco; Noche `#f08a63` da 8.4:1 con negro, logo negro.
+- Color del logo en el pie: con los primarios de Mesa, Día blanco y Noche negro. Si la marca cambia el `primario` de un tema, el servidor calcula el contraste WCAG del blanco y del negro contra ese primario y escribe en `/marca.css` el de mayor razón. El Tejolote: Día `#b23a1e` da 5.9:1 con blanco, logo blanco; Noche `#f08a63` da 8.4:1 con negro, logo negro.
 - Poppins vive una sola vez: el peso 700 en `diseno/fuentes/`, el 500 en `marca/fuentes/`.
 
 ## Accesibilidad
 
 Al arrancar se calcula el contraste WCAG 2 de los pares texto/fondo principales (los de `diseno/accesibilidad.md`: tinta y tinta-suave sobre fondos, primario, sobre-primario, sobre-acento y cada estado sobre su fondo) en los dos temas. Los que no llegan a **4.5:1** salen como advertencia (`Marca: Contraste bajo en tema noche: --primario sobre --fondo da 3.10:1...`). No bloquea el arranque. Los estados siguen llevando icono y palabra, así que nunca dependen solo del color.
 
-## Ejemplo: La Cigarra Zurda (restaurante ficticio)
+## Ejemplo: El Tejolote (restaurante ficticio)
 
-[`ejemplos/cigarra-zurda/`](ejemplos/cigarra-zurda/) trae `marca.json` (paleta terracota con contraste AA en los dos temas, combinación `bistro`) y `logo.svg` hecho a mano.
+[`ejemplos/el-tejolote/`](ejemplos/el-tejolote/) trae `marca.json` (paleta terracota con contraste AA en los dos temas, combinación `bistro`) y `logo.svg` hecho a mano.
 
 ```json
 {
-  "nombre": "La Cigarra Zurda",
+  "nombre": "El Tejolote",
   "logo": "logo.svg",
   "tipografia": { "combinacion": "bistro" },
   "colores": {
@@ -72,7 +72,7 @@ Para tu restaurante: copia la carpeta fuera del repo, cambia nombre, colores y l
 No toca `data/mesa.db` ni el servidor del puerto 3000: usa una base temporal y el doble de Pey (sin cobros reales). Desde la raíz del repo:
 
 ```bash
-PORT=3070 PEY_MODO=doble PANEL_TOKEN=demo-marca DB_PATH=/tmp/mesa-marca-demo.db MESA_MARCA=marca/ejemplos/cigarra-zurda/marca.json node src/servidor.ts
+PORT=3070 PEY_MODO=doble PANEL_TOKEN=demo-marca DB_PATH=/tmp/mesa-marca-demo.db MESA_MARCA=marca/ejemplos/el-tejolote/marca.json node src/servidor.ts
 ```
 
 Abre `http://127.0.0.1:3070/m/demo` (comensal), `http://127.0.0.1:3070/panel` (token `demo-marca`) y `http://127.0.0.1:3070/marca/muestras`. Sin `.env`: si tu shell ya trae `PEY_API_KEY` o `PEY_WEBHOOK_SECRET`, el doble se niega a arrancar (es a propósito); abre una terminal limpia.
@@ -95,7 +95,7 @@ Los valores se validan contra listas cerradas y, además, se filtran al escribir
 
 ## Personalización desde el panel (`/restaurante`, menú "Personalización")
 
-Además del archivo, la marca se puede editar en el panel del restaurante: temas listos (Mesa, La Cigarra Zurda, Tulum, Medianoche, Tinta, Cristal), nombre, logo (archivo o favicon de tu página), colores de Día y Noche con aviso de contraste AA en vivo, una de las 8 combinaciones de letra, forma y fondo de los widgets, y una vista previa en vivo de la pantalla de pago. **Guardar y publicar** aplica la marca a toda la app sin reiniciar. Lo publicado vive en la base (tabla `marca_guardada`, migración v10) y **manda sobre `MESA_MARCA` y `marca.json`**, que quedan como respaldo inicial. Se guarda la versión anterior para **Deshacer última publicación**. `marca.json` acepta también `"forma"` y `"fondo"`.
+Además del archivo, la marca se puede editar en el panel del restaurante: temas listos (Mesa, El Tejolote, Tulum, Medianoche, Tinta, Cristal), nombre, logo (archivo o favicon de tu página), colores de Día y Noche con aviso de contraste AA en vivo, una de las 8 combinaciones de letra, forma y fondo de los widgets, y una vista previa en vivo de la pantalla de pago. **Guardar y publicar** aplica la marca a toda la app sin reiniciar. Lo publicado vive en la base (tabla `marca_guardada`, migración v10) y **manda sobre `MESA_MARCA` y `marca.json`**, que quedan como respaldo inicial. Se guarda la versión anterior para **Deshacer última publicación**. `marca.json` acepta también `"forma"` y `"fondo"`.
 
 | Campo | Valores |
 |---|---|

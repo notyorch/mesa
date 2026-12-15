@@ -32,7 +32,7 @@ El sistema de diseño (`diseno/`) lo hizo el equipo durante el hackatón, sin li
 | Nunito (`@fontsource-variable/nunito`) | 5.3.1 | SIL OFL 1.1 | ídem | Sí |
 | Josefin Sans (`@fontsource-variable/josefin-sans`) | 5.3.1 | SIL OFL 1.1 | ídem | Sí |
 
-(Poppins tiene su fila en la tabla del logotipo, más abajo: una sola fila por fuente.) Los paquetes de [Fontsource](https://fontsource.org/) son devDependencies; `node scripts/copiar-fuentes.ts` copia solo el `.woff2` latin (variable, o 1-2 pesos) de cada familia a `marca/fuentes/` (560 KB en total, tope 800 KB) con su licencia en `marca/fuentes/licencias/`. Mesa los sirve desde su propio servidor; `/marca.css` solo declara los de la combinación elegida. El logo y la paleta de la marca de ejemplo (`marca/ejemplos/cigarra-zurda/`, restaurante ficticio) los hizo el equipo.
+(Poppins tiene su fila en la tabla del logotipo, más abajo: una sola fila por fuente.) Los paquetes de [Fontsource](https://fontsource.org/) son devDependencies; `node scripts/copiar-fuentes.ts` copia solo el `.woff2` latin (variable, o 1-2 pesos) de cada familia a `marca/fuentes/` (560 KB en total, tope 800 KB) con su licencia en `marca/fuentes/licencias/`. Mesa los sirve desde su propio servidor; `/marca.css` solo declara los de la combinación elegida. El logo y la paleta de la marca de ejemplo (`marca/ejemplos/el-tejolote/`, restaurante ficticio) los hizo el equipo.
 
 | Componente (panel del mesero) | Versión | Licencia | Para qué | Previo al hackatón |
 |---|---|---|---|---|

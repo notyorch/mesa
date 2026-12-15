@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 42 40" width="42" height="40" role="img" aria-label="El Tejolote">
+  <circle cx="20" cy="20" r="18" fill="#b23a1e"/>
+  <path d="M9 21h22c0 6-4.5 10-11 10S9 27 9 21z" fill="#fbf3e6"/>
+  <path d="M27 8l-7 12" fill="none" stroke="#2a1a12" stroke-width="5" stroke-linecap="round"/>
+</svg>

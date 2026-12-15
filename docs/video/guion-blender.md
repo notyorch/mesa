@@ -12,7 +12,7 @@ Reemplaza el enfoque de three.js (que queda como respaldo en `guion.md`). La ani
 - Mesa confirma por webhook de Pey o por consulta de respaldo, cierra la mesa, y hay un **recibo simbólico** (animación de ticket impreso, se guarda en PDF). No es una factura.
 - Pagos reales de **$0.05 o $1**.
 - Voz: Bella (`voz-bella.md`). Está contada a 150 palabras por minuto.
-- **White label (nuevo):** la 4.7 [REAL] se acorta a 7 s y la complementan dos escenas [BLENDER], 4.8 y 4.9 (12 s en total), que muestran cómo se «repinta» Mesa con la marca de La Cigarra Zurda y una fila de restaurantes ficticios. Para que el total no pase de 2:55 se recortaron las escenas 1 (−1 s), 2 (−2 s), 3 (−1 s), 5 (−1 s) y 6 (−1 s); la demo real de 4.1 a 4.6 no se tocó.
+- **White label (nuevo):** la 4.7 [REAL] se acorta a 7 s y la complementan dos escenas [BLENDER], 4.8 y 4.9 (12 s en total), que muestran cómo se «repinta» Mesa con la marca de El Tejolote y una fila de restaurantes ficticios. Para que el total no pase de 2:55 se recortaron las escenas 1 (−1 s), 2 (−2 s), 3 (−1 s), 5 (−1 s) y 6 (−1 s); la demo real de 4.1 a 4.6 no se tocó.
 
 ## Marcas
 
@@ -249,7 +249,7 @@ Tono: amable y claro; no es venta, es una capacidad del producto.
 
 ### (d) Qué se graba
 
-La copia de Mesa con la **marca de ejemplo** ya lista: **La Cigarra Zurda**, restaurante **ficticio** (`marca/ejemplos/cigarra-zurda/marca.json`: terracota `#b23a1e`, fondo `#fbf3e6`, combinación tipográfica `bistro` y su logo; copia en el puerto 3070 con `MESA_MARCA=marca/ejemplos/cigarra-zurda/marca.json`, y la pública en `https://lime-server.tailcfcf99.ts.net:8113/m/demo`). Grabación de pantalla: la pantalla del comensal con la marca de Mesa y, con un corte, la **misma pantalla** con la de La Cigarra Zurda (título con su nombre y logo, botón terracota, letra DM Serif Display). Es el mismo flujo, no uno distinto. Rótulo: «Ejemplo: restaurante ficticio». Opcional [BLENDER] 4.7-T: transición de 1 s (30 frames) en la que las losetas de Mesa se «giran» y cambian a la paleta de la Cigarra, dentro de los 7 s.
+La copia de Mesa con la **marca de ejemplo** ya lista: **El Tejolote**, restaurante **ficticio** (`marca/ejemplos/el-tejolote/marca.json`: terracota `#b23a1e`, fondo `#fbf3e6`, combinación tipográfica `bistro` y su logo; copia en el puerto 3070 con `MESA_MARCA=marca/ejemplos/el-tejolote/marca.json`, y la pública en `https://lime-server.tailcfcf99.ts.net:8113/m/demo`). Grabación de pantalla: la pantalla del comensal con la marca de Mesa y, con un corte, la **misma pantalla** con la de El Tejolote (título con su nombre y logo, botón terracota, letra DM Serif Display). Es el mismo flujo, no uno distinto. Rótulo: «Ejemplo: restaurante ficticio». Opcional [BLENDER] 4.7-T: transición de 1 s (30 frames) en la que las losetas de Mesa se «giran» y cambian a la paleta de El Tejolote, dentro de los 7 s.
 
 Tomas: T15 (ver `tomas.md`). Duración útil en el video: 7 s; se graban más segundos para editar.
 
@@ -269,10 +269,10 @@ Tono: claro y amable. Es una capacidad, no una oferta.
 
 ### (c) Escena 3D
 
-- **Objetos y paleta:** un celular del comensal (pantalla «Tu total») y un ticket de recibo. Primero con la marca de Mesa (uva `#6a2bd8`, rosa `#ff4f96`, alberca `#3d7bff`, mango `#ffc233`, tinta `#1c1233`, fondo `#f6f1ff`; letra Bricolage Grotesque 800 y Figtree) y luego con la de **La Cigarra Zurda**, ejemplo ficticio, con sus HEX reales: fondo `#fbf3e6`, superficie `#ffffff`, hundida `#f1e4cd`, línea `#e2d0b0`, tinta `#2a1a12`, tinta suave `#5e4a3d`, primario `#b23a1e`, sobre primario `#ffffff`; letra DM Serif Display + Work Sans (`bistro`). El logo se importa del SVG (`marca/ejemplos/cigarra-zurda/logo.svg`, `File > Import > SVG`; ver `blender-escenas.md`). Rótulo «Ejemplo: restaurante ficticio».
+- **Objetos y paleta:** un celular del comensal (pantalla «Tu total») y un ticket de recibo. Primero con la marca de Mesa (uva `#6a2bd8`, rosa `#ff4f96`, alberca `#3d7bff`, mango `#ffc233`, tinta `#1c1233`, fondo `#f6f1ff`; letra Bricolage Grotesque 800 y Figtree) y luego con la de **El Tejolote**, ejemplo ficticio, con sus HEX reales: fondo `#fbf3e6`, superficie `#ffffff`, hundida `#f1e4cd`, línea `#e2d0b0`, tinta `#2a1a12`, tinta suave `#5e4a3d`, primario `#b23a1e`, sobre primario `#ffffff`; letra DM Serif Display + Work Sans (`bistro`). El logo se importa del SVG (`marca/ejemplos/el-tejolote/logo.svg`, `File > Import > SVG`; ver `blender-escenas.md`). Rótulo «Ejemplo: restaurante ficticio».
 - **Cámara:** plano medio frontal, 50 mm, empuje lento de 4 %, fija durante el repintado.
 - **Duración:** 210 frames a 30 fps (7 s).
-- **Qué se anima:** frames 0–60 entra con rebote con la marca de Mesa; frames 60–90 un barrido vertical cambia los colores y las letras de «Mesa» caen y arman «La Cigarra Zurda», y el logo se sustituye por el de la cigarra; frames 90–210 reposo con flotación suave. Sin limón.
+- **Qué se anima:** frames 0–60 entra con rebote con la marca de Mesa; frames 60–90 un barrido vertical cambia los colores y las letras de «Mesa» caen y arman «El Tejolote», y el logo se sustituye por el del tejolote; frames 90–210 reposo con flotación suave. Sin limón.
 
 ---
 
@@ -290,10 +290,10 @@ Tono: tranquilo. Sin decir que ya hay restaurantes que lo usan.
 
 ### (c) Escena 3D
 
-- **Objetos y paleta:** cuatro celulares en fila, cada uno con su marca ficticia y su combinación: La Cigarra Zurda (`bistro`, `#fbf3e6` / `#2a1a12` / `#b23a1e`), Café Jacaranda Torcida (`cafe`, `#f2f7ee` / `#14261c` / `#1f6b43`), Taquería El Nopal Distraído (`taqueria`, noche, `#1b2a4a` / `#f4f0e4` / `#ffc857`) y Mariscos La Ola Chueca (`fresca`, `#eaf7f6` / `#0d2b33` / `#0b6e7a`). Todas con contraste AA (tabla en `blender-escenas.md`). Fondo `#f6f1ff`, contornos y sombra tinta `#1c1233`.
+- **Objetos y paleta:** cuatro celulares en fila, cada uno con su marca ficticia y su combinación: El Tejolote (`bistro`, `#fbf3e6` / `#2a1a12` / `#b23a1e`), Café Jacaranda Torcida (`cafe`, `#f2f7ee` / `#14261c` / `#1f6b43`), Taquería El Nopal Distraído (`taqueria`, noche, `#1b2a4a` / `#f4f0e4` / `#ffc857`) y Mariscos La Ola Chueca (`fresca`, `#eaf7f6` / `#0d2b33` / `#0b6e7a`). Todas con contraste AA (tabla en `blender-escenas.md`). Fondo `#f6f1ff`, contornos y sombra tinta `#1c1233`.
 - **Cámara:** frontal, 85 mm, paneo de 10° de izquierda a derecha.
 - **Duración:** 150 frames a 30 fps (5 s).
-- **Qué se anima:** la Cigarra ya está en su sitio; los otros tres entran desde abajo con rebote en los frames 20, 40 y 60 y se repintan en 10 frames desde la paleta de Mesa; al final los cuatro se mecen 2° y aparecen los rótulos. Sin limón.
+- **Qué se anima:** El Tejolote ya está en su sitio; los otros tres entran desde abajo con rebote en los frames 20, 40 y 60 y se repintan en 10 frames desde la paleta de Mesa; al final los cuatro se mecen 2° y aparecen los rótulos. Sin limón.
 
 ---
 
@@ -341,7 +341,7 @@ Tono: juguetón y cálido; última frase firme.
 
 ## Marca blanca (escenas 4.7, 4.8 y 4.9)
 
-Jorge pidió que el white label salga en el video. Es una capacidad del producto: cada restaurante puede usar su propia marca. La voz **no** dice que ya haya restaurantes usándolo, no da nombres de clientes y no inventa cifras. Los restaurantes del ejemplo son ficticios y así se rotulan («Ejemplo: restaurante ficticio»). La 4.7 es [REAL]: una copia de Mesa con la marca de La Cigarra Zurda (`marca/ejemplos/cigarra-zurda/marca.json`, puerto 3070 con `MESA_MARCA=...`). La 4.8 y la 4.9 son [BLENDER] y usan los HEX reales de esa marca; los otros tres restaurantes de la fila (Café Jacaranda Torcida, Taquería El Nopal Distraído, Mariscos La Ola Chueca) solo existen en la animación. El resto del video usa la marca de Mesa.
+Jorge pidió que el white label salga en el video. Es una capacidad del producto: cada restaurante puede usar su propia marca. La voz **no** dice que ya haya restaurantes usándolo, no da nombres de clientes y no inventa cifras. Los restaurantes del ejemplo son ficticios y así se rotulan («Ejemplo: restaurante ficticio»). La 4.7 es [REAL]: una copia de Mesa con la marca de El Tejolote (`marca/ejemplos/el-tejolote/marca.json`, puerto 3070 con `MESA_MARCA=...`). La 4.8 y la 4.9 son [BLENDER] y usan los HEX reales de esa marca; los otros tres restaurantes de la fila (Café Jacaranda Torcida, Taquería El Nopal Distraído, Mariscos La Ola Chueca) solo existen en la animación. El resto del video usa la marca de Mesa.
 
 ## Regla del faltante (R7)
 

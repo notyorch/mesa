@@ -1,5 +1,5 @@
 {
-  "$comentario": "Marca de Mesa por omisión (igual que diseno/tokens.css). Para tu restaurante copia marca/ejemplos/cigarra-zurda/ fuera del repo, edítala y arranca con MESA_MARCA=<ruta a tu marca.json>. Lo que omitas queda como aquí. Sin tipografia se usan Bricolage Grotesque y Figtree de diseno/. Ver marca/README.md.",
+  "$comentario": "Marca de Mesa por omisión (igual que diseno/tokens.css). Para tu restaurante copia marca/ejemplos/el-tejolote/ fuera del repo, edítala y arranca con MESA_MARCA=<ruta a tu marca.json>. Lo que omitas queda como aquí. Sin tipografia se usan Bricolage Grotesque y Figtree de diseno/. Ver marca/README.md.",
   "nombre": "Mesa",
   "mostrarFuncionaConMesa": true,
   "colores": {

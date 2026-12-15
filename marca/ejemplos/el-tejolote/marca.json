@@ -1,6 +1,6 @@
 {
-  "$comentario": "Marca de ejemplo de un restaurante ficticio. Úsala con MESA_MARCA=marca/ejemplos/cigarra-zurda/marca.json",
-  "nombre": "La Cigarra Zurda",
+  "$comentario": "Marca de ejemplo de un restaurante ficticio. Úsala con MESA_MARCA=marca/ejemplos/el-tejolote/marca.json",
+  "nombre": "El Tejolote",
   "mostrarFuncionaConMesa": true,
   "logo": "logo.svg",
   "tipografia": { "combinacion": "bistro" },

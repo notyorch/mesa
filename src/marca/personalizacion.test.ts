@@ -8,7 +8,8 @@ import { DatabaseSync } from "node:sqlite";
 import { abrirDb } from "../db.ts";
 import { crearApp, type OpcionesApp } from "../app.ts";
 import { FONDOS, listarContrastes, marcaPorOmision } from "./marca.ts";
-import { PRESETS } from "./presets.ts";
+import { PRESETS, presetPorId } from "./presets.ts";
+import { marcaDeConfig } from "./personalizacion.ts";
 import { ipBloqueada, iconosDelHtml, pngDeIco } from "./favicon.ts";
 
 const SCRATCH = process.env.KIROCREW_SCRATCH ?? tmpdir();
@@ -281,11 +282,18 @@ test("migración v9 → v10 sobre una copia con datos: agrega marca_guardada y n
 // ---------- presets ----------
 
 test("cada preset cumple contraste AA (4.5:1) en Día y Noche, con su fondo de widgets y con los otros tres", () => {
-  assert.deepEqual(PRESETS.map((p) => p.id), ["mesa", "cigarra-zurda", "tulum", "medianoche", "tinta", "cristal"]);
+  assert.deepEqual(PRESETS.map((p) => p.id), ["mesa", "el-tejolote", "tulum", "medianoche", "tinta", "cristal"]);
   for (const p of PRESETS) for (const f of FONDOS) {
     const malos = listarContrastes(p.colores, f).filter((c) => !c.ok).map((c) => `${c.tema}:${c.texto}/${c.fondo}=${c.razon.toFixed(2)}`);
     assert.deepEqual(malos, [], `${p.id} con fondo ${f}`);
   }
+});
+
+test("el id anterior del preset (cigarra-zurda) se lee como el-tejolote", () => {
+  assert.equal(presetPorId("cigarra-zurda")?.id, "el-tejolote");
+  const r = marcaDeConfig({ preset: "cigarra-zurda", nombre: "Mi local", combinacion: "bistro", colores: { dia: {}, noche: {} } }, null, false);
+  assert.deepEqual(r.errores, []);
+  assert.equal(r.preset, "el-tejolote");
 });
 
 test("cada preset se puede publicar tal cual, y los presets no traen nombre ni logo", async () => {
@@ -528,17 +536,17 @@ test("iconosDelHtml y pngDeIco", () => {
 
 test("la sucursal se guarda con la marca, sale bajo el nombre en el comensal y en la vista previa, y vacía no deja nada", async () => {
   const { app, j } = montar();
-  const r = await j("PUT", "/api/restaurante/marca", borrador({ nombre: "La Cigarra Zurda", sucursal: " Roma Norte " }));
+  const r = await j("PUT", "/api/restaurante/marca", borrador({ nombre: "El Tejolote", sucursal: " Roma Norte " }));
   assert.equal(r.status, 200);
   assert.equal(r.json.config.sucursal, "Roma Norte");
-  assert.match((await app.inject({ url: "/m/demo" })).body, /<span class="m-marca__nombre">La Cigarra Zurda<\/span><span class="m-marca__sucursal">Roma Norte<\/span>/);
+  assert.match((await app.inject({ url: "/m/demo" })).body, /<span class="m-marca__nombre">El Tejolote<\/span><span class="m-marca__sucursal">Roma Norte<\/span>/);
   assert.match((await app.inject({ url: "/panel" })).body, /m-marca__sucursal">Roma Norte</);
   assert.equal((await app.inject({ url: "/marca.json" })).json().sucursal, "Roma Norte");
   assert.match((await app.inject({ url: "/marca.css" })).body, /\.m-marca__sucursal \{[^}]*var\(--tinta-suave\)/);
   const v = await j("POST", "/api/restaurante/marca/vista-previa", borrador({ nombre: "Mesa", sucursal: "Centro" }));
   assert.equal(v.json.sucursal, "Centro");
   // Vacía: no se muestra nada.
-  const sin = await j("PUT", "/api/restaurante/marca", borrador({ nombre: "La Cigarra Zurda", sucursal: "" }));
+  const sin = await j("PUT", "/api/restaurante/marca", borrador({ nombre: "El Tejolote", sucursal: "" }));
   assert.equal(sin.json.config.sucursal, "");
   assert.doesNotMatch((await app.inject({ url: "/m/demo" })).body, /sucursal/);
   assert.equal("sucursal" in (await app.inject({ url: "/marca.json" })).json(), false);
@@ -561,5 +569,5 @@ test("nombre y sucursal prohibidos, con < > o muy largos se rechazan con 400 al 
   assert.equal((await j("PUT", "/api/restaurante/marca", borrador({ sucursal: 5 }))).status, 400);
   assert.equal((db.prepare("SELECT COUNT(*) AS n FROM marca_guardada").get() as { n: number }).n, 0);
   // Nombres legítimos parecidos pasan.
-  for (const ok of ["Peyote Bar", "Taco di Roma", "La Cigarra Zurda"]) assert.equal((await j("POST", "/api/restaurante/marca/vista-previa", borrador({ nombre: ok }))).status, 200, ok);
+  for (const ok of ["Peyote Bar", "Taco di Roma", "El Tejolote"]) assert.equal((await j("POST", "/api/restaurante/marca/vista-previa", borrador({ nombre: ok }))).status, 200, ok);
 });

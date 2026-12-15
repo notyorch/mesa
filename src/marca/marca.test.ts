@@ -218,16 +218,16 @@ test("nombre que sugiere un producto oficial de Pey, CoDi o Banxico se rechaza",
 });
 
 test("sucursal opcional en marca.json: se guarda, se muestra bajo el nombre y vacía no deja nada", () => {
-  const m = construirMarca({ nombre: "La Cigarra Zurda", sucursal: "  Roma Norte " }, ".", "t");
+  const m = construirMarca({ nombre: "El Tejolote", sucursal: "  Roma Norte " }, ".", "t");
   assert.equal(m.sucursal, "Roma Norte");
-  assert.match(cabeceraHtml(m), /<span class="m-marca__nombre">La Cigarra Zurda<\/span><span class="m-marca__sucursal">Roma Norte<\/span>/);
+  assert.match(cabeceraHtml(m), /<span class="m-marca__nombre">El Tejolote<\/span><span class="m-marca__sucursal">Roma Norte<\/span>/);
   for (const v of [undefined, "", "   ", null]) {
-    const x = construirMarca({ nombre: "La Cigarra Zurda", sucursal: v }, ".", "t");
+    const x = construirMarca({ nombre: "El Tejolote", sucursal: v }, ".", "t");
     assert.equal(x.sucursal, "");
     assert.doesNotMatch(cabeceraHtml(x), /sucursal/);
   }
   for (const mala of ["Centro <b>", "Sucursal CoDi", "x".repeat(41), 5]) {
-    const x = construirMarca({ nombre: "La Cigarra Zurda", sucursal: mala }, ".", "t");
+    const x = construirMarca({ nombre: "El Tejolote", sucursal: mala }, ".", "t");
     assert.equal(x.sucursal, "", String(mala));
     assert.match(x.advertencias.join(""), /sucursal:/);
   }
@@ -243,9 +243,9 @@ test("contraste: la paleta de Mesa pasa AA y una marca con poco contraste avisa 
 });
 
 test("marca de ejemplo del repo carga completa y sin advertencias", () => {
-  const m = cargarMarca({ MESA_MARCA: new URL("../../marca/ejemplos/cigarra-zurda/marca.json", import.meta.url).pathname });
+  const m = cargarMarca({ MESA_MARCA: new URL("../../marca/ejemplos/el-tejolote/marca.json", import.meta.url).pathname });
   assert.deepEqual(m.advertencias, []);
-  assert.equal(m.nombre, "La Cigarra Zurda");
+  assert.equal(m.nombre, "El Tejolote");
   assert.equal(m.tipografia.combinacion, "bistro");
   assert.ok(m.logo);
 });
