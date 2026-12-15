@@ -166,6 +166,12 @@ export function datosDePago(cobro) {
 }
 
 /** Texto de error (qué pasó, si se cobró algo, qué hacer) a partir del código del API. Sin códigos técnicos. */
+/** Al volver del link de pago, Pey redirige a `?pago=ok` o `?pago=cancelado` (successUrl / backUrl). Cualquier otra cosa: null. */
+export function retornoDePago(search) {
+  const v = new URLSearchParams(search ?? "").get("pago");
+  return v === "ok" || v === "cancelado" ? v : null;
+}
+
 export function errorParaMostrar(err) {
   const cod = err?.codigo;
   const t = (titulo, texto) => ({ titulo, texto });

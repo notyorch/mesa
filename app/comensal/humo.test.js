@@ -36,6 +36,10 @@ test("se sirve la app del comensal sin copiar el sistema de diseño", async () =
       assert.equal(r.status, 200, ref);
     }
     for (const mod of ["estado.js", "qr.js"]) assert.equal((await fetch(`${base}/app/comensal/${mod}`)).status, 200, mod);
+    // Pantalla de pago con enlace (#32): botón principal, QR plegado y manejo del regreso del banco.
+    const js = await (await fetch(`${base}/app/comensal/comensal.js`)).text();
+    for (const t of ["Pagar con mi banco", "Pagar desde otro dispositivo", "Estamos confirmando tu pago", "Cancelaste el pago"]) assert.ok(js.includes(t), t);
+    assert.doesNotMatch(js, /target:\s*"_blank"/, "el enlace de pago se abre en la misma pestaña");
     assert.doesNotMatch(html, /https?:\/\//, "sin CDN ni recursos remotos en el HTML");
     assert.match(html, /lang="es-MX"/);
   } finally { app.server.closeAllConnections(); await app.close(); }

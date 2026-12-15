@@ -140,3 +140,10 @@ Cortos, en pasado, sin acción obligatoria; desaparecen solos a los 4 segundos, 
 | Aviso al eliminar | "Eliminaste Mesa 4." |
 | Error: pagos reales de Pey | "Esta mesa tiene pagos reales de Pey y se conserva como registro." |
 | Comensal, mesa eliminada (sustituye el título de "Mesa no encontrada") | "Esta mesa ya no existe" / "Pídele al mesero el QR de tu mesa." |
+| Comensal, pagar con enlace (botón, misma pestaña) | "Pagar con mi banco" |
+| Comensal, QR plegado (solo si el cobro trae QR además del enlace) | "Pagar desde otro dispositivo" |
+| Comensal, aviso con enlace | "Paga antes de que se acabe el tiempo. Si pagas después, avísale al mesero." |
+| Comensal, al volver del banco (`?pago=ok`) | "Estamos confirmando tu pago." / "Puede tardar unos segundos. No lo pagues otra vez." |
+| Comensal, al volver sin pagar (`?pago=cancelado`) | "Cancelaste el pago." / "Puedes intentarlo otra vez." |
+| Comensal, cobro vencido con enlace | "Si ya pagaste con el enlace, avísale al mesero: tu pago puede tardar en verse." |
+| Error 502 sin URL pública configurada | "Falta configurar la URL pública de Mesa (MESA_URL_PUBLICA) para generar el enlace de pago." |

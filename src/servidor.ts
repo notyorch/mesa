@@ -24,7 +24,7 @@ const pey = configurarPey(process.env, {
   buscarPorPeyId: (peyId) => (db.prepare("SELECT id FROM cobros WHERE pey_id = ?").get(peyId) as { id: string } | undefined)?.id ?? null,
 });
 for (const a of pey.advertencias) console.warn(a);
-console.log(`Pey: modo ${pey.modo}.`);
+console.log(`Pey: modo ${pey.modo}, medio ${pey.medio}.`);
 
 const limitePorMinuto = Number(process.env.LIMITE_PETICIONES_POR_MINUTO) || undefined;
 const app = crearApp(db, { panelToken, limitePorMinuto, puerto: pey.puerto, extensiones: pey.extensiones });

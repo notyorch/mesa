@@ -16,6 +16,9 @@ body { margin: 0; background: var(--fondo); color: var(--tinta); }
 .m-mas > summary { min-height: var(--tactil-minimo); display: flex; align-items: center; font-weight: 800; cursor: pointer; }
 .m-mas > .m-boton { margin-top: var(--espacio-2); }
 .bloqueada { display: grid; gap: var(--espacio-2); }
+.m-detalle { margin-top: var(--espacio-2); }
+.m-detalle summary { cursor: pointer; color: var(--primario); font-weight: 800; min-height: var(--tactil-minimo); display: flex; align-items: center; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.m-detalle[open] .m-bloque-qr { padding-top: var(--espacio-3); }
 .m-bloque-qr { display: grid; gap: var(--espacio-2); justify-items: center; }
 .m-qr img { width: 200px; height: 200px; display: block; }
 .m-pantalla-estado__icono--error { background: var(--error-fondo); color: var(--error); }

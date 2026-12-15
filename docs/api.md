@@ -1,4 +1,4 @@
-# API de Mesa · contrato congelado v1 (con cambios aditivos hasta v1.6)
+# API de Mesa · contrato congelado v1 (con cambios aditivos hasta v1.7)
 
 Contrato entre el backend (`src/api/`), las dos interfaces (`app/comensal/`, `app/panel/`) y el cliente de Pey (`src/pey/`). Reglas de negocio: `AGENTS.md` §3. Los cambios se anotan en el [registro de cambios](#registro-de-cambios) del final; no se cambia nada sin anotarlo.
 
@@ -78,7 +78,7 @@ Un comensal tiene a lo sumo **un cobro vigente propio** (el último que no esté
   "esperadoCentavos": 20350,        // el monto del cobro
   "recibidoEn": "…", "resueltaEn": null }
 // CobroPropio (solo en la vista del comensal): lo anterior más
-{ "enlace": "https://…" , "qr": "…" }   // ambos pueden ser null (puerto por omisión)
+{ "enlace": "https://…" , "qr": "…" }   // ambos pueden ser null (puerto por omisión). Con PEY_MEDIO=link: enlace de pago y qr null; con qr: al revés (v1.7)
 
 // Faltante
 { "cobroId": "k3J9xQ2a", "comensalId": "beto", "montoCentavos": 23650,
@@ -248,3 +248,4 @@ Si el cobro de Carla vence a los 10 min: `cobro_expirado`; Ana llama `POST …/c
 | v1.4 | 2026-12-12 | Aditivo, sin romper v1. **Pago duplicado:** otro pago (otro `webhook-id`) sobre un cobro ya pagado ya no se ignora: se guarda como `AlertaPago` `duplicado`, no cuenta para R6 y se avisa. **Monto distinto:** también deja `AlertaPago` (`monto_distinto`); el cobro sigue sin pagarse. Campo `alertasPago` en `GET /api/mesas/:mesa`; ruta 🔒 `POST …/alertas/:evento/resuelta`; eventos `pago_duplicado`, `pago_monto_distinto` y `alerta_pago_resuelta`. Código `429 demasiadas_peticiones` en `listo`, `desbloquear` y `cubrir`. Esquema SQLite a user_version 3 (tabla `alertas_pago`, migración automática). |
 | v1.5 | 2026-12-15 | Sin cambios de rutas ni objetos. **Llave de pago:** el webhook de Pey ahora usa `tx:<transactionId>` como `eventoId` de `registrarPago` (antes el `webhook-id`; sin `transactionId` sigue el `webhook-id`). **Conciliación por consulta:** `servicio.cobrosAConciliar()` y `src/pey/conciliacion.ts` consultan `GET /transaction/codi/qr/{id}` cada `PEY_CONSULTA_CADA_SEG` s (15 por omisión, 0 la apaga, solo modo real) y aplican los pagos `PAID` con la misma llave, así el mismo pago por webhook y por consulta no genera `AlertaPago` `duplicado`. Panel del mesero (solo UI): muestra el Total, sin propinas. |
 | v1.6 | 2026-12-15 | Rutas nuevas 🔒: `POST /api/mesas/:mesa/pagada-tradicional` (el mesero cobró todo lo que falta, con `metodo`) y `DELETE /api/mesas/:mesa` (solo sin pagos reales de Pey). Errores nuevos: `mesa_sin_comensales`, `mesa_con_pagos_reales`. Evento SSE `mesa_eliminada`. Sin cambios de esquema (sigue `user_version` 3). Panel: botones "Marcar mesa como pagada" y "Eliminar mesa"; app del comensal: "Esta mesa ya no existe". |
+| v1.7 | 2026-12-15 | Cobro por link de pago de Pey (`POST /payment-link/create`) como medio por omisión (`PEY_MEDIO=link\|qr`, `MESA_URL_PUBLICA`). `CobroPropio.enlace` trae la URL https de pago y `qr` es null; un cobro usa un solo medio. El webhook `payment_link.status_updated` con `status: PAID` llama a `registrarPago` con `tx:<transactionId>` (PROCESSING y PARTIAL se ignoran); la conciliación consulta `GET /payment-link/{id}` para cobros con `enlace`. Nuevo: error `502 pey_no_disponible` con el mensaje "Falta configurar la URL pública de Mesa…" si falta `MESA_URL_PUBLICA`. El link no expira ni se cancela en Pey: R7 sigue por el reloj de Mesa y el pago posterior es pago tardío. Sin cambios de esquema (sigue `user_version` 3). |

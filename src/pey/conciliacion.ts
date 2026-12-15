@@ -1,6 +1,6 @@
 // Conciliación por consulta (#9): respaldo del webhook. Cada `cadaSeg` segundos pregunta a Pey por los pagos de los cobros
-// pendientes (y de los vencidos hace menos de 1 hora, por si el pago llega tarde) con `GET /transaction/codi/qr/{id}`
-// (docs/pey.md §4) y, si hay una transacción PAID, llama a `servicio.registrarPago` con la MISMA llave que el webhook
+// pendientes (y de los vencidos hace menos de 1 hora, por si el pago llega tarde) con `GET /transaction/codi/qr/{id}` (QR)
+// o `GET /payment-link/{id}` (link) (docs/pey.md §4) y, si hay una transacción PAID, llama a `servicio.registrarPago` con la MISMA llave que el webhook
 // (`tx:<transactionId>`, docs/pey.md §8c): el pago se aplica una sola vez venga por el webhook o por la consulta.
 // Solo se usa en modo real. Nunca se registra el cuerpo de una respuesta ni la API key.
 
@@ -25,7 +25,7 @@ export type ResumenConciliacion = { consultados: number; pagos: number; limitado
 
 export type OpcionesConciliacion = {
   servicio: Pick<Servicio, "cobrosAConciliar" | "registrarPago">;
-  cliente: Pick<ClientePey, "consultarQr">;
+  cliente: Pick<ClientePey, "consultarQr" | "consultarEnlace">;
   cadaMs: number;
   reloj?: () => Date;
   log?: (m: string) => void;
@@ -51,9 +51,12 @@ export function crearConciliador(op: OpcionesConciliacion) {
       for (const c of turno) {
         ultima.set(c.peyId, reloj().getTime());
         r.consultados++;
-        let txs;
+        let txs: { id: string; estado: string; montoCentavos: number | null }[];
         try {
-          txs = await op.cliente.consultarQr(c.peyId);
+          // Un cobro usa un solo medio: el link se consulta con `GET /payment-link/{id}` y solo trae transacciones pagadas.
+          txs = c.medio === "link"
+            ? (await op.cliente.consultarEnlace(c.peyId)).transacciones.map((t) => ({ id: t.id, estado: "PAID", montoCentavos: t.montoCentavos }))
+            : await op.cliente.consultarQr(c.peyId);
         } catch (e) {
           if (e instanceof ErrorPey && e.status === 429) {
             // Retroceso exponencial: cadaMs * 2^n, con tope de 5 minutos. El resto del ciclo se salta.

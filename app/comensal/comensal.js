@@ -4,7 +4,7 @@
 import { qrMatriz, qrTrazo } from "./qr.js";
 import {
   PROPINAS_RAPIDAS_BPS, pesos, nombresEnLista, yoDe, miFila, cobrosPorPagar, pantalla, tarjetaPlatillo, tarjetasCubrir,
-  progreso, estadoDeComensal, leerPesos, bpsParaPropina, datosDePago, errorParaMostrar, segundosPara, detalleParte, avisoParaTodaLaMesa,
+  progreso, estadoDeComensal, leerPesos, bpsParaPropina, datosDePago, errorParaMostrar, retornoDePago, segundosPara, detalleParte, avisoParaTodaLaMesa,
 } from "./estado.js";
 
 const $ = (c) => (window.Mesa ? window.Mesa.dineroDeCentavos(c) : pesos(c));
@@ -13,7 +13,7 @@ const claveId = `mesa:comensal:${mesaId}`;
 const EVENTOS = ["conectado", "comensal_unido", "reclamo_cambiado", "articulo_cambiado", "propina_cambiada", "listo", "comensal_desbloqueado",
   "cobro_creado", "cobro_pagado", "cobro_expirado", "cobro_cancelado", "cobro_error", "faltante_cubierto", "mesa_cerrada", "mesa_eliminada"];
 
-const st = { yoId: leerId(), datos: null, vista: null, ui: { paso: "eligiendo", red: "ok", otra: null, otraError: null, cuentaCambio: false }, errorMesa: null, errores: {}, ocupado: new Set(), pantallaPrev: null, listoPrev: false, pidiendo: false, repetir: false };
+const st = { yoId: leerId(), datos: null, vista: null, ui: { retorno: retornoDePago(location.search), paso: "eligiendo", red: "ok", otra: null, otraError: null, cuentaCambio: false }, errorMesa: null, errores: {}, ocupado: new Set(), pantallaPrev: null, listoPrev: false, pidiendo: false, repetir: false };
 let limpiezas = [];
 let despues = []; // se ejecuta al terminar de pintar, ya con los nodos en el documento
 
@@ -338,7 +338,7 @@ function bloqueQR(pago, cobro, solo) {
     } catch { nodo = null; }
   }
   if (!nodo) return null;
-  return h("div", { clase: "m-bloque-qr" }, h("div", { clase: "m-qr", "data-k": "qr" }, nodo), h("p", { clase: "m-nota" }, solo ? "Escanéalo desde la app de tu banco en otro celular." : "Escanéalo desde la app de tu banco en otro celular."));
+  return h("div", { clase: "m-bloque-qr" }, h("div", { clase: "m-qr", "data-k": "qr" }, nodo), h("p", { clase: "m-nota" }, "Escanéalo desde la app de tu banco en otro celular."));
 }
 
 function tarjetaCobro(d, cobro) {
@@ -346,7 +346,6 @@ function tarjetaCobro(d, cobro) {
   const faltante = propio ? null : d.cobros.find((c) => c.id === cobro.cubreCobroId);
   const por = propio ? "Tu cobro" : `La parte de ${yoDe(d, faltante?.comensalId)?.nombre ?? "otra persona"}`;
   const pago = datosDePago(cobro);
-  const mostrarQR = st.ui.qr === cobro.id || (!pago.enlace && (pago.qrImagen || pago.qrTexto));
   const total = Math.max(1000, Date.parse(cobro.expiraEn) - Date.parse(cobro.creadoEn));
   const tiempo = h("span", { clase: "m-cuenta__tiempo", role: "timer" }, "");
   const barra = h("div", { clase: "m-cuenta__avance" });
@@ -358,13 +357,15 @@ function tarjetaCobro(d, cobro) {
     const vigila = setInterval(() => { menos2.hidden = segundosPara(cobro.expiraEn) > 120 || segundosPara(cobro.expiraEn) === 0; }, 1000);
     limpiezas.push(detener, () => clearInterval(vigila));
   });
+  // Con enlace: botón grande en la misma pestaña (el comensal vuelve por successUrl). El QR, si hay, va plegado.
   const acciones = [];
+  let qr = null;
   if (pago.enlace) {
-    acciones.push(h("a", { clase: "m-boton m-boton--primario m-boton--grande", href: pago.enlace, target: "_blank", rel: "noopener noreferrer" }, icono("banco"), "Pagar con mi banco"));
+    acciones.push(h("a", { clase: "m-boton m-boton--primario m-boton--grande", href: pago.enlace, rel: "noopener", onclick: () => { st.ui.retorno = null; } }, icono("banco"), "Pagar con mi banco"));
     acciones.push(boton("Copiar enlace de pago", { clase: "m-boton m-boton--secundario", onclick: () => copiar(pago.enlace) }, icono("copiar")));
-    if (pago.qrImagen || pago.qrTexto) acciones.push(boton(mostrarQR ? "Ocultar QR" : "Mostrar QR para otro celular", { clase: "m-boton m-boton--fantasma", "data-k": `qr-${cobro.id}`, onclick: () => { st.ui.qr = st.ui.qr === cobro.id ? null : cobro.id; pintar(); } }, icono(mostrarQR ? "cerrar" : "qr")));
-  }
-  const qr = mostrarQR ? bloqueQR(pago, cobro, !pago.enlace) : null;
+    const otro = bloqueQR(pago, cobro);
+    if (otro) qr = h("details", { clase: "m-detalle" }, h("summary", {}, "Pagar desde otro dispositivo"), otro);
+  } else qr = bloqueQR(pago, cobro);
   return h("section", { clase: "m-cobro" },
     h("p", { clase: "m-nota" }, `${por} · ${nombreMesa(d)}`),
     h("p", { clase: "m-cobro__monto m-monto" }, $(cobro.montoCentavos), " ", h("span", { clase: "movil-etiqueta" }, "MXN")),
@@ -372,7 +373,16 @@ function tarjetaCobro(d, cobro) {
     cont, qr, acciones.length ? h("div", { clase: "m-cobro__acciones" }, acciones) : null,
     pago.hayAlgo && (pago.enlace || qr) ? null : h("p", { clase: "m-ayuda m-ayuda--error", role: "alert" }, icono("alerta"),
       "Este cobro no trae enlace ni QR de pago, así que no se puede pagar desde aquí. Esta mesa está en modo de prueba, sin conexión con el banco. No se te cobró nada."),
-    h("p", { clase: "m-nota" }, "Paga con CoDi desde la app de tu banco. Si no pagas a tiempo, no se te cobra nada."));
+    h("p", { clase: "m-nota" }, pago.enlace
+      ? "Paga antes de que se acabe el tiempo. Si pagas después, avísale al mesero."
+      : "Paga con CoDi desde la app de tu banco. Si no pagas a tiempo, no se te cobra nada."));
+}
+
+/** Aviso al volver del banco (?pago=ok / ?pago=cancelado). Mientras llega el webhook o la consulta, la app sigue preguntando. */
+function avisoRetorno() {
+  if (st.ui.retorno === "ok") return h("div", { clase: "m-aviso m-aviso--info", role: "status" }, icono("reloj"), h("p", { clase: "m-aviso__texto" }, h("strong", {}, "Estamos confirmando tu pago."), "Puede tardar unos segundos. No lo pagues otra vez."));
+  if (st.ui.retorno === "cancelado") return h("div", { clase: "m-aviso m-aviso--atencion", role: "status" }, icono("alerta"), h("p", { clase: "m-aviso__texto" }, h("strong", {}, "Cancelaste el pago."), "Puedes intentarlo otra vez."));
+  return null;
 }
 
 function pPagar(d, v) {
@@ -382,6 +392,7 @@ function pPagar(d, v) {
   return {
     cuerpo: [
       h("div", { clase: "tel__cab" }, titulo("Paga tu parte")),
+      avisoRetorno(),
       cobros.map((c) => tarjetaCobro(d, c)),
       propio ? h("div", { clase: "bloqueada" }, h("p", { clase: "m-bloqueo" }, icono("candado"), h("span", {}, h("strong", {}, "Tu selección está bloqueada. "), "Si necesitas cambiar algo, cancela tu cobro y genera otro.")),
         boton(ocupado("editar") ? "Cancelando…" : "Cancelar mi cobro y editar", { clase: "m-boton m-boton--fantasma", "aria-busy": ocupado("editar") || null, onclick: editarDeNuevo })) : null,
@@ -410,6 +421,7 @@ function pVencido(d, v) {
     cuerpo: [
       rechazado ? resultado("error", "error", "Tu banco rechazó el pago", "No se te cobró nada. Revisa tu saldo o intenta con otra cuenta.")
         : resultado("vencido", "alerta", "Tu cobro venció", "No se te cobró nada. Genera uno nuevo para pagar tu parte."),
+      v.cobro?.enlace ? h("p", { clase: "m-nota" }, "Si ya pagaste con el enlace, avísale al mesero: tu pago puede tardar en verse.") : null,
       boton(ocupado("regenerar") ? "Generando tu cobro…" : rechazado ? "Intentar de nuevo" : "Generar un cobro nuevo", { clase: "m-boton m-boton--primario m-boton--grande", "aria-busy": ocupado("regenerar") || null, onclick: regenerar }),
       err ? errorEnLinea(err) : null,
       h("p", { clase: "m-nota" }, "Si no lo generas, cualquiera de la mesa puede cubrir tu parte o el mesero la cobra en efectivo o tarjeta."),
@@ -478,6 +490,14 @@ async function copiar(texto) {
   catch { aviso("No pudimos copiarlo. Mantén presionado el enlace del botón para copiarlo.", "atencion"); }
 }
 
+// Al volver del banco: se limpia la URL y, si el pago salió bien, se pregunta cada 5 s (hasta 2 min) por si el webhook tarda.
+if (st.ui.retorno) {
+  try { history.replaceState(null, "", location.pathname); } catch { /* sin history: la URL se queda */ }
+  if (st.ui.retorno === "ok") {
+    const hasta = Date.now() + 120_000;
+    const t = setInterval(() => { if (Date.now() > hasta || !st.ui.retorno) clearInterval(t); else refrescar(); }, 5000);
+  }
+}
 window.Mesa?.tema("auto");
 pintar();
 refrescar();

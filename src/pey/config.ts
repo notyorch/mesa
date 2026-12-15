@@ -3,7 +3,7 @@
 import type { FastifyInstance } from "fastify";
 import type { PuertoCobros } from "../api/puertos.ts";
 import type { Servicio } from "../api/servicio.ts";
-import { crearPuertoPey } from "./cliente.ts";
+import { crearPuertoPey, leerMedioPey, normalizarUrlPublica } from "./cliente.ts";
 import { crearPuertoDoble, rutaPagoDoble } from "./doble.ts";
 import { rutaWebhookPey } from "./webhook.ts";
 import type { ClientePey } from "./cliente.ts";
@@ -26,6 +26,7 @@ export function resolverModoPey(env: Entorno): "real" | "doble" {
 
 export type ConfigPey = {
   modo: "real" | "doble";
+  medio: "link" | "qr";
   puerto: PuertoCobros;
   extensiones: ((app: FastifyInstance, servicio: Servicio) => void | Promise<void>)[];
   advertencias: string[];
@@ -41,12 +42,18 @@ export function configurarPey(env: Entorno, opciones: { buscarPorPeyId?: (peyId:
   if (!secreto) advertencias.push("PEY_WEBHOOK_SECRET no está definido: POST /webhooks/pey responderá 503.");
   if (modo === "doble") {
     advertencias.push("PEY_MODO=doble: los cobros son SIMULADOS. No uses esto en la demo ni en producción.");
-    const puerto = crearPuertoDoble();
-    return { modo, puerto, extensiones: [webhook, rutaPagoDoble(puerto)], advertencias, conciliacion: null };
+    const puerto = crearPuertoDoble(undefined, leerMedioPey(env.PEY_MEDIO));
+    return { modo, medio: leerMedioPey(env.PEY_MEDIO), puerto, extensiones: [webhook, rutaPagoDoble(puerto)], advertencias, conciliacion: null };
   }
   if (!env.PEY_API_KEY) advertencias.push("PEY_API_KEY no está definido: crear cobros fallará (502 al comensal).");
-  const puerto = crearPuertoPey({ apiKey: env.PEY_API_KEY, baseUrl: env.PEY_BASE_URL || undefined });
+  const medio = leerMedioPey(env.PEY_MEDIO);
+  if (medio === "link") {
+    // No tumba el arranque: sin URL pública válida solo falla crear cobros (502 con mensaje claro).
+    if (!env.MESA_URL_PUBLICA?.trim()) advertencias.push("MESA_URL_PUBLICA no está definido: con PEY_MEDIO=link crear un cobro fallará (502). Pon la URL https pública de Mesa.");
+    else if (!normalizarUrlPublica(env.MESA_URL_PUBLICA)) advertencias.push("MESA_URL_PUBLICA debe ser una URL https sin parámetros: crear un cobro por link fallará (502).");
+  }
+  const puerto = crearPuertoPey({ apiKey: env.PEY_API_KEY, baseUrl: env.PEY_BASE_URL || undefined, medio, urlPublica: env.MESA_URL_PUBLICA });
   const cadaSeg = leerConsultaCadaSeg(env.PEY_CONSULTA_CADA_SEG);
   if (cadaSeg === 0) advertencias.push("PEY_CONSULTA_CADA_SEG=0: la conciliación por consulta está apagada; solo el webhook registra pagos.");
-  return { modo, puerto, extensiones: [webhook], advertencias, conciliacion: env.PEY_API_KEY && cadaSeg > 0 ? { cliente: puerto.cliente, cadaSeg } : null };
+  return { modo, medio, puerto, extensiones: [webhook], advertencias, conciliacion: env.PEY_API_KEY && cadaSeg > 0 ? { cliente: puerto.cliente, cadaSeg } : null };
 }

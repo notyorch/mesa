@@ -153,10 +153,10 @@ test("respuestas raras (500, no JSON, sin items, items basura) no rompen ni regi
 
 test(`máximo ${MAX_CONSULTAS_POR_CICLO} consultas por ciclo, repartidas entre ciclos`, async () => {
   const consultados: string[] = [];
-  const cobros = Array.from({ length: 12 }, (_, i) => ({ cobroId: `c${i}`, peyId: `q${i}`, estado: "pendiente" as const }));
+  const cobros = Array.from({ length: 12 }, (_, i) => ({ cobroId: `c${i}`, peyId: `q${i}`, estado: "pendiente" as const, medio: "qr" as const }));
   const conc = crearConciliador({
     servicio: { cobrosAConciliar: () => cobros, registrarPago: () => ({ resultado: "sin_cambio", mesaCerrada: false }) },
-    cliente: { consultarQr: async (id: string) => { consultados.push(id); return []; } },
+    cliente: { consultarQr: async (id: string) => { consultados.push(id); return []; }, consultarEnlace: async () => { throw new Error("no"); } },
     cadaMs: 15_000,
     log: () => {},
   });

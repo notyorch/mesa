@@ -9,7 +9,7 @@ import { cobroVigente, ErrorRegla, estadoCierre, esFaltanteConCobertura, faltant
 import type { Articulo, Cobertura, Cobro, CobroPropio, ComensalApi, EstadoCobro, Faltante, Mesa, Reclamo } from "../tipos.ts";
 import { ErrorApi, noEncontrado } from "./errores.ts";
 import { BusEventos } from "./eventos.ts";
-import type { PuertoCobros } from "./puertos.ts";
+import { ErrorCobro, type PuertoCobros } from "./puertos.ts";
 
 export const PLAZO_COBRO_MS_POR_OMISION = 10 * 60 * 1000; // R7
 export const MAX_ARTICULOS = 200;
@@ -190,7 +190,7 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
         emitir(s, d.mesa.id, "cobro_error", { cobroId, comensalId: cobro.comensalId });
         revisarMesa(d.mesa.id, s);
       });
-      throw new ErrorApi(502, "pey_no_disponible", "No pudimos generar el cobro. Intenta de nuevo.");
+      throw new ErrorApi(502, "pey_no_disponible", e instanceof ErrorCobro ? e.message : "No pudimos generar el cobro. Intenta de nuevo.");
     }
     const cambio = db.prepare("UPDATE cobros SET pey_id = ?, enlace = ?, qr = ? WHERE id = ? AND estado = 'pendiente'").run(r.peyId, r.enlace, r.qr, cobroId).changes;
     if (!cambio) {
@@ -269,17 +269,17 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
 
   /**
    * Cobros que la conciliación por consulta (src/pey/conciliacion.ts) debe preguntarle a Pey: pendientes, y vencidos
-   * hace menos de `vencidosMs` (pago tardío). Solo con `pey_id` y de mesas abiertas; los pagados no se consultan.
+   * hace menos de `vencidosMs` (pago tardío). Solo con `pey_id` y de mesas abiertas; `medio` = link si el cobro guardó `enlace`, si no qr; los pagados no se consultan.
    */
-  function cobrosAConciliar(vencidosMs = 3_600_000): { cobroId: string; peyId: string; estado: EstadoCobro }[] {
+  function cobrosAConciliar(vencidosMs = 3_600_000): { cobroId: string; peyId: string; estado: EstadoCobro; medio: "link" | "qr" }[] {
     const corte = new Date(reloj().getTime() - vencidosMs).toISOString();
     return db
       .prepare(
-        `SELECT c.id AS cobroId, c.pey_id AS peyId, c.estado AS estado FROM cobros c JOIN mesas m ON m.id = c.mesa_id
+        `SELECT c.id AS cobroId, c.pey_id AS peyId, c.estado AS estado, CASE WHEN c.enlace IS NOT NULL THEN 'link' ELSE 'qr' END AS medio FROM cobros c JOIN mesas m ON m.id = c.mesa_id
          WHERE c.pey_id IS NOT NULL AND m.estado <> 'cerrada' AND (c.estado = 'pendiente' OR (c.estado = 'expirado' AND c.expira_en IS NOT NULL AND c.expira_en > ?))
          ORDER BY c.creado_en`,
       )
-      .all(corte) as { cobroId: string; peyId: string; estado: EstadoCobro }[];
+      .all(corte) as { cobroId: string; peyId: string; estado: EstadoCobro; medio: "link" | "qr" }[];
   }
 
   // ---------- operaciones ----------

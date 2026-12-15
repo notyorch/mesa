@@ -29,9 +29,20 @@ pedir() { # pedir CLAVE "texto"
   if [ -n "$valor" ]; then guardar "$clave" "$valor"; echo "  $clave guardado."; else echo "  $clave sin cambios."; fi
 }
 
+pedir_visible() { # pedir_visible CLAVE "texto": dato NO secreto, se muestra lo que escribes
+  local clave="$1" texto="$2" valor actual
+  actual="$(grep -E "^${clave}=" "$ARCHIVO" | head -1 | cut -d= -f2- || true)"
+  read -r -p "$texto${actual:+ [actual: $actual]} (Enter = no cambiar): " valor </dev/tty
+  valor="${valor%/}"
+  if [ -n "$valor" ]; then
+    case "$valor" in https://*) guardar "$clave" "$valor"; echo "  $clave guardado." ;; *) echo "  $clave debe empezar con https://; sin cambios." ;; esac
+  else echo "  $clave sin cambios."; fi
+}
+
 echo "Configurando $ARCHIVO (no se muestra lo que escribes)."
 pedir PEY_API_KEY "API key de Pey"
 pedir PEY_WEBHOOK_SECRET "Secreto del webhook de Pey (whsec_...)"
+pedir_visible MESA_URL_PUBLICA "URL pública https de Mesa, sin barra final (ej. https://mesa.ichkin.com; no es secreto)"
 
 if ! grep -qE '^PANEL_TOKEN=.+' "$ARCHIVO"; then
   guardar PANEL_TOKEN "$(head -c 24 /dev/urandom | base64 | tr -d '/+=\n')"

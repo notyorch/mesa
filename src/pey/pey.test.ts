@@ -235,7 +235,7 @@ const peticion = { cobroId: "cobro1", mesaId: "m1", comensalId: "c1", comensalNo
 test("cliente real: POST /codi/qr con Bearer, monto, expiration 600 y metadata", async () => {
   const f = await servidorFalso(() => ({ status: 201, json: { id: "IDC123", qrString: "QR-FALSO", qrImage: null } }));
   try {
-    const puerto = crearPuertoPey({ apiKey: API_KEY_FALSA, baseUrl: f.url + "/", reloj: () => new Date(T0) });
+    const puerto = crearPuertoPey({ medio: "qr", apiKey: API_KEY_FALSA, baseUrl: f.url + "/", reloj: () => new Date(T0) });
     const r = await puerto.crearCobro(peticion);
     assert.deepEqual(r, { peyId: "IDC123", enlace: null, qr: "QR-FALSO" });
     const v = f.vistas[0]!;
@@ -266,7 +266,7 @@ test("cliente real: errores claros sin la credencial", async () => {
         : { status: 201, json: { sin: "campos" } },
   );
   try {
-    const puerto = crearPuertoPey({ apiKey: API_KEY_FALSA, baseUrl: f.url });
+    const puerto = crearPuertoPey({ medio: "qr", apiKey: API_KEY_FALSA, baseUrl: f.url });
     const e = await puerto.crearCobro(peticion).catch((x) => x);
     assert.ok(e instanceof ErrorPey);
     assert.equal(e.status, 400);
@@ -274,18 +274,18 @@ test("cliente real: errores claros sin la credencial", async () => {
     assert.match(e.message, /INVALID_AMOUNT/);
     assert.ok(!e.message.includes(API_KEY_FALSA));
 
-    const sinKey = await crearPuertoPey({ apiKey: undefined, baseUrl: f.url }).crearCobro(peticion).catch((x) => x);
+    const sinKey = await crearPuertoPey({ medio: "qr", apiKey: undefined, baseUrl: f.url }).crearCobro(peticion).catch((x) => x);
     assert.match(sinKey.message, /PEY_API_KEY/);
 
     const lento = await servidorFalso(() => ({ status: 201, json: { id: "x", qrString: "y" }, demoraMs: 300 }));
     try {
-      const t = await crearPuertoPey({ apiKey: API_KEY_FALSA, baseUrl: lento.url, timeoutMs: 50 }).crearCobro(peticion).catch((x) => x);
+      const t = await crearPuertoPey({ medio: "qr", apiKey: API_KEY_FALSA, baseUrl: lento.url, timeoutMs: 50 }).crearCobro(peticion).catch((x) => x);
       assert.match(t.message, /no respondió/);
       assert.ok(!t.message.includes(API_KEY_FALSA));
     } finally {
       lento.cerrar();
     }
-    const raro = await crearPuertoPey({ apiKey: API_KEY_FALSA, baseUrl: f.url + "/x" }).crearCobro(peticion).catch((x) => x);
+    const raro = await crearPuertoPey({ medio: "qr", apiKey: API_KEY_FALSA, baseUrl: f.url + "/x" }).crearCobro(peticion).catch((x) => x);
     assert.ok(raro instanceof ErrorPey);
   } finally {
     f.cerrar();
@@ -295,7 +295,7 @@ test("cliente real: errores claros sin la credencial", async () => {
 test("cliente real: consulta de estatus de un QR (respaldo) y montos a centavos", async () => {
   const f = await servidorFalso(() => ({ status: 200, json: { items: [{ id: "01A", status: "PAID", amount: 203.5, datePaid: 1_800_000_000 }, { id: "01B", status: "PENDING", amount: 1.1 }, { raro: true }], nextToken: null } }));
   try {
-    const { cliente } = crearPuertoPey({ apiKey: API_KEY_FALSA, baseUrl: f.url });
+    const { cliente } = crearPuertoPey({ medio: "qr", apiKey: API_KEY_FALSA, baseUrl: f.url });
     const t = await cliente.consultarQr("ID/C 1");
     assert.equal(f.vistas[0]!.url, "/transaction/codi/qr/ID%2FC%201");
     assert.deepEqual(t, [
@@ -319,7 +319,7 @@ test("PEY_MODO: real por omisión; el doble no se permite en producción", () =>
   assert.throws(() => resolverModoPey({ PEY_MODO: "doble", PEY_API_KEY: "KEY-FALSA-NO-ES-REAL" }), /credenciales/);
   assert.throws(() => resolverModoPey({ PEY_MODO: "doble", PEY_WEBHOOK_SECRET: "secreto-falso" }), /credenciales/);
   assert.equal(resolverModoPey({ PEY_MODO: "real", PEY_API_KEY: "KEY-FALSA-NO-ES-REAL" }), "real");
-  const real = configurarPey({ PEY_API_KEY: API_KEY_FALSA, PEY_WEBHOOK_SECRET: SECRETO });
+  const real = configurarPey({ PEY_API_KEY: API_KEY_FALSA, PEY_WEBHOOK_SECRET: SECRETO, MESA_URL_PUBLICA: "https://mesa.invalid" });
   assert.equal(real.modo, "real");
   assert.equal(real.advertencias.length, 0);
   assert.equal(real.extensiones.length, 1, "en modo real no hay ruta de pago simulado");

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  pantalla, tarjetaPlatillo, progreso, tarjetasCubrir, estadoDeComensal, leerPesos, bpsParaPropina, datosDePago,
+  pantalla, tarjetaPlatillo, progreso, tarjetasCubrir, estadoDeComensal, leerPesos, bpsParaPropina, datosDePago, retornoDePago,
   errorParaMostrar, nombresEnLista, cobrosPorPagar, detalleParte, segundosPara, pesos, avisoParaTodaLaMesa,
 } from "./estado.js";
 import { qrMatriz, qrTrazo } from "./qr.js";
@@ -163,4 +163,14 @@ test("avisoParaTodaLaMesa: dice qué pasó, y cuándo la parte no cambia", () =>
   assert.match(avisoParaTodaLaMesa(antes, solo, "postre", true, "ana"), /queda solo para ti/);
   assert.match(avisoParaTodaLaMesa(igual, antes, "postre", false, "ana"), /ya no es para toda la mesa/);
   assert.equal(avisoParaTodaLaMesa(antes, antes, "no-existe", true, "ana"), null);
+});
+
+test("link de pago: datosDePago da enlace https y sin QR; retornoDePago reconoce ?pago=ok y cancelado", () => {
+  const p = datosDePago({ enlace: "https://app.pey.invalid/payment-link/L1", qr: null });
+  assert.deepEqual([p.enlace, p.qrImagen, p.qrTexto, p.hayAlgo], ["https://app.pey.invalid/payment-link/L1", null, null, true]);
+  assert.equal(retornoDePago("?pago=ok"), "ok");
+  assert.equal(retornoDePago("?pago=cancelado"), "cancelado");
+  assert.equal(retornoDePago("?pago=otro"), null);
+  assert.equal(retornoDePago(""), null);
+  assert.equal(retornoDePago(undefined), null);
 });

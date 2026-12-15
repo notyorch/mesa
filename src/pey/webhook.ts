@@ -4,9 +4,9 @@
 // Nunca se registra el cuerpo ni el secreto en logs.
 
 import { createHmac, timingSafeEqual } from "node:crypto";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply } from "fastify";
 import type { Servicio } from "../api/servicio.ts";
-import { mxnACentavos } from "./cliente.ts";
+import { mxnACentavos, leerTransaccionesEnlace } from "./cliente.ts";
 
 /** Llave de idempotencia de un pago: `tx:<transactionId>` (docs/pey.md §8c); sin transactionId, el `webhook-id`. */
 export const claveDePago = (transactionId: unknown, respaldo: string): string =>
@@ -53,10 +53,15 @@ type Evento = {
   transactionId?: unknown;
   codiQrId?: unknown;
   metadata?: { externalMetadata?: { cobroId?: unknown } } | null;
+  // payment_link.status_updated (D:pl-wh): sin `amount` ni `metadata` de primer nivel; todo viene en `transactions[]`.
+  paymentLinkId?: unknown;
+  status?: unknown;
+  clientReferenceId?: unknown;
+  transactions?: unknown;
 };
 
 const EVENTOS_DE_PAGO = new Set(["codi.qr.payment_received", "codi.pn.payment_received"]);
-// `payment_link.status_updated`: Mesa no crea links de pago (docs/pey.md §8a), se acusa recibo y se ignora.
+// `payment_link.status_updated`: solo `status` PAID registra pagos (PROCESSING y PARTIAL se acusan y se ignoran).
 const EVENTOS_CONOCIDOS = new Set([...EVENTOS_DE_PAGO, "payment_link.status_updated"]);
 
 export type OpcionesWebhook = {
@@ -75,6 +80,43 @@ export function rutaWebhookPey(op: OpcionesWebhook) {
     // Parser de cuerpo CRUDO: la firma se verifica sobre los bytes exactos, no sobre el JSON parseado.
     app.removeAllContentTypeParsers();
     app.addContentTypeParser("*", { parseAs: "buffer", bodyLimit: 256 * 1024 }, (_req, body, done) => done(null, body));
+
+    /** Link de pago: cada transacción pagada se aplica con `tx:<transactionId>`, la misma llave que la consulta. */
+    function aplicarLink(ev: Evento, id: string, res: FastifyReply) {
+      if (ev.status !== "PAID") {
+        log(`Webhook de Pey ${id}: link de pago en estado "${String(ev.status).slice(0, 20)}"; no se registra pago.`);
+        return res.code(200).send({ ok: true, resultado: "ignorado" });
+      }
+      const peyId = typeof ev.paymentLinkId === "string" ? ev.paymentLinkId : null;
+      const referencia = typeof ev.clientReferenceId === "string" && ev.clientReferenceId ? ev.clientReferenceId : null;
+      const txs = leerTransaccionesEnlace(ev.transactions);
+      if (txs.length === 0) {
+        log(`Webhook de Pey ${id}: link PAID sin transacciones legibles. Revisar a mano.`);
+        return res.code(200).send({ ok: true, resultado: "sin_monto" });
+      }
+      const resultados: string[] = [];
+      let cerrada = false;
+      for (const t of txs) {
+        // Orden: metadata de la transacción (cobroId que mandó Mesa) → link guardado en `cobros.pey_id` → clientReferenceId (= cobroId).
+        const porPeyId = peyId && op.buscarPorPeyId ? op.buscarPorPeyId(peyId) : null;
+        const cobroId = t.cobroId ?? porPeyId ?? referencia;
+        if (!cobroId) {
+          log(`Webhook de Pey ${id}: link PAID sin cobro ubicable (metadata, paymentLinkId ni clientReferenceId). Revisar a mano.`);
+          resultados.push("no_encontrado");
+          continue;
+        }
+        if (t.montoCentavos === null || t.montoCentavos <= 0) {
+          log(`Webhook de Pey ${id}: transacción sin monto válido para el cobro ${cobroId}; no se registró. Revisar a mano.`);
+          resultados.push("sin_monto");
+          continue;
+        }
+        const r = servicio.registrarPago(cobroId, claveDePago(t.id, `${id}:${t.id}`), { montoCentavos: t.montoCentavos });
+        log(`Webhook de Pey ${id}: payment_link.status_updated cobro ${cobroId} → ${r.resultado}${r.mesaCerrada ? " (mesa cerrada)" : ""}.`);
+        resultados.push(r.resultado);
+        cerrada ||= r.mesaCerrada;
+      }
+      return res.code(200).send({ ok: true, resultado: resultados.length === 1 ? resultados[0] : resultados.join(","), mesaCerrada: cerrada });
+    }
 
     app.post("/webhooks/pey", async (req, res) => {
       if (!op.secreto) return res.code(503).send({ error: "Webhook sin configurar.", codigo: "webhook_sin_secreto" });
@@ -103,6 +145,7 @@ export function rutaWebhookPey(op: OpcionesWebhook) {
         return res.code(400).send({ error: "Cuerpo inválido.", codigo: "peticion_invalida" });
       }
       const tipo = typeof ev.type === "string" ? ev.type : "";
+      if (tipo === "payment_link.status_updated") return aplicarLink(ev, String(id), res);
       if (!EVENTOS_DE_PAGO.has(tipo)) {
         log(`Webhook de Pey ${id}: evento ${EVENTOS_CONOCIDOS.has(tipo) ? "conocido" : "desconocido"} "${tipo.slice(0, 60)}" ignorado.`);
         return res.code(200).send({ ok: true, resultado: "ignorado" });
