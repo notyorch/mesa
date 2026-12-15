@@ -39,16 +39,30 @@ pedir_visible() { # pedir_visible CLAVE "texto": dato NO secreto, se muestra lo 
   else echo "  $clave sin cambios."; fi
 }
 
-pedir_medio() { # PEY_MEDIO no es secreto: se muestra. Enter conserva el actual (vacío = pn).
+nombre_medio() { # Nombre para personas del valor interno de PEY_MEDIO.
+  case "$1" in
+    ""|pn) echo "Solicitud de pago al celular" ;;
+    link) echo "Enlace de pago" ;;
+    qr) echo "Código QR" ;;
+    *) echo "$1" ;;
+  esac
+}
+
+pedir_medio() { # PEY_MEDIO no es secreto: se muestra. Enter conserva el actual (vacío = solicitud al celular).
   local actual valor
   actual="$(grep -E "^PEY_MEDIO=" "$ARCHIVO" | head -1 | cut -d= -f2- || true)"
-  read -r -p "Medio de cobro de Pey: pn (push CoDi), link o qr [actual: ${actual:-pn}] (Enter = no cambiar): " valor </dev/tty
-  valor="$(printf '%s' "$valor" | tr '[:upper:]' '[:lower:]' | tr -d ' ')"
+  echo "Cómo paga el comensal (actual: $(nombre_medio "$actual")):" >/dev/tty
+  echo "  1) Solicitud de pago al celular: le llega a la app de su banco (recomendado)" >/dev/tty
+  echo "  2) Enlace de pago: Pey puede sumar una comisión al pagador" >/dev/tty
+  echo "  3) Código QR: se escanea desde otro dispositivo" >/dev/tty
+  read -r -p "Elige 1, 2 o 3 (Enter = no cambiar): " valor </dev/tty
+  valor="$(printf '%s' "$valor" | tr -d ' ')"
   case "$valor" in
-    "") echo "  PEY_MEDIO sin cambios." ;;
-    pn|qr) guardar PEY_MEDIO "$valor"; echo "  PEY_MEDIO=$valor." ;;
-    link) guardar PEY_MEDIO link; echo "  PEY_MEDIO=link. Aviso: Pey puede sumar una comisión al pagador en el enlace; necesitas MESA_URL_PUBLICA." ;;
-    *) echo "  Valor no válido (usa pn, link o qr); sin cambios." ;;
+    "") echo "  Sin cambios." ;;
+    1) guardar PEY_MEDIO pn; echo "  Listo: $(nombre_medio pn)." ;;
+    2) guardar PEY_MEDIO link; echo "  Listo: $(nombre_medio link). Necesita la URL pública de Mesa (la pregunto enseguida)." ;;
+    3) guardar PEY_MEDIO qr; echo "  Listo: $(nombre_medio qr)." ;;
+    *) echo "  Opción no válida; sin cambios." ;;
   esac
 }
 
@@ -56,7 +70,7 @@ echo "Configurando $ARCHIVO (no se muestra lo que escribes)."
 pedir PEY_API_KEY "API key de Pey"
 pedir PEY_WEBHOOK_SECRET "Secreto del webhook de Pey (whsec_...)"
 pedir_medio
-pedir_visible MESA_URL_PUBLICA "URL pública https de Mesa, sin barra final; solo la usa PEY_MEDIO=link (ej. https://mesa.ichkin.com; no es secreto)"
+pedir_visible MESA_URL_PUBLICA "URL pública de Mesa con https, sin barra final; solo hace falta con enlace de pago (ej. https://mesa.ichkin.com)"
 
 if ! grep -qE '^PANEL_TOKEN=.+' "$ARCHIVO"; then
   guardar PANEL_TOKEN "$(head -c 24 /dev/urandom | base64 | tr -d '/+=\n')"
