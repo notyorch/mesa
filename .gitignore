@@ -29,3 +29,8 @@ data/
 *.db
 *.db-wal
 *.db-shm
+
+# Archivos de intercambio de editores (pueden contener secretos)
+*.swp
+*.swo
+*~

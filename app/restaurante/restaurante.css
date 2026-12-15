@@ -9,7 +9,7 @@
 .cifra__nota { color: var(--tinta-suave); font-size: 16px; line-height: 22px; }
 .cifra--grande { border-color: var(--primario); }
 .grafica { background: var(--superficie); border: 2px solid var(--linea-control); border-radius: var(--radio-l); padding: var(--espacio-5); display: grid; gap: var(--espacio-3); }
-.grafica svg { width: 100%; height: auto; display: block; }
+.grafica svg:not(.m-ico) { width: 100%; height: auto; display: block; } /* los iconos (.m-ico) conservan su tamaño del brandbook */
 .grafica .barra-codi { fill: var(--pagado); }
 .grafica .barra-trad { fill: var(--pendiente); }
 .grafica .eje { stroke: var(--linea-control); stroke-width: 2; }
@@ -28,6 +28,22 @@
 .rest textarea { width: 100%; min-height: 8rem; box-sizing: border-box; font: inherit; background: var(--superficie-hundida); color: var(--tinta); border: 2px solid var(--linea-control); border-radius: var(--radio-m); padding: var(--espacio-3); }
 .rest code, .rest pre { font-family: ui-monospace, monospace; background: var(--superficie-hundida); border-radius: var(--radio-s); padding: 0 var(--espacio-2); overflow-wrap: anywhere; }
 .rest .fila-error td { color: var(--error); }
-.rest a { color: var(--primario); font-weight: 700; }
+.rest a:not(.m-boton) { color: var(--primario); font-weight: 700; }
 .m-campo--ancho { width: 100%; }
 @media (max-width: 1024px) { .rest { padding: var(--espacio-4); } }
+
+/* Formulario de platillo: apilado en celular; en pantallas anchas, Platillo ocupa la fila y Precio, Categoría y botón comparten la siguiente */
+.rest__form { grid-template-columns: minmax(0, 1fr); align-items: start; }
+.rest__form > h3, .rest__form > .rest__nombre, .rest__form > .rest__acciones { grid-column: 1 / -1; }
+@media (min-width: 720px) {
+  .rest__form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .rest__form > .rest__acciones { grid-column: 1 / -1; }
+}
+/* Archivo CSV: el input real sigue en el árbol y con foco; el foco se ve en su botón */
+.rest__archivo:focus-visible + .m-boton { outline: 3px solid var(--foco); outline-offset: 2px; }
+.rest textarea.rest__soltar { border-style: dashed; border-color: var(--primario); background: var(--primario-suave); }
+.rest__celda-acciones .m-boton { padding: 0 var(--espacio-4); min-height: var(--tactil-minimo); }
+/* Tablas anchas: en celular conservan un ancho legible y se desplazan dentro de su caja (no parten las palabras letra por letra) */
+.tabla-scroll > .tabla { min-width: 36rem; }
+.tabla-scroll .tabla th, .tabla-scroll .tabla td { overflow-wrap: normal; }
+.tabla-scroll .tabla td:first-child, .tabla-scroll .tabla td:nth-child(2) { overflow-wrap: anywhere; }

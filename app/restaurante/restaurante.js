@@ -48,10 +48,13 @@ function boton(texto, { variante = "secundario", nombreIcono, onclick, type = "b
   Mesa.pintarIconos(b);
   return b;
 }
-function campo({ id, etiqueta, texto = true, ...entrada }) {
-  const input = h("input", { class: `m-campo__entrada${texto ? " m-campo__entrada--texto" : ""}`, id, ...entrada });
+function campo({ id, etiqueta, texto = true, prefijo, sufijo, ayuda, clase = "", ...entrada }) {
+  const ayudaId = ayuda ? `${id}-ayuda` : null;
+  const input = h("input", { class: `m-campo__entrada${texto ? " m-campo__entrada--texto" : ""}`, id, "aria-describedby": ayudaId, ...entrada });
   const error = h("span", { class: "m-ayuda m-ayuda--error", role: "alert", hidden: true });
-  const el = h("label", { class: "m-campo", for: id }, h("span", { class: "m-campo__etiqueta" }, etiqueta), h("span", { class: "m-campo__caja" }, input), error);
+  const el = h("label", { class: `m-campo ${clase}`.trim(), for: id }, h("span", { class: "m-campo__etiqueta" }, etiqueta),
+    h("span", { class: "m-campo__caja" }, prefijo ? h("span", { class: "m-campo__prefijo", "aria-hidden": "true" }, prefijo) : null, input, sufijo ? h("span", { class: "m-campo__sufijo", "aria-hidden": "true" }, sufijo) : null),
+    ayuda ? h("span", { class: "m-ayuda", id: ayudaId }, ayuda) : null, error);
   return { el, input, error: (m) => { error.textContent = m ?? ""; error.hidden = !m; } };
 }
 function aviso(texto, tipo = "exito") {
@@ -268,13 +271,14 @@ async function vistaMenu() {
   const sec = h("section", { class: "rest", "aria-labelledby": "t-menu" });
   const lista = h("div", { class: "grafica" });
   let editando = null;
-  const fNombre = campo({ id: "m-nombre", etiqueta: "Platillo", maxlength: "80", autocomplete: "off" });
-  const fPrecio = campo({ id: "m-precio", etiqueta: "Precio (MXN)", inputmode: "decimal", placeholder: "85.50", autocomplete: "off" });
-  const fCat = campo({ id: "m-cat", etiqueta: "Categoría", maxlength: "40", autocomplete: "off" });
+  const fNombre = campo({ id: "m-nombre", etiqueta: "Platillo", maxlength: "80", autocomplete: "off", clase: "rest__nombre" });
+  const fPrecio = campo({ id: "m-precio", etiqueta: "Precio", texto: false, prefijo: "$", sufijo: "MXN", inputmode: "decimal", placeholder: "0.00", ayuda: "Ejemplo: 85.50", autocomplete: "off" });
+  const fCat = campo({ id: "m-cat", etiqueta: "Categoría", maxlength: "40", autocomplete: "off", list: "m-cat-lista" });
+  const sugerencias = h("datalist", { id: "m-cat-lista" });
   const titulo = h("h3", {}, "Agregar platillo");
-  const guardar = boton("Agregar platillo", { type: "submit", nombreIcono: "mas" });
+  const guardar = boton("Agregar platillo", { variante: "primario", type: "submit", nombreIcono: "mas" });
   const cancelar = boton("Cancelar", { variante: "fantasma", hidden: true, onclick: () => terminar() });
-  const form = h("form", { class: "grafica formulario", novalidate: true }, titulo, fNombre.el, fPrecio.el, fCat.el, h("div", { class: "fila-botones" }, guardar, cancelar));
+  const form = h("form", { class: "grafica formulario rest__form", novalidate: true }, titulo, fNombre.el, fPrecio.el, fCat.el, sugerencias, h("div", { class: "fila-botones rest__acciones" }, guardar, cancelar));
   function terminar() {
     editando = null;
     for (const f of [fNombre, fPrecio, fCat]) { f.input.value = ""; f.error(null); }
@@ -284,12 +288,13 @@ async function vistaMenu() {
   }
   async function cargar() {
     const { platillos } = await api("GET", "/restaurante/menu");
+    sugerencias.replaceChildren(...[...new Set(platillos.map((p) => p.categoria).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es")).map((c) => h("option", { value: c })));
     lista.replaceChildren(h("h3", {}, "Menú"), platillos.length === 0 ? h("p", { class: "m-ayuda" }, "Aún no hay platillos. Agrega uno, importa un CSV o sincroniza desde tu POS.") :
       h("div", { class: "tabla-scroll" }, h("table", { class: "tabla" },
         h("thead", {}, h("tr", {}, h("th", {}, "Platillo"), h("th", {}, "Categoría"), h("th", { class: "num" }, "Precio"), h("th", {}, "Estado"), h("th", {}, "Acciones"))),
         h("tbody", {}, platillos.map((p) => h("tr", {}, h("td", {}, p.nombre), h("td", {}, p.categoria || "—"), h("td", { class: "num" }, pesos(p.precioCentavos)),
           h("td", {}, h("span", { class: `estado-fila estado-fila--${p.activo ? "si" : "no"}` }, p.activo ? "Activo" : "Inactivo")),
-          h("td", {}, h("div", { class: "cuenta__acciones" },
+          h("td", {}, h("div", { class: "cuenta__acciones rest__celda-acciones" },
             boton("Editar", { onclick: () => { editando = p.id; fNombre.input.value = p.nombre; fPrecio.input.value = (p.precioCentavos / 100).toFixed(2); fCat.input.value = p.categoria;
               titulo.textContent = `Corregir ${p.nombre}`; guardar.lastChild.textContent = "Guardar cambios"; cancelar.hidden = false; fNombre.input.focus(); } }),
             boton(p.activo ? "Desactivar" : "Activar", { onclick: async (ev) => { try { await ocupado(ev.currentTarget, () => api("PATCH", `/restaurante/menu/${encodeURIComponent(p.id)}`, { activo: !p.activo })); cargar(); } catch (e) { falla(e); } } }),
@@ -321,17 +326,25 @@ async function vistaMenu() {
 /** Importar CSV: elige o pega el archivo, revisa fila por fila y guarda solo si todo está bien. */
 function importador(alGuardar) {
   const area = h("textarea", { id: "csv", "aria-label": "Contenido del CSV", placeholder: "nombre,precio,categoria,activo\nTacos al pastor,85.50,Platos fuertes,sí", spellcheck: "false" });
-  const archivo = h("input", { type: "file", accept: ".csv,text/csv", id: "archivo-csv", "aria-label": "Archivo CSV" });
+  // El input nativo queda fuera de vista pero enfocable (m-oculto); su etiqueta es el botón secundario.
+  const archivo = h("input", { type: "file", accept: ".csv,text/csv", id: "archivo-csv", class: "m-oculto rest__archivo", "aria-describedby": "nombre-archivo" });
+  const nombreArchivo = h("span", { id: "nombre-archivo", class: "m-ayuda", role: "status" }, "Ningún archivo elegido");
+  const elegir = h("label", { class: "m-boton m-boton--secundario", for: "archivo-csv" }, "Elegir archivo CSV");
   const resultado = h("div", { "aria-live": "polite" });
   const guardar = boton("Guardar el menú", { variante: "primario", hidden: true });
   const previa = boton("Revisar antes de guardar", { onclick: () => revisar(false) });
-  archivo.addEventListener("change", async () => {
-    const f = archivo.files?.[0];
+  async function leer(f) {
     if (!f) return;
     if (f.size > 256 * 1024) return aviso("El archivo pesa más de 256 KB.", "error");
+    nombreArchivo.textContent = f.name;
     area.value = await f.text();
     revisar(false);
-  });
+  }
+  archivo.addEventListener("change", () => leer(archivo.files?.[0]));
+  // Arrastrar y soltar el archivo sobre la zona de texto
+  for (const ev of ["dragenter", "dragover"]) area.addEventListener(ev, (e) => { e.preventDefault(); area.classList.add("rest__soltar"); });
+  for (const ev of ["dragleave", "drop"]) area.addEventListener(ev, () => area.classList.remove("rest__soltar"));
+  area.addEventListener("drop", (e) => { e.preventDefault(); leer(e.dataTransfer?.files?.[0]); });
   async function revisar(confirmar) {
     guardar.hidden = true;
     if (!area.value.trim()) return aviso("Elige un archivo o pega el contenido.", "error");
@@ -343,7 +356,7 @@ function importador(alGuardar) {
           h("thead", {}, h("tr", {}, h("th", {}, "Fila"), h("th", {}, "Qué pasa"), h("th", {}, "Platillo"), h("th", { class: "num" }, "Precio"))),
           h("tbody", {}, r.filas.map((f) => h("tr", { class: f.error ? "fila-error" : null }, h("td", {}, String(f.fila)),
             h("td", {}, f.error ? `Error: ${f.error}` : f.accion === "crear" ? "Se agrega" : "Se actualiza"), h("td", {}, f.platillo?.nombre ?? "—"), h("td", { class: "num" }, f.platillo ? pesos(f.platillo.precioCentavos) : "—")))))));
-      if (r.guardado) { aviso("Menú guardado."); area.value = ""; archivo.value = ""; alGuardar(); }
+      if (r.guardado) { aviso("Menú guardado."); area.value = ""; archivo.value = ""; nombreArchivo.textContent = "Ningún archivo elegido"; alGuardar(); }
       else guardar.hidden = r.errores > 0 || r.validas === 0;
     } catch (e) {
       falla(e, "No se pudo revisar.");
@@ -353,8 +366,9 @@ function importador(alGuardar) {
   return h("section", { class: "grafica formulario", "aria-labelledby": "t-csv" },
     h("h3", { id: "t-csv" }, "Importar desde un CSV"),
     h("p", { class: "m-ayuda" }, "Columnas: nombre, precio (en pesos, con punto decimal), categoria y activo (sí/no). Con o sin encabezado, UTF-8, hasta 1000 filas. Si el nombre ya existe, se actualiza en vez de duplicarse."),
-    h("a", { href: "/app/restaurante/menu-ejemplo.csv", download: "menu-ejemplo.csv" }, "Descargar menu-ejemplo.csv"),
-    archivo, area, h("div", { class: "fila-botones" }, previa, guardar), resultado);
+    h("div", { class: "fila-botones" }, archivo, elegir, nombreArchivo,
+      h("a", { class: "m-boton m-boton--fantasma", href: "/app/restaurante/menu-ejemplo.csv", download: "menu-ejemplo.csv" }, "Descargar menu-ejemplo.csv")),
+    h("p", { class: "m-ayuda" }, "También puedes arrastrar el archivo sobre el cuadro de texto o pegar el contenido."), area, h("div", { class: "fila-botones" }, previa, guardar), resultado);
 }
 
 // ---------- conexiones ----------
