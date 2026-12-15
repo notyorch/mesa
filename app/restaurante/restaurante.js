@@ -11,6 +11,8 @@ const zonaAvisos = document.getElementById("avisos");
 const regionAnuncios = document.getElementById("anuncios");
 const SVG = "http://www.w3.org/2000/svg";
 
+const logo = (color) => h("img", { class: `marca-img marca-img--${color}`, src: `/diseno/logo/horizontal-${color}.svg`, alt: "Mesa", width: "116", height: "28" });
+
 function guardado(valor) {
   try {
     if (valor === undefined) return sessionStorage.getItem("mesa.restaurante.token") ?? "";
@@ -157,7 +159,7 @@ function principal() {
   }
   pintarNav();
   raiz.replaceChildren(
-    h("header", { class: "panel__barra" }, h("h1", { class: "mesero-titulo" }, "Panel del restaurante"), h("span", { class: "m-mesa__meta" }, "Mesa · restaurante"), salir),
+    h("header", { class: "panel__barra" }, h("div", { class: "panel__logo" }, logo("blanco"), logo("negro")), h("h1", { class: "mesero-titulo" }, "Panel del restaurante"), h("span", { class: "m-mesa__meta" }, "Mesa · restaurante"), salir),
     h("div", { class: "rest" }, nav, cuerpo),
   );
   mostrar();
