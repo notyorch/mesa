@@ -1,5 +1,5 @@
 // SQLite con node:sqlite (incluido en Node 24, sin dependencias). Dinero en centavos enteros.
-// Migraciones por user_version (1 = esquema inicial, 2 = reembolsado_en y propina_fija_centavos, 3 = alertas_pago, 4 = medio, codi_id, celular_final y comision_centavos, 5 = datos del pago para el recibo, 6 = menu y articulos.menu_id). Este archivo es el único dueño del esquema: quien necesite
+// Migraciones por user_version (1 = esquema inicial, 2 = reembolsado_en y propina_fija_centavos, 3 = alertas_pago, 4 = medio, codi_id, celular_final y comision_centavos, 5 = datos del pago para el recibo, 6 = menu y articulos.menu_id, 7 = menu.moneda). Este archivo es el único dueño del esquema: quien necesite
 // otra columna u otra tabla la pide en el issue #6 en vez de crear su propia migración.
 import { DatabaseSync } from "node:sqlite";
 import type { AlertaPago, Articulo, CobroPropio, ComensalApi, Mesa, Reclamo } from "./tipos.ts";
@@ -7,7 +7,7 @@ import type { CoberturaRegla } from "./reglas/pagos.ts";
 import { calcularCuenta } from "./reglas/cuenta.ts";
 import { articulosPrueba, comensalesPrueba, mesaPrueba, reclamosPrueba } from "./datos/prueba.ts";
 
-const VERSION = 6;
+const VERSION = 7;
 
 /** v1 → v2 (aditiva): bases creadas con el esquema inicial. Las nuevas ya traen estas columnas en ESQUEMA. */
 const MIGRACION_2 = `
@@ -63,6 +63,10 @@ const MIGRACION_6 = `
   ALTER TABLE articulos ADD COLUMN menu_id TEXT REFERENCES menu(id);
 `;
 
+const MIGRACION_7 = `
+  ALTER TABLE menu ADD COLUMN moneda TEXT NOT NULL DEFAULT 'MXN';  -- código ISO 4217; los platillos existentes quedan en MXN
+`;
+
 const ESQUEMA = `
   CREATE TABLE menu (                     -- menú predefinido del restaurante (#36)
     id TEXT PRIMARY KEY,
@@ -71,7 +75,8 @@ const ESQUEMA = `
     categoria TEXT NOT NULL DEFAULT '',
     activo INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0,1)),
     id_externo TEXT,                      -- id del platillo en el POS de origen, para sincronizar sin duplicar
-    creado_en TEXT NOT NULL
+    creado_en TEXT NOT NULL,
+    moneda TEXT NOT NULL DEFAULT 'MXN'    -- ISO 4217 (v7)
   );
   CREATE UNIQUE INDEX menu_id_externo ON menu(id_externo) WHERE id_externo IS NOT NULL;
   CREATE TABLE mesas (
@@ -195,7 +200,8 @@ export function abrirDb(ruta: string): DatabaseSync {
         if (actual <= 2) db.exec(MIGRACION_3);
         if (actual <= 3) db.exec(MIGRACION_4);
         if (actual <= 4) db.exec(MIGRACION_5);
-        db.exec(MIGRACION_6);
+        if (actual <= 5) db.exec(MIGRACION_6);
+        db.exec(MIGRACION_7);
       }
       db.exec(`PRAGMA user_version = ${VERSION}`);
       db.exec("COMMIT");

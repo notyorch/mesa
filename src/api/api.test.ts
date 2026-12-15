@@ -516,7 +516,7 @@ test("propina: acepta propinaBps o propinaCentavos (exactamente uno) y guarda el
   assert.equal((await llamar(c, "PUT", url, { propinaCentavos: 1 })).json.codigo, "seleccion_bloqueada");
 });
 
-test("migración v1 → v6 conserva los datos y agrega las columnas", async () => {
+test("migración v1 → v7 conserva los datos y agrega las columnas", async () => {
   const { DatabaseSync } = await import("node:sqlite");
   const { mkdtempSync, rmSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
@@ -530,7 +530,7 @@ test("migración v1 → v6 conserva los datos y agrega las columnas", async () =
     nueva.prepare("INSERT INTO mesas (id, nombre, estado, creada_en) VALUES ('m1','Vieja','abierta','2026-12-01T00:00:00.000Z')").run();
     nueva.close();
     const db = abrirDb(ruta);
-    assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 6);
+    assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 7);
     assert.doesNotThrow(() => db.prepare("SELECT rastreo, banco_pagador, pey_transaccion_id, metodo_pago, pagado_pey_en FROM cobros").all());
     assert.doesNotThrow(() => db.prepare("SELECT medio, codi_id, celular_final, comision_centavos FROM cobros").all());
     assert.doesNotThrow(() => db.prepare("SELECT 1 FROM alertas_pago").all());

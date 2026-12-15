@@ -2,16 +2,17 @@
 // Tres formas de alimentarlo: a mano (CRUD), CSV y POST /api/pos/v1/menu (que también usa el adaptador de Odoo).
 import { randomBytes } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { noEncontrado } from "../api/errores.ts";
+import { ErrorApi, noEncontrado, peticionInvalida } from "../api/errores.ts";
 import { transaccion } from "../db.ts";
 import { ErrorCsv, MAX_CSV_BYTES, parsearCsv } from "./csv.ts";
+import { MONEDAS, errorDePrecio, esMoneda, type Moneda } from "./monedas.ts";
 
-export type Platillo = { id: string; nombre: string; precioCentavos: number; categoria: string; activo: boolean; idExterno: string | null; creadoEn: string };
+export type Platillo = { id: string; nombre: string; precioCentavos: number; moneda: Moneda; categoria: string; activo: boolean; idExterno: string | null; creadoEn: string };
 
 export const MAX_FILAS_MENU = 1000;
 export const MAX_PRECIO_CENTAVOS = 10_000_000;
 
-const COLUMNAS = "id, nombre, precio_centavos AS precioCentavos, categoria, activo, id_externo AS idExterno, creado_en AS creadoEn";
+const COLUMNAS = "id, nombre, precio_centavos AS precioCentavos, moneda, categoria, activo, id_externo AS idExterno, creado_en AS creadoEn";
 const aPlatillo = (f: Omit<Platillo, "activo"> & { activo: number }): Platillo => ({ ...f, activo: f.activo === 1 });
 const nuevoId = () => randomBytes(6).toString("base64url");
 
@@ -26,16 +27,31 @@ function leer(db: DatabaseSync, id: string): Platillo {
   return aPlatillo(f);
 }
 
-export function crearPlatillo(db: DatabaseSync, p: { nombre: string; precioCentavos: number; categoria: string; activo: boolean }, ahora: string): Platillo {
+/** Un nombre ya usado (sin distinguir mayúsculas) por otro platillo: 409, para que la hoja de cálculo avise en la fila. */
+function exigirNombreLibre(db: DatabaseSync, nombre: string, salvoId: string | null): void {
+  if (db.prepare("SELECT 1 FROM menu WHERE lower(nombre) = ? AND id IS NOT ?").get(nombre.toLowerCase(), salvoId)) throw new ErrorApi(409, "platillo_duplicado", "Ya hay un platillo con ese nombre.");
+}
+function exigirPrecioValido(moneda: Moneda, precioCentavos: number): void {
+  if (precioCentavos <= 0) throw peticionInvalida('"precioCentavos" debe ser mayor que 0.');
+  const e = errorDePrecio(moneda, precioCentavos);
+  if (e) throw peticionInvalida(e);
+}
+
+export function crearPlatillo(db: DatabaseSync, p: { nombre: string; precioCentavos: number; moneda?: Moneda; categoria: string; activo: boolean }, ahora: string): Platillo {
   const id = nuevoId();
-  db.prepare("INSERT INTO menu (id, nombre, precio_centavos, categoria, activo, creado_en) VALUES (?, ?, ?, ?, ?, ?)").run(id, p.nombre, p.precioCentavos, p.categoria, p.activo ? 1 : 0, ahora);
+  const moneda = p.moneda ?? "MXN";
+  exigirPrecioValido(moneda, p.precioCentavos);
+  exigirNombreLibre(db, p.nombre, null);
+  db.prepare("INSERT INTO menu (id, nombre, precio_centavos, moneda, categoria, activo, creado_en) VALUES (?, ?, ?, ?, ?, ?, ?)").run(id, p.nombre, p.precioCentavos, moneda, p.categoria, p.activo ? 1 : 0, ahora);
   return leer(db, id);
 }
 
 /** Cambia un platillo. Los artículos ya capturados conservan el nombre y el precio con que se agregaron. */
-export function editarPlatillo(db: DatabaseSync, id: string, c: Partial<Pick<Platillo, "nombre" | "precioCentavos" | "categoria" | "activo">>): Platillo {
+export function editarPlatillo(db: DatabaseSync, id: string, c: Partial<Pick<Platillo, "nombre" | "precioCentavos" | "moneda" | "categoria" | "activo">>): Platillo {
   const n = { ...leer(db, id), ...c };
-  db.prepare("UPDATE menu SET nombre = ?, precio_centavos = ?, categoria = ?, activo = ? WHERE id = ?").run(n.nombre, n.precioCentavos, n.categoria, n.activo ? 1 : 0, id);
+  exigirPrecioValido(n.moneda, n.precioCentavos);
+  exigirNombreLibre(db, n.nombre, id);
+  db.prepare("UPDATE menu SET nombre = ?, precio_centavos = ?, moneda = ?, categoria = ?, activo = ? WHERE id = ?").run(n.nombre, n.precioCentavos, n.moneda, n.categoria, n.activo ? 1 : 0, id);
   return leer(db, id);
 }
 
@@ -52,7 +68,7 @@ export function borrarPlatillo(db: DatabaseSync, id: string): { ok: true; archiv
 
 // ---------- importación (CSV y POS) ----------
 
-export type FilaMenu = { nombre: string; precioCentavos: number; categoria: string; activo: boolean; idExterno: string | null };
+export type FilaMenu = { nombre: string; precioCentavos: number; moneda: Moneda; categoria: string; activo: boolean; idExterno: string | null };
 export type ResultadoFila = { fila: number; accion: "crear" | "actualizar" | null; platillo: FilaMenu | null; error: string | null };
 
 const SI = new Set(["1", "si", "sí", "true", "verdadero", "activo", "yes"]);
@@ -74,6 +90,12 @@ export function validarFilaMenu(o: Record<string, unknown>): { fila: FilaMenu } 
   if (!nombre || nombre.length > 80) return { error: 'El "nombre" es obligatorio y de hasta 80 caracteres.' };
   const precioCentavos = pesosACentavos(o.precio);
   if (precioCentavos === null) return { error: 'El "precio" debe ser un número en pesos con punto decimal y hasta 2 decimales, por ejemplo 85.50.' };
+  const codigo = texto(o.moneda);
+  const moneda = codigo === null || codigo === "" ? "MXN" : codigo.toUpperCase();
+  if (!esMoneda(moneda)) return { error: `La "moneda" debe ser una de: ${MONEDAS.join(", ")}.` };
+  if (precioCentavos <= 0) return { error: 'El "precio" debe ser mayor que 0.' };
+  const errorPrecio = errorDePrecio(moneda, precioCentavos);
+  if (errorPrecio) return { error: errorPrecio };
   const categoria = texto(o.categoria) ?? "";
   if (categoria.length > 40) return { error: 'La "categoria" admite hasta 40 caracteres.' };
   let activo = true;
@@ -85,12 +107,12 @@ export function validarFilaMenu(o: Record<string, unknown>): { fila: FilaMenu } 
   }
   const idExterno = texto(o.idExterno) || null;
   if (idExterno !== null && idExterno.length > 80) return { error: 'El "idExterno" admite hasta 80 caracteres.' };
-  return { fila: { nombre, precioCentavos, categoria, activo, idExterno } };
+  return { fila: { nombre, precioCentavos, moneda, categoria, activo, idExterno } };
 }
 
-const COLUMNAS_CSV = ["nombre", "precio", "categoria", "activo", "idexterno"];
+const COLUMNAS_CSV = ["nombre", "precio", "categoria", "activo", "idexterno", "moneda"];
 
-/** Filas crudas de un CSV con columnas `nombre,precio,categoria,activo` (con o sin encabezado; el encabezado puede reordenarlas y traer `idExterno`). */
+/** Filas crudas de un CSV con columnas `nombre,precio,categoria,activo` (con o sin encabezado; el encabezado puede reordenarlas y traer `idExterno` y `moneda`). */
 export function filasDeCsv(texto: string): { fila: number; datos: Record<string, unknown> }[] {
   if (Buffer.byteLength(texto) > MAX_CSV_BYTES) throw new ErrorCsv(`El archivo pesa más de ${MAX_CSV_BYTES / 1024} KB.`);
   const filas = parsearCsv(texto);
@@ -134,12 +156,12 @@ export function aplicarMenu(db: DatabaseSync, plan: ResultadoFila[], ahora: stri
         ?? db.prepare("SELECT id FROM menu WHERE lower(nombre) = ? ORDER BY id LIMIT 1").get(f.nombre.toLowerCase());
       if (fila) {
         const id = (fila as { id: string }).id;
-        db.prepare("UPDATE menu SET nombre = ?, precio_centavos = ?, categoria = ?, activo = ?, id_externo = COALESCE(id_externo, ?) WHERE id = ?")
-          .run(f.nombre, f.precioCentavos, f.categoria, f.activo ? 1 : 0, f.idExterno, id);
+        db.prepare("UPDATE menu SET nombre = ?, precio_centavos = ?, moneda = ?, categoria = ?, activo = ?, id_externo = COALESCE(id_externo, ?) WHERE id = ?")
+          .run(f.nombre, f.precioCentavos, f.moneda, f.categoria, f.activo ? 1 : 0, f.idExterno, id);
         actualizados++;
       } else {
-        db.prepare("INSERT INTO menu (id, nombre, precio_centavos, categoria, activo, id_externo, creado_en) VALUES (?, ?, ?, ?, ?, ?, ?)")
-          .run(nuevoId(), f.nombre, f.precioCentavos, f.categoria, f.activo ? 1 : 0, f.idExterno, ahora);
+        db.prepare("INSERT INTO menu (id, nombre, precio_centavos, moneda, categoria, activo, id_externo, creado_en) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+          .run(nuevoId(), f.nombre, f.precioCentavos, f.moneda, f.categoria, f.activo ? 1 : 0, f.idExterno, ahora);
         creados++;
       }
     }

@@ -173,7 +173,7 @@ test("menú: crear, listar, editar, desactivar y borrar", async () => {
   const { j, db } = montar();
   const c = await j("POST", "/api/restaurante/menu", { nombre: "Tacos", precioCentavos: 8500, categoria: "Platos" });
   assert.equal(c.status, 201);
-  assert.deepEqual({ ...c.json.platillo, id: "x", creadoEn: "x" }, { id: "x", nombre: "Tacos", precioCentavos: 8500, categoria: "Platos", activo: true, idExterno: null, creadoEn: "x" });
+  assert.deepEqual({ ...c.json.platillo, id: "x", creadoEn: "x" }, { id: "x", nombre: "Tacos", precioCentavos: 8500, moneda: "MXN", categoria: "Platos", activo: true, idExterno: null, creadoEn: "x" });
   const id = c.json.platillo.id;
   assert.equal((await j("POST", "/api/restaurante/menu", { nombre: "", precioCentavos: 1 })).status, 400);
   assert.equal((await j("POST", "/api/restaurante/menu", { nombre: "X", precioCentavos: 1.5 })).status, 400);
@@ -460,7 +460,7 @@ test("migración v5 → v6 sobre una copia de base con datos: conserva todo y ag
   const copia = join(dir, "copia.db");
   copyFileSync(origen, copia);
   const db = abrirDb(copia);
-  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 6);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 7);
   assert.deepEqual(db.prepare("SELECT id, nombre, monto_centavos AS m, menu_id FROM articulos").all().map((x) => ({ ...x })), [{ id: "a1", nombre: "Tacos", m: 8000, menu_id: null }]);
   assert.equal((db.prepare("SELECT COUNT(*) AS n FROM mesas").get() as { n: number }).n, 1);
   db.prepare("INSERT INTO menu (id, nombre, precio_centavos, creado_en) VALUES ('p', 'Sopa', 5000, 'x')").run();

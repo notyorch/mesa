@@ -9,6 +9,7 @@ import { ErrorCsv } from "./csv.ts";
 import {
   aplicarMenu, borrarPlatillo, crearPlatillo, editarPlatillo, filasDeCsv, listarMenu, MAX_FILAS_MENU, MAX_PRECIO_CENTAVOS, planearMenu, type ResultadoFila,
 } from "./menu.ts";
+import { MONEDAS, MONEDA_COBRABLE, esMoneda, type Moneda } from "./monedas.ts";
 import { listarPos, mesaPos } from "./pos.ts";
 import { ErrorRango, leerRango, parsearInstante } from "./rango.ts";
 
@@ -41,6 +42,10 @@ function texto(v: unknown, campo: string, max: number, vacioOk = false): string 
 }
 function precio(v: unknown): number {
   if (typeof v !== "number" || !Number.isSafeInteger(v) || v < 0 || v > MAX_PRECIO_CENTAVOS) throw peticionInvalida(`"precioCentavos" debe ser un entero entre 0 y ${MAX_PRECIO_CENTAVOS}.`);
+  return v;
+}
+function monedaDe(v: unknown): Moneda {
+  if (!esMoneda(v)) throw peticionInvalida(`"moneda" debe ser una de: ${MONEDAS.join(", ")}.`);
   return v;
 }
 function booleano(v: unknown, campo: string): boolean {
@@ -89,11 +94,16 @@ export async function rutasRestaurante(app: FastifyInstance, db: DatabaseSync, o
   });
 
   // ----- menú -----
-  app.get("/restaurante/menu", rest, async () => ({ platillos: listarMenu(db, false) }));
+  app.get("/restaurante/menu", rest, async () => {
+    const platillos = listarMenu(db, false);
+    const porMoneda: Record<string, number> = {};
+    for (const p of platillos) porMoneda[p.moneda] = (porMoneda[p.moneda] ?? 0) + 1; // se cuenta por moneda; no se suman precios de monedas distintas
+    return { platillos, monedas: MONEDAS, porMoneda };
+  });
   app.post("/restaurante/menu", rest, async (req, res) => {
     const b = cuerpo(req);
     const p = crearPlatillo(db, {
-      nombre: texto(b.nombre, "nombre", 80), precioCentavos: precio(b.precioCentavos),
+      nombre: texto(b.nombre, "nombre", 80), precioCentavos: precio(b.precioCentavos), ...(b.moneda !== undefined && { moneda: monedaDe(b.moneda) }),
       categoria: b.categoria === undefined ? "" : texto(b.categoria, "categoria", 40, true), activo: b.activo === undefined ? true : booleano(b.activo, "activo"),
     }, ahora());
     return res.code(201).send({ platillo: p });
@@ -103,6 +113,7 @@ export async function rutasRestaurante(app: FastifyInstance, db: DatabaseSync, o
     const cambios = {
       ...(b.nombre !== undefined && { nombre: texto(b.nombre, "nombre", 80) }),
       ...(b.precioCentavos !== undefined && { precioCentavos: precio(b.precioCentavos) }),
+      ...(b.moneda !== undefined && { moneda: monedaDe(b.moneda) }),
       ...(b.categoria !== undefined && { categoria: texto(b.categoria, "categoria", 40, true) }),
       ...(b.activo !== undefined && { activo: booleano(b.activo, "activo") }),
     };
@@ -164,5 +175,10 @@ export async function rutasRestaurante(app: FastifyInstance, db: DatabaseSync, o
   app.get("/menu", { preHandler: async (req: FastifyRequest) => {
     if (!o.panelToken) throw new ErrorApi(503, "panel_sin_configurar", "El panel del mesero no está configurado en el servidor.");
     if (!mismoToken(o.panelToken, req.headers["x-panel-token"])) throw new ErrorApi(401, "token_invalido", "Falta el token del mesero o es incorrecto.");
-  } }, async () => ({ platillos: listarMenu(db, true).map(({ id, nombre, precioCentavos, categoria }) => ({ id, nombre, precioCentavos, categoria })) }));
+  } }, async () => {
+    // Solo se cobra en pesos (CoDi cobra en MXN): los platillos en otra moneda no se ofrecen aquí; `omitidos` dice cuántos quedaron fuera.
+    const activos = listarMenu(db, true);
+    const cobrables = activos.filter((p) => p.moneda === MONEDA_COBRABLE);
+    return { platillos: cobrables.map(({ id, nombre, precioCentavos, categoria }) => ({ id, nombre, precioCentavos, categoria })), omitidos: activos.length - cobrables.length };
+  });
 }

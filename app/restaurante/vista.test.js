@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { anchosDesglose, barrasPorDia, cifra, diaCorto, duracion, porcentaje, rangoPreset, textoTendencia } from "./vista.js";
+import { MONEDAS as MONEDAS_SERVIDOR } from "../../src/restaurante/monedas.ts";
+import { MONEDAS, dinero, textoPrecio, validarPrecio, anchosDesglose, barrasPorDia, cifra, diaCorto, duracion, porcentaje, rangoPreset, textoTendencia } from "./vista.js";
 
 test("rangos rápidos en días de CDMX", () => {
   const ahora = Date.parse("2026-12-15T03:00:00Z"); // 14 dic 21:00 en CDMX
@@ -34,4 +35,20 @@ test("geometría de las gráficas", () => {
   assert.deepEqual(anchosDesglose([{ montoCentavos: 200 }, { montoCentavos: 100 }, { montoCentavos: 0 }], 80), [80, 40, 0]);
   assert.deepEqual(anchosDesglose([{ montoCentavos: 0 }], 80), [0]);
   assert.equal(diaCorto("2026-12-04"), "4 dic");
+});
+
+test("monedas: las de la interfaz son las del servidor, y cada una respeta sus decimales", () => {
+  assert.deepEqual(MONEDAS, [...MONEDAS_SERVIDOR]);
+  assert.match(dinero(120000, "JPY"), /1,200$/);
+  assert.doesNotMatch(dinero(120000, "JPY"), /\./);
+  assert.match(dinero(8550, "USD"), /85\.50$/);
+  assert.equal(dinero(8550), "$85.50");
+  assert.equal(textoPrecio(120000, "JPY"), "1200");
+  assert.equal(textoPrecio(8550, "MXN"), "85.50");
+});
+
+test("validarPrecio: mayor que 0, hasta 2 decimales y sin decimales en JPY", () => {
+  assert.deepEqual(validarPrecio("85.50", "MXN"), { centavos: 8550 });
+  assert.deepEqual(validarPrecio("1200", "JPY"), { centavos: 120000 });
+  for (const [t, m] of [["85.5", "JPY"], ["0", "MXN"], ["0.00", "USD"], ["1.234", "MXN"], ["", "MXN"], ["abc", "MXN"], ["-5", "MXN"]]) assert.ok("error" in validarPrecio(t, m), `${t} ${m}`);
 });

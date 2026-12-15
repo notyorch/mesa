@@ -1,4 +1,5 @@
 // Funciones puras del panel del restaurante (#36): formato y geometría de las gráficas. Sin DOM, para probarlas con node:test.
+import { pesosACentavos } from "../panel/vista.js";
 export { pesos, pesosACentavos } from "../panel/vista.js";
 
 export const SIN_DATOS = "Sin datos";
@@ -70,4 +71,31 @@ export function diaCorto(dia) {
   const meses = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
   const [, m, d] = dia.split("-");
   return `${Number(d)} ${meses[Number(m) - 1]}`;
+}
+
+// ---------- monedas del menú (v1.11) ----------
+// Mesa no convierte monedas: CoDi y Pey cobran solo en MXN. Los precios se guardan en centésimas de la unidad; el JPY solo admite unidades enteras.
+export const MONEDAS = ["MXN", "USD", "EUR", "JPY", "GBP", "CNY", "AUD", "CAD", "CHF", "HKD", "SGD"];
+export const NOMBRES_MONEDA = { MXN: "Peso mexicano", USD: "Dólar estadounidense", EUR: "Euro", JPY: "Yen japonés", GBP: "Libra esterlina", CNY: "Yuan chino", AUD: "Dólar australiano", CAD: "Dólar canadiense", CHF: "Franco suizo", HKD: "Dólar de Hong Kong", SGD: "Dólar de Singapur" };
+
+export const decimalesMoneda = (moneda) => new Intl.NumberFormat("es-MX", { style: "currency", currency: moneda }).resolvedOptions().maximumFractionDigits;
+
+/** 120000, "JPY" → "¥1,200" · 8550, "USD" → "USD 85.50" (con el código, para no confundir "$" de pesos con dólares). */
+export function dinero(centavos, moneda = "MXN") {
+  const d = decimalesMoneda(moneda);
+  const f = new Intl.NumberFormat("es-MX", { style: "currency", currency: moneda, currencyDisplay: moneda === "MXN" ? "narrowSymbol" : "code", minimumFractionDigits: d, maximumFractionDigits: d });
+  return f.format(Math.round(centavos) / 100).replace(/\u00a0/g, " ");
+}
+
+/** Texto para el campo de precio: sin símbolo, con los decimales de la moneda ("85.50", "1200"). */
+export const textoPrecio = (centavos, moneda) => (centavos / 100).toFixed(decimalesMoneda(moneda));
+
+/** Valida lo que se escribe en la celda de precio: > 0, hasta 2 decimales (0 en JPY). */
+export function validarPrecio(texto, moneda) {
+  const c = pesosACentavos(texto);
+  if (c === null) return { error: "Escribe un precio válido, con punto y hasta 2 decimales." };
+  if (c <= 0) return { error: "El precio debe ser mayor que 0." };
+  if (decimalesMoneda(moneda) === 0 && c % 100 !== 0) return { error: `El ${moneda} no usa decimales.` };
+  if (c > 10_000_000) return { error: "El precio máximo es 100,000." };
+  return { centavos: c };
 }
