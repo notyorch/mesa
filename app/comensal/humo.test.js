@@ -145,3 +145,41 @@ test("sin Pey el cobro no trae enlace ni QR (la app muestra un aviso honesto)", 
     assert.equal(l.json.cobro.enlace, null); assert.equal(l.json.cobro.qr, null);
   } finally { app.server.closeAllConnections(); await app.close(); }
 });
+
+test("'Para toda la mesa': con 3 comensales el platillo cambia de sección y avisa; un 409 trae código y el panel recibe el evento", async () => {
+  const { app, base, http } = await levantar(puertoDoble);
+  try {
+    const r = await http("POST", "/api/mesas", { nombre: "Mesa 7", articulos: [{ nombre: "Tacos", montoCentavos: 12000 }, { nombre: "Postre", montoCentavos: 6000 }] }, { "x-panel-token": TOKEN });
+    const mesa = r.json.mesa.id, art = Object.fromEntries(r.json.articulos.map((a) => [a.nombre, a.id]));
+    const m = (x = "") => `/api/mesas/${mesa}${x}`;
+    const ids = [];
+    for (const n of ["Ana", "Beto", "Carla"]) ids.push((await http("POST", m("/comensales"), { nombre: n })).json.comensal.id);
+    const [ana, beto] = ids;
+    const ctl = new AbortController();
+    const flujo = await fetch(base + m("/eventos"), { signal: ctl.signal });
+    let visto = "";
+    const leyendo = (async () => { try { for await (const t of flujo.body) visto += new TextDecoder().decode(t); } catch { /* abortado */ } })();
+    await http("PUT", m(`/comensales/${ana}/reclamos/${art.Tacos}`));
+    const antes = (await http("GET", m())).json;
+    const ok = await http("PUT", m(`/articulos/${art.Postre}/para-toda-la-mesa`), { comensalId: ana, valor: true });
+    assert.equal(ok.status, 200); assert.equal(ok.json.articulo.paraTodaLaMesa, true);
+    const desp = (await http("GET", m())).json;
+    // Nadie había reclamado el Postre: el monto de Ana no cambia (R3 ya lo repartía entre los 3).
+    assert.equal(desp.cuenta.comensales.find((c) => c.comensalId === ana).consumoCentavos, antes.cuenta.comensales.find((c) => c.comensalId === ana).consumoCentavos);
+    assert.ok(desp.cuenta.comensales.find((c) => c.comensalId === ana).partes.some((p) => p.articuloId === art.Postre && p.origen === "mesa" && p.entre === 3));
+    // Tacos de Ana a toda la mesa: ahora sí cambia su parte (120 → 40 entre 3).
+    await http("PUT", m(`/articulos/${art.Tacos}/para-toda-la-mesa`), { comensalId: beto, valor: true });
+    const d3 = (await http("GET", m())).json;
+    assert.equal(d3.cuenta.comensales.find((c) => c.comensalId === ana).consumoCentavos, 6000);
+    // Si Ana ya pagó y el cambio movería su monto: 409 con código, que la app muestra con texto.
+    await http("PUT", m(`/articulos/${art.Tacos}/para-toda-la-mesa`), { comensalId: ana, valor: false });
+    await http("PUT", m(`/comensales/${ana}/reclamos/${art.Tacos}`));
+    const l = await http("POST", m(`/comensales/${ana}/listo`));
+    app.servicio.registrarPago(l.json.cobro.id, "ev-ana-tacos", { montoCentavos: l.json.cobro.montoCentavos });
+    const bloqueado = await http("PUT", m(`/articulos/${art.Tacos}/para-toda-la-mesa`), { comensalId: beto, valor: true });
+    assert.equal(bloqueado.status, 409); assert.equal(bloqueado.json.codigo, "cobro_pagado_bloquea");
+    await new Promise((ok2) => setTimeout(ok2, 100));
+    ctl.abort(); await leyendo;
+    assert.match(visto, /event: articulo_cambiado/);
+  } finally { app.server.closeAllConnections(); await app.close(); }
+});

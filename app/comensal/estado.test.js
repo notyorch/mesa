@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   pantalla, tarjetaPlatillo, progreso, tarjetasCubrir, estadoDeComensal, leerPesos, bpsParaPropina, datosDePago,
-  errorParaMostrar, nombresEnLista, cobrosPorPagar, detalleParte, segundosPara, pesos,
+  errorParaMostrar, nombresEnLista, cobrosPorPagar, detalleParte, segundosPara, pesos, avisoParaTodaLaMesa,
 } from "./estado.js";
 import { qrMatriz, qrTrazo } from "./qr.js";
 
@@ -146,4 +146,21 @@ test("qrMatriz: tamaño por versión, buscadores y módulos oscuros determinista
   assert.equal(qrMatriz("a".repeat(300)).length, 4 * 13 + 17); // versión 13
   assert.throws(() => qrMatriz("a".repeat(900)));
   assert.match(qrTrazo(m), /^M\d+ \d+h1v1h-1z/);
+});
+
+test("avisoParaTodaLaMesa: dice qué pasó, y cuándo la parte no cambia", () => {
+  const antes = mesaBase();
+  // Postre sin reclamar → para toda la mesa: el monto de Ana no cambia, y el aviso lo explica.
+  const igual = mesaBase({ articulos: antes.articulos.map((a) => (a.id === "postre" ? { ...a, paraTodaLaMesa: true } : a)) });
+  const t = avisoParaTodaLaMesa(antes, igual, "postre", true, "ana");
+  assert.match(t, /^Postre se divide entre los 3\./);
+  assert.match(t, /Tu parte no cambia/);
+  // Tacos de Ana → para toda la mesa: su parte baja de $185.00 a $140.00.
+  const otra = mesaBase({ cuenta: { comensales: [{ ...antes.cuenta.comensales[0], consumoCentavos: 9500 }] } });
+  assert.match(avisoParaTodaLaMesa(antes, otra, "tacos", true, "ana"), /Tu parte pasó de \$185\.00 a \$95\.00\./);
+  // Un solo comensal: se dice claro.
+  const solo = mesaBase({ comensales: [com("ana", "Ana", 1)] });
+  assert.match(avisoParaTodaLaMesa(antes, solo, "postre", true, "ana"), /queda solo para ti/);
+  assert.match(avisoParaTodaLaMesa(igual, antes, "postre", false, "ana"), /ya no es para toda la mesa/);
+  assert.equal(avisoParaTodaLaMesa(antes, antes, "no-existe", true, "ana"), null);
 });

@@ -63,6 +63,22 @@ export function tarjetaPlatillo(datos, yoId, articulo) {
   return { ...base, variante: "otra", detalle: nombresEnLista(otros.map((c) => c.nombre)) };
 }
 
+/**
+ * Qué le pasó a MI parte cuando alguien marcó (o quitó) un platillo "para toda la mesa". Compara dos GET de la mesa.
+ * Aviso honesto: si nadie había reclamado el platillo, lo no reclamado ya se reparte entre todos (R3) y el monto no cambia.
+ */
+export function avisoParaTodaLaMesa(antes, despues, articuloId, valor, yoId, fmt = pesos) {
+  const art = despues?.articulos.find((a) => a.id === articuloId);
+  if (!art) return null;
+  const n = despues.comensales.length;
+  const entre = n === 1 ? "queda solo para ti (eres el único en la mesa)" : `se divide entre los ${n}`;
+  const a = miFila(antes, yoId)?.consumoCentavos, d = miFila(despues, yoId)?.consumoCentavos;
+  const cambio = a === undefined || d === undefined ? "" : a === d
+    ? ` Tu parte no cambia: ${valor ? "nadie lo había reclamado y lo que nadie reclama ya se repartía igual" : "sigue repartiéndose igual hasta que alguien lo reclame"}.`
+    : ` Tu parte pasó de ${fmt(a)} a ${fmt(d)}.`;
+  return valor ? `${art.nombre} ${entre}.${cambio}` : `${art.nombre} ya no es para toda la mesa.${cambio}`;
+}
+
 const FRACCION = { 2: "½", 3: "⅓", 4: "¼" };
 /** Renglón del desglose de "Tu total" a partir de una parte que calculó el backend. */
 export function detalleParte(p) {

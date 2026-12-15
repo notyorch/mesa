@@ -4,7 +4,7 @@
 import { qrMatriz, qrTrazo } from "./qr.js";
 import {
   PROPINAS_RAPIDAS_BPS, pesos, nombresEnLista, yoDe, miFila, cobrosPorPagar, pantalla, tarjetaPlatillo, tarjetasCubrir,
-  progreso, estadoDeComensal, leerPesos, bpsParaPropina, datosDePago, errorParaMostrar, segundosPara, detalleParte,
+  progreso, estadoDeComensal, leerPesos, bpsParaPropina, datosDePago, errorParaMostrar, segundosPara, detalleParte, avisoParaTodaLaMesa,
 } from "./estado.js";
 
 const $ = (c) => (window.Mesa ? window.Mesa.dineroDeCentavos(c) : pesos(c));
@@ -141,7 +141,13 @@ function unirse(nombre) {
   });
 }
 const alternarPlatillo = (t) => hacer(`p-${t.id}`, () => api(t.variante.startsWith("mio") ? "DELETE" : "PUT", yoRuta(`/reclamos/${encodeURIComponent(t.id)}`)));
-const alternarMesa = (a, valor) => hacer(`m-${a.id}`, () => api("PUT", `/articulos/${encodeURIComponent(a.id)}/para-toda-la-mesa`, { comensalId: st.yoId, valor }));
+const alternarMesa = async (a, valor) => {
+  const antes = st.datos, k = `m-${a.id}`;
+  await hacer(k, () => api("PUT", `/articulos/${encodeURIComponent(a.id)}/para-toda-la-mesa`, { comensalId: st.yoId, valor }));
+  if (hayError(k)) return; // el error se ve en línea, con su texto
+  const texto = avisoParaTodaLaMesa(antes, st.datos, a.id, valor, st.yoId, $);
+  if (texto) { aviso(texto, "exito"); anunciar(texto); }
+};
 // Si se toca otra propina mientras se guarda la anterior, se guarda la última al terminar.
 let propinaSiguiente = null;
 const ponerPropina = (bps) => {
