@@ -1,7 +1,7 @@
 // Lógica del API de Mesa (docs/api.md). Cada operación es una transacción síncrona sobre SQLite; las llamadas
 // al puerto de cobros (red) van fuera de la transacción. Los eventos SSE y las cancelaciones en el puerto se
 // emiten solo después de confirmar la transacción.
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { leerMesa, transaccion, type CobroFila, type MesaCompleta } from "../db.ts";
 import { calcularCuenta, type Cuenta, type CuentaComensal } from "../reglas/cuenta.ts";
@@ -500,17 +500,32 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
       return vistaComensalDe(cargar(mesaId), comensalId);
     },
 
+    /**
+     * ¿Este token es del comensal? `sin_token`: comensal anterior a la v12 (no tiene). `invalido`: no existe en esa mesa o el token no coincide
+     * (mismo resultado para ambos, así no se puede preguntar qué ids existen). Compara hashes de 256 bits en tiempo constante.
+     */
+    autorizarComensal(mesaId: string, comensalId: string, token: unknown): "ok" | "sin_token" | "invalido" {
+      const f = db.prepare("SELECT token_hash AS h FROM comensales WHERE id = ? AND mesa_id = ?").get(comensalId, mesaId) as { h: string | null } | undefined;
+      if (!f) return "invalido";
+      if (f.h === null) return "sin_token";
+      if (typeof token !== "string" || token.length < 20 || token.length > 100) return "invalido";
+      const a = Buffer.from(f.h, "hex"), b = createHash("sha256").update(token).digest();
+      return a.length === b.length && timingSafeEqual(a, b) ? "ok" : "invalido";
+    },
+
     unirse(mesaId: string, nombre: string) {
       const id = nuevoId();
+      const token = randomBytes(32).toString("base64url"); // 256 bits; solo se devuelve aquí, en la base queda su hash
+      const hashToken = createHash("sha256").update(token).digest("hex");
       ejecutar((s) => {
         cambiarCuenta(mesaId, s, (d) => {
           if (d.comensales.length >= MAX_COMENSALES) throw new ErrorApi(409, "limite_alcanzado", `Máximo ${MAX_COMENSALES} comensales por mesa.`);
           const orden = Math.max(0, ...d.comensales.map((c) => c.orden)) + 1;
-          db.prepare("INSERT INTO comensales (id, mesa_id, nombre, orden, creado_en) VALUES (?, ?, ?, ?, ?)").run(id, mesaId, nombre, orden, ahora());
+          db.prepare("INSERT INTO comensales (id, mesa_id, nombre, orden, creado_en, token_hash) VALUES (?, ?, ?, ?, ?, ?)").run(id, mesaId, nombre, orden, ahora(), hashToken);
           emitir(s, mesaId, "comensal_unido", { comensalId: id, nombre });
         });
       });
-      return { comensal: comensalApi(comensalDe(cargar(mesaId), id)) };
+      return { comensal: comensalApi(comensalDe(cargar(mesaId), id)), token };
     },
 
     crearArticulo(mesaId: string, entrada: ArticuloNuevo) {

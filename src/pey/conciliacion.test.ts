@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { abrirDb } from "../db.ts";
-import { crearApp } from "../app.ts";
+import { crearApp } from "../pruebas-comensal.ts";
 import { crearClientePey } from "./cliente.ts";
 import { configurarPey } from "./config.ts";
 import { crearConciliador, leerConsultaCadaSeg, MAX_CONSULTAS_POR_CICLO } from "./conciliacion.ts";

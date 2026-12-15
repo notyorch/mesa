@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { abrirDb } from "../db.ts";
-import { crearApp, type OpcionesApp } from "../app.ts";
+import { crearApp, type OpcionesApp } from "../pruebas-comensal.ts";
 import { firmar } from "./webhook.ts";
 
 const RT = "token-restaurante";
@@ -461,7 +461,7 @@ test("migración v5 → v6 sobre una copia de base con datos: conserva todo y ag
   const copia = join(dir, "copia.db");
   copyFileSync(origen, copia);
   const db = abrirDb(copia);
-  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 11);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 12);
   assert.deepEqual(db.prepare("SELECT id, nombre, monto_centavos AS m, menu_id FROM articulos").all().map((x) => ({ ...x })), [{ id: "a1", nombre: "Tacos", m: 8000, menu_id: null }]);
   assert.equal((db.prepare("SELECT COUNT(*) AS n FROM mesas").get() as { n: number }).n, 1);
   db.prepare("INSERT INTO menu (id, nombre, precio_centavos, creado_en) VALUES ('p', 'Sopa', 5000, 'x')").run();

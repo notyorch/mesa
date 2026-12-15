@@ -105,6 +105,23 @@ export async function rutasApi(
   const p = (req: FastifyRequest) => req.params as Params;
   const b = (req: FastifyRequest) => objeto(req.body ?? {});
 
+  /**
+   * Rutas de un comensal concreto (#55): `X-Comensal-Token` debe ser el de ESE comensal (`:comensal` o `comensalId` del cuerpo, que es quien paga o cubre).
+   * El panel (PANEL_TOKEN o acceso de mesero, este con turno y mesa suyos) pasa por su propia vía. Sin credencial: 403, no 401, para que el bloqueo por
+   * tokens equivocados del panel no cuente a un comensal que perdió su token.
+   */
+  const exigirComensal = async (req: FastifyRequest) => {
+    if (req.headers["x-panel-token"] !== undefined) return exigirTurnoEnMesa(req);
+    const cuerpo = req.body !== null && typeof req.body === "object" ? (req.body as Cuerpo) : {};
+    const comensalId = p(req).comensal ?? (typeof cuerpo.comensalId === "string" ? cuerpo.comensalId : undefined);
+    const r = comensalId ? servicio.autorizarComensal(p(req).mesa!, comensalId, req.headers["x-comensal-token"]) : "invalido";
+    if (r === "ok") return;
+    if (r === "sin_token") throw new ErrorApi(403, "comensal_sin_token", "Tu lugar en la mesa es de antes de una actualización. Vuelve a entrar a la mesa con tu nombre.");
+    throw new ErrorApi(403, "token_comensal_invalido", "No puedes ver ni cambiar la cuenta de otra persona.");
+  };
+  const propio = { preHandler: exigirComensal };
+  const conLimite = { preHandler: [exigirComensal, limitar] }; // primero quién eres, luego cuántas veces
+
   // ----- mesero -----
   app.post("/mesas", panel, async (req, res) => {
     const o = b(req);
@@ -173,39 +190,39 @@ export async function rutasApi(
 
   app.post("/mesas/:mesa/comensales", async (req, res) => res.code(201).send(servicio.unirse(p(req).mesa!, texto(b(req).nombre, "nombre", 40))));
 
-  app.get("/mesas/:mesa/comensales/:comensal", async (req) => servicio.vistaComensal(p(req).mesa!, p(req).comensal!));
+  app.get("/mesas/:mesa/comensales/:comensal", propio, async (req) => servicio.vistaComensal(p(req).mesa!, p(req).comensal!));
 
-  app.get("/mesas/:mesa/comensales/:comensal/recibo", async (req) => servicio.reciboComensal(p(req).mesa!, p(req).comensal!));
+  app.get("/mesas/:mesa/comensales/:comensal/recibo", propio, async (req) => servicio.reciboComensal(p(req).mesa!, p(req).comensal!));
 
-  app.put("/mesas/:mesa/comensales/:comensal/reclamos/:articulo", async (req) => servicio.reclamar(p(req).mesa!, p(req).comensal!, p(req).articulo!, true));
-  app.delete("/mesas/:mesa/comensales/:comensal/reclamos/:articulo", async (req) => servicio.reclamar(p(req).mesa!, p(req).comensal!, p(req).articulo!, false));
+  app.put("/mesas/:mesa/comensales/:comensal/reclamos/:articulo", propio, async (req) => servicio.reclamar(p(req).mesa!, p(req).comensal!, p(req).articulo!, true));
+  app.delete("/mesas/:mesa/comensales/:comensal/reclamos/:articulo", propio, async (req) => servicio.reclamar(p(req).mesa!, p(req).comensal!, p(req).articulo!, false));
 
-  app.put("/mesas/:mesa/articulos/:articulo/para-toda-la-mesa", async (req) => {
+  app.put("/mesas/:mesa/articulos/:articulo/para-toda-la-mesa", propio, async (req) => {
     const o = b(req);
     if (typeof o.valor !== "boolean") throw peticionInvalida('"valor" debe ser true o false.');
     return servicio.paraTodaLaMesa(p(req).mesa!, p(req).articulo!, texto(o.comensalId, "comensalId", 40), o.valor);
   });
 
-  app.put("/mesas/:mesa/comensales/:comensal/propina", async (req) => {
+  app.put("/mesas/:mesa/comensales/:comensal/propina", propio, async (req) => {
     const o = b(req);
     if ((o.propinaBps === undefined) === (o.propinaCentavos === undefined)) throw peticionInvalida('Indica exactamente uno: "propinaBps" o "propinaCentavos".');
     const propina = o.propinaBps !== undefined ? { propinaBps: entero(o.propinaBps, "propinaBps", 0, 10000) } : { propinaCentavos: entero(o.propinaCentavos, "propinaCentavos", 0, MAX_MONTO_CENTAVOS) };
     return servicio.propina(p(req).mesa!, p(req).comensal!, propina);
   });
 
-  app.post("/mesas/:mesa/comensales/:comensal/listo", limitado, async (req, res: FastifyReply) => {
+  app.post("/mesas/:mesa/comensales/:comensal/listo", conLimite, async (req, res: FastifyReply) => {
     const { creado, ...resto } = await servicio.listo(p(req).mesa!, p(req).comensal!, celular(b(req).celular));
     return res.code(creado ? 201 : 200).send(resto);
   });
 
-  app.post("/mesas/:mesa/comensales/:comensal/reenviar", limitado, async (req, res: FastifyReply) => {
+  app.post("/mesas/:mesa/comensales/:comensal/reenviar", conLimite, async (req, res: FastifyReply) => {
     const { creado, ...resto } = await servicio.reenviar(p(req).mesa!, p(req).comensal!, celular(b(req).celular));
     return res.code(creado ? 201 : 200).send(resto);
   });
 
-  app.post("/mesas/:mesa/comensales/:comensal/desbloquear", limitado, async (req) => servicio.desbloquear(p(req).mesa!, p(req).comensal!));
+  app.post("/mesas/:mesa/comensales/:comensal/desbloquear", conLimite, async (req) => servicio.desbloquear(p(req).mesa!, p(req).comensal!));
 
-  app.post("/mesas/:mesa/cobros/:cobro/cubrir", limitado, async (req, res) =>
+  app.post("/mesas/:mesa/cobros/:cobro/cubrir", conLimite, async (req, res) =>
     res.code(201).send(await servicio.cubrir(p(req).mesa!, p(req).cobro!, texto(b(req).comensalId, "comensalId", 40), celular(b(req).celular))));
 
   // ----- tiempo real (SSE) -----

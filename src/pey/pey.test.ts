@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage } from "node:http";
 import { spawnSync } from "node:child_process";
 import type { AddressInfo } from "node:net";
 import { abrirDb } from "../db.ts";
-import { crearApp } from "../app.ts";
+import { crearApp } from "../pruebas-comensal.ts";
 import { crearPuertoPey, ErrorPey, mxnACentavos } from "./cliente.ts";
 import { crearPuertoDoble, rutaPagoDoble } from "./doble.ts";
 import { configurarPey, resolverModoPey } from "./config.ts";

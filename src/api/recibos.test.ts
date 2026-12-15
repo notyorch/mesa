@@ -6,7 +6,7 @@ import { mkdtempSync, copyFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { abrirDb } from "../db.ts";
-import { crearApp } from "../app.ts";
+import { crearApp } from "../pruebas-comensal.ts";
 import { firmarWebhook, rutaWebhookPey } from "../pey/webhook.ts";
 import { crearConciliador } from "../pey/conciliacion.ts";
 
@@ -85,7 +85,7 @@ test("recibo del comensal: 409 si no ha pagado; pagado por push guarda y muestra
   assert.doesNotMatch(pub, /RASTREOFALSO1|TXANA/);
   // Otro comensal que no pagó sigue sin recibo.
   assert.equal((await m.recibo("Beto")).status, 409);
-  assert.equal((await c.api("GET", `/api/mesas/${m.mesa}/comensales/noexiste/recibo`)).status, 404);
+  assert.equal((await c.api("GET", `/api/mesas/${m.mesa}/comensales/noexiste/recibo`)).status, 403);
 });
 
 test("recibo por cobertura de otro comensal y recibo de la mesa con CoDi, cobertura y tradicional mezclados", async () => {
@@ -186,7 +186,7 @@ test("migración v4 → v5 conserva los datos y deja los datos de pago en null",
   raw.exec("PRAGMA user_version = 4");
   raw.close();
   const db = abrirDb(v4);
-  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 11);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 12);
   const f = db.prepare("SELECT monto_centavos, estado, rastreo, banco_pagador, pey_transaccion_id, metodo_pago, pagado_pey_en FROM cobros WHERE id = 'k1'").get() as Record<string, unknown>;
   assert.deepEqual({ ...f }, { monto_centavos: 1100, estado: "pagado", rastreo: null, banco_pagador: null, pey_transaccion_id: null, metodo_pago: null, pagado_pey_en: null });
   assert.equal((db.prepare("SELECT nombre FROM mesas").get() as { nombre: string }).nombre, "Mesa vieja");

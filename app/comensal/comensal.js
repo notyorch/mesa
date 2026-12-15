@@ -11,14 +11,17 @@ import {
 const $ = (c) => (window.Mesa ? window.Mesa.dineroDeCentavos(c) : pesos(c));
 const mesaId = decodeURIComponent(location.pathname.split("/").filter(Boolean).pop() ?? "");
 const claveId = `mesa:comensal:${mesaId}`;
+const claveSecreto = `mesa:comensal-secreto:${mesaId}`; // #55: lo que prueba que este celular es ese comensal; viaja solo en X-Comensal-Token
 const EVENTOS = ["conectado", "comensal_unido", "reclamo_cambiado", "articulo_cambiado", "propina_cambiada", "listo", "comensal_desbloqueado",
   "cobro_creado", "cobro_pagado", "cobro_expirado", "cobro_cancelado", "cobro_error", "faltante_cubierto", "mesa_cerrada", "mesa_eliminada"];
 
-const st = { yoId: leerId(), datos: null, vista: null, ui: { retorno: retornoDePago(location.search), paso: "eligiendo", red: "ok", otra: null, otraError: null, cuentaCambio: false, celular: "", celularError: null }, errorMesa: null, errores: {}, ocupado: new Set(), pantallaPrev: null, listoPrev: false, pidiendo: false, repetir: false };
+const st = { yoId: leerId(), secreto: leerSecreto(), datos: null, vista: null, ui: { retorno: retornoDePago(location.search), paso: "eligiendo", red: "ok", otra: null, otraError: null, cuentaCambio: false, celular: "", celularError: null }, errorMesa: null, errores: {}, ocupado: new Set(), pantallaPrev: null, listoPrev: false, pidiendo: false, repetir: false };
 let limpiezas = [];
 let despues = []; // se ejecuta al terminar de pintar, ya con los nodos en el documento
 
 function leerId() { try { return localStorage.getItem(claveId); } catch { return null; } }
+function leerSecreto() { try { return localStorage.getItem(claveSecreto); } catch { return null; } }
+function guardarSecreto(t) { try { t ? localStorage.setItem(claveSecreto, t) : localStorage.removeItem(claveSecreto); } catch { /* sin almacenamiento: se pierde al recargar */ } }
 function guardarId(id) { try { id ? localStorage.setItem(claveId, id) : localStorage.removeItem(claveId); } catch { /* sin almacenamiento: se pierde al recargar */ } }
 
 // ---------- DOM ----------
@@ -42,7 +45,7 @@ const boton = (texto, props = {}, ...mas) => h("button", { type: "button", ...pr
 async function api(metodo, ruta, cuerpo) {
   let r;
   try {
-    r = await fetch(`/api/mesas/${encodeURIComponent(mesaId)}${ruta}`, { method: metodo, headers: cuerpo ? { "content-type": "application/json" } : {}, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
+    r = await fetch(`/api/mesas/${encodeURIComponent(mesaId)}${ruta}`, { method: metodo, headers: { ...(cuerpo ? { "content-type": "application/json" } : {}), ...(st.secreto ? { "x-comensal-token": st.secreto } : {}) }, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
   } catch {
     st.ui.red = "sin"; pintarRed();
     throw { sinConexion: true };
@@ -63,8 +66,14 @@ async function refrescar() {
       try {
         const datos = await api("GET", "");
         let vista = null;
-        if (st.yoId && yoDe(datos, st.yoId)) vista = await api("GET", `/comensales/${encodeURIComponent(st.yoId)}`);
-        else if (st.yoId) { st.yoId = null; guardarId(null); }
+        if (st.yoId && yoDe(datos, st.yoId)) {
+          try { vista = await api("GET", `/comensales/${encodeURIComponent(st.yoId)}`); }
+          catch (e) {
+            // Este celular ya no es ese comensal (lugar de antes de la v12 o secreto que no corresponde): se vuelve a pedir el nombre.
+            if (e?.status === 403 && (e.codigo === "comensal_sin_token" || e.codigo === "token_comensal_invalido")) { st.yoId = null; st.secreto = null; guardarId(null); guardarSecreto(null); }
+            else throw e;
+          }
+        } else if (st.yoId) { st.yoId = null; st.secreto = null; guardarId(null); guardarSecreto(null); }
         st.errorMesa = null;
         alCambiar(datos, vista);
       } catch (e) {
@@ -161,7 +170,7 @@ const yoRuta = (r = "") => `/comensales/${encodeURIComponent(st.yoId)}${r}`;
 function unirse(nombre) {
   return hacer("unirse", async () => {
     const r = await api("POST", "/comensales", { nombre });
-    st.yoId = r.comensal.id; guardarId(st.yoId); st.ui.paso = "eligiendo";
+    st.yoId = r.comensal.id; st.secreto = r.token; guardarId(st.yoId); guardarSecreto(st.secreto); st.ui.paso = "eligiendo";
   });
 }
 const alternarPlatillo = (t) => hacer(`p-${t.id}`, () => api(t.variante.startsWith("mio") ? "DELETE" : "PUT", yoRuta(`/reclamos/${encodeURIComponent(t.id)}`)));

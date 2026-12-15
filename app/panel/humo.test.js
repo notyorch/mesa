@@ -7,6 +7,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { abrirDb } from "../../src/db.ts";
+import { rastrearSecretos } from "../../src/pruebas-fetch.ts";
 import { crearApp } from "../../src/app.ts";
 
 const TOKEN = "token-falso-solo-para-pruebas";
@@ -15,13 +16,16 @@ await app.listen({ port: 0, host: "127.0.0.1" });
 const base = `http://127.0.0.1:${app.server.address().port}`;
 after(() => app.close());
 
+const secretos = rastrearSecretos();
 const llamar = async (metodo, ruta, cuerpo, token = TOKEN) => {
   const r = await fetch(base + ruta, {
     method: metodo,
-    headers: { ...(token ? { "X-Panel-Token": token } : {}), ...(cuerpo ? { "Content-Type": "application/json" } : {}) },
+    headers: { ...(token ? { "X-Panel-Token": token } : {}), ...(cuerpo ? { "Content-Type": "application/json" } : {}), ...secretos.cabecera(ruta, cuerpo) },
     body: cuerpo ? JSON.stringify(cuerpo) : undefined,
   });
-  return { status: r.status, json: await r.json().catch(() => null) };
+  const json = await r.json().catch(() => null);
+  secretos.recordar(metodo, ruta, json);
+  return { status: r.status, json };
 };
 
 test("el panel y sus archivos se sirven, y el diseño no se copia", async () => {

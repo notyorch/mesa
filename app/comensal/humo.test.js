@@ -5,6 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { abrirDb } from "../../src/db.ts";
+import { rastrearSecretos } from "../../src/pruebas-fetch.ts";
 import { crearApp } from "../../src/app.ts";
 
 const TOKEN = "token-de-prueba";
@@ -14,9 +15,12 @@ async function levantar(puerto) {
   const app = crearApp(abrirDb(":memory:"), { panelToken: TOKEN, reloj: () => new Date(reloj.t), puerto });
   await app.listen({ port: 0, host: "127.0.0.1" });
   const base = `http://127.0.0.1:${app.server.address().port}`;
+  const secretos = rastrearSecretos();
   const http = async (metodo, ruta, cuerpo, cab = {}) => {
-    const r = await fetch(base + ruta, { method: metodo, headers: { ...(cuerpo ? { "content-type": "application/json" } : {}), ...cab }, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
-    return { status: r.status, json: await r.json().catch(() => null) };
+    const r = await fetch(base + ruta, { method: metodo, headers: { ...(cuerpo ? { "content-type": "application/json" } : {}), ...secretos.cabecera(ruta, cuerpo), ...cab }, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
+    const json = await r.json().catch(() => null);
+    secretos.recordar(metodo, ruta, json);
+    return { status: r.status, json };
   };
   return { app, base, reloj, http };
 }

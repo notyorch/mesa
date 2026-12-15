@@ -7,7 +7,7 @@ import type { CoberturaRegla } from "./reglas/pagos.ts";
 import { calcularCuenta } from "./reglas/cuenta.ts";
 import { articulosPrueba, comensalesPrueba, mesaPrueba, reclamosPrueba } from "./datos/prueba.ts";
 
-const VERSION = 11;
+const VERSION = 12;
 
 /**
  * v8 → v9 (aditiva): el medio `pn` se llama `push_notification`. SQLite no cambia un CHECK con ALTER; se reescribe su texto en el esquema
@@ -160,6 +160,12 @@ function migracion11(db: DatabaseSync): void {
   }
 }
 
+/** v11 → v12 (aditiva): token por comensal (#55). Solo se guarda su hash; los comensales ya creados quedan con null (sin token). Tolerante a repetirse. */
+function migracion12(db: DatabaseSync): void {
+  const columnas = db.prepare("PRAGMA table_info(comensales)").all() as { name: string }[];
+  if (!columnas.some((c) => c.name === "token_hash")) db.exec("ALTER TABLE comensales ADD COLUMN token_hash TEXT");
+}
+
 const ESQUEMA = `
   CREATE TABLE menu (                     -- menú predefinido del restaurante (#36)
     id TEXT PRIMARY KEY,
@@ -203,6 +209,7 @@ const ESQUEMA = `
     snapshot_consumo_centavos INTEGER,
     snapshot_propina_centavos INTEGER,
     creado_en TEXT NOT NULL,
+    token_hash TEXT,                   -- SHA-256 del token del comensal (#55); null = comensal anterior a la v12, sin token
     UNIQUE (mesa_id, orden)
   );
   CREATE TABLE reclamos (
@@ -304,6 +311,7 @@ export function abrirDb(ruta: string): DatabaseSync {
         if (actual <= 8) migracion9(db);
         if (actual <= 9) db.exec(MARCA_GUARDADA);
         if (actual <= 10) migracion11(db);
+        if (actual <= 11) migracion12(db);
       }
       db.exec(`PRAGMA user_version = ${VERSION}`);
       db.exec("COMMIT");

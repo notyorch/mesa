@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { abrirDb } from "../db.ts";
-import { crearApp, type OpcionesApp } from "../app.ts";
+import { crearApp, type OpcionesApp } from "../pruebas-comensal.ts";
 import { cifrar, descifrar, ErrorCifrado, leerLlaveMaestra } from "../seguridad/cifrado.ts";
 import { firmarMensaje, generarParDeLlaves, huella, mensajeEntrada } from "../seguridad/firmas.ts";
 import { enviarEvento } from "./webhook.ts";
@@ -439,14 +439,14 @@ test("migración v7 → v8 sobre una copia de una base v7 con datos: no pierde n
     o.exec(`VACUUM INTO '${copia}'`);
     o.close();
     const db = abrirDb(copia);
-    assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 11);
+    assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 12);
     assert.deepEqual({ ...(db.prepare("SELECT nombre, id_externo AS ext, moneda FROM menu").get() as object) }, { nombre: "Sopa", ext: "odoo-1", moneda: "MXN" });
     assert.deepEqual({ ...(db.prepare("SELECT monto_centavos AS m, menu_id AS menu FROM articulos").get() as object) }, { m: 5000, menu: "p1" });
     assert.equal((db.prepare("SELECT COUNT(*) AS n FROM cobros").get() as { n: number }).n, 1);
     assert.equal((db.prepare("SELECT COUNT(*) AS n FROM pos_config").get() as { n: number }).n, 0);
     assert.equal((db.prepare("SELECT COUNT(*) AS n FROM llaves_mesa").get() as { n: number }).n, 0);
     db.close();
-    assert.equal((abrirDb(copia).prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 11); // reabrir no migra otra vez
+    assert.equal((abrirDb(copia).prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 12); // reabrir no migra otra vez
     assert.equal((new DatabaseSync(origen).prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 7); // el original quedó igual
   } finally {
     rmSync(dir, { recursive: true, force: true });

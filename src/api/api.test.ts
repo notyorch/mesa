@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { abrirDb, sembrarPrueba } from "../db.ts";
-import { crearApp } from "../app.ts";
+import { crearApp } from "../pruebas-comensal.ts";
 import type { PeticionCobro, PuertoCobros } from "./puertos.ts";
 import type { EventoMesa } from "./eventos.ts";
 
@@ -144,7 +144,7 @@ test("validación: decimales, nombres vacíos y JSON roto dan 400; ids falsos da
   assert.equal((await malo({ nombre: "A", montoCentavos: -1 })).status, 400);
   const r = await c.app.inject({ method: "POST", url: `/api/mesas/${mesa}/articulos`, payload: "{no", headers: { ...mesero, "content-type": "application/json" } });
   assert.equal(r.statusCode, 400);
-  assert.equal((await llamar(c, "PUT", `/api/mesas/${mesa}/comensales/zzz/propina`, { propinaBps: 1000 })).status, 404);
+  assert.equal((await llamar(c, "PUT", `/api/mesas/${mesa}/comensales/zzz/propina`, { propinaBps: 1000 })).status, 403); // un comensal que no existe responde igual que uno ajeno: no se puede preguntar qué ids hay (#55)
   assert.equal((await llamar(c, "GET", "/api/mesas/nada")).status, 404);
 });
 
@@ -530,7 +530,7 @@ test("migración v1 → v7 conserva los datos y agrega las columnas", async () =
     nueva.prepare("INSERT INTO mesas (id, nombre, estado, creada_en) VALUES ('m1','Vieja','abierta','2026-12-01T00:00:00.000Z')").run();
     nueva.close();
     const db = abrirDb(ruta);
-    assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 11);
+    assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 12);
     assert.doesNotThrow(() => db.prepare("SELECT rastreo, banco_pagador, pey_transaccion_id, metodo_pago, pagado_pey_en FROM cobros").all());
     assert.doesNotThrow(() => db.prepare("SELECT medio, codi_id, celular_final, comision_centavos FROM cobros").all());
     assert.doesNotThrow(() => db.prepare("SELECT 1 FROM alertas_pago").all());

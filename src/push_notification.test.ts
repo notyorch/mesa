@@ -59,14 +59,14 @@ test("migración v8 → v9 sobre una copia con datos: 'pn' pasa a 'push_notifica
   const copia = join(dir, "copia.db");
   copyFileSync(origen, copia);
   const db = abrirDb(copia);
-  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 11);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 12);
   assert.deepEqual(db.prepare("SELECT id, medio FROM cobros ORDER BY id").all().map((x) => ({ ...x })), [{ id: "k1", medio: "push_notification" }, { id: "k2", medio: "qr" }, { id: "k3", medio: null }]);
   assert.equal((db.prepare("SELECT COUNT(*) AS n FROM mesas").get() as { n: number }).n, 1);
   db.prepare("UPDATE cobros SET medio = 'push_notification' WHERE id = 'k2'").run(); // el CHECK nuevo lo admite
   assert.throws(() => db.prepare("UPDATE cobros SET medio = 'pn' WHERE id = 'k2'").run(), /CHECK/);
   assert.equal((db.prepare("PRAGMA foreign_key_check").all()).length, 0);
   db.close();
-  assert.equal((abrirDb(copia).prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 11); // reabrir no migra otra vez
+  assert.equal((abrirDb(copia).prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 12); // reabrir no migra otra vez
   assert.equal((new DatabaseSync(origen).prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 8); // el original quedó igual
 });
 
