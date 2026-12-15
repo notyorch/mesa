@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { abrirDb } from "../db.ts";
+import { abrirDb, sembrarPrueba } from "../db.ts";
 import { crearApp } from "../app.ts";
 import type { PeticionCobro, PuertoCobros } from "./puertos.ts";
 import type { EventoMesa } from "./eventos.ts";
@@ -23,10 +23,11 @@ function montar(limitePorMinuto?: number) {
     },
   };
   const reloj = { t: Date.parse("2026-12-12T18:00:00.000Z") };
-  const app = crearApp(abrirDb(":memory:"), { puerto, panelToken: TOKEN, limitePorMinuto, reloj: () => new Date(reloj.t) });
+  const db = abrirDb(":memory:");
+  const app = crearApp(db, { puerto, panelToken: TOKEN, limitePorMinuto, reloj: () => new Date(reloj.t) });
   const eventos: EventoMesa[] = [];
   const nombres = () => eventos.map((e) => e.nombre);
-  return { app, creados, cancelados, control, reloj, eventos, nombres };
+  return { app, db, creados, cancelados, control, reloj, eventos, nombres };
 }
 type Ctx = ReturnType<typeof montar>;
 
@@ -123,6 +124,8 @@ test("el token del mesero protege las rutas del mesero; el comensal no lo necesi
     ["DELETE", `/api/mesas/${mesa}/articulos/${art.tacos}`, undefined],
     ["POST", `/api/mesas/${mesa}/cerrar`, {}],
     ["POST", `/api/mesas/${mesa}/cobros/x/tradicional`, { metodo: "efectivo" }],
+    ["POST", `/api/mesas/${mesa}/pagada-tradicional`, { metodo: "efectivo" }],
+    ["DELETE", `/api/mesas/${mesa}`, undefined],
   ];
   for (const [m, u, cuerpo] of rutas) assert.equal((await llamar(c, m, u, cuerpo)).status, 401, `${m} ${u}`);
   assert.equal((await llamar(c, "GET", `/api/mesas/${mesa}`)).status, 200);
@@ -595,4 +598,110 @@ test("propinaCentavos: el tope es 10 000 000", async () => {
   const url = `/api/mesas/${m.mesa}/comensales/${m.com.Ana}/propina`;
   assert.equal((await llamar(c, "PUT", url, { propinaCentavos: 10_000_001 })).status, 400);
   assert.equal((await llamar(c, "PUT", url, { propinaCentavos: 10_000_000 })).status, 200);
+});
+
+test("marcar la mesa como pagada: 1 pagado por CoDi, 1 pendiente y 1 sin Listo; cierra y suma 58300", async () => {
+  const c = montar();
+  const m = await mesaTrio(c);
+  await m.listo("Ana");
+  await m.listo("Beto");
+  const ana = await m.cobroDe("Ana");
+  const beto = await m.cobroDe("Beto");
+  assert.equal(c.app.servicio.registrarPago(ana, "e-ana").resultado, "aplicado");
+  const url = `/api/mesas/${m.mesa}/pagada-tradicional`;
+  assert.equal((await llamar(c, "POST", url, { metodo: "cheque" }, mesero)).status, 400);
+  const r = await llamar(c, "POST", url, { metodo: "efectivo" }, mesero);
+  assert.equal(r.status, 200);
+  assert.equal(r.json.mesaCerrada, true);
+  assert.equal(r.json.registradoCentavos, 23650 + 14300);
+  assert.deepEqual(r.json.comensales.map((x: { comensalId: string }) => x.comensalId), [m.com.Beto, m.com.Carla]);
+  const v = await m.estado();
+  assert.equal(v.cerrada, true);
+  assert.equal(v.pagadoCentavos, 58300);
+  assert.equal(v.faltaCentavos, 0);
+  assert.equal(v.cobros.find((x: { id: string }) => x.id === ana).estado, "pagado");
+  assert.equal(v.cobros.find((x: { id: string }) => x.id === beto).estado, "expirado");
+  assert.deepEqual(c.cancelados.map((x) => x.cobroId), [beto]);
+  assert.ok(c.nombres().includes("mesa_cerrada"));
+  assert.equal(c.eventos.filter((e) => e.nombre === "faltante_cubierto").length, 2);
+  // Repetirlo no cambia nada.
+  const otra = await llamar(c, "POST", url, { metodo: "tarjeta" }, mesero);
+  assert.equal(otra.status, 409);
+  assert.equal(otra.json.codigo, "mesa_cerrada");
+  assert.equal((await m.estado()).pagadoCentavos, 58300);
+  // Un pago tardío del QR de Beto queda para reembolso y no cambia las cifras.
+  assert.equal(c.app.servicio.registrarPago(beto, "e-tarde").resultado, "aplicado");
+  const t = await m.estado();
+  assert.equal(t.pagadoCentavos, 58300);
+  assert.equal(t.cobros.find((x: { id: string }) => x.id === beto).requiereReembolso, true);
+});
+
+test("marcar como pagada: sin comensales da 409 y un faltante ya cubierto por otro comensal se sustituye", async () => {
+  const c = montar();
+  const vacia = (await llamar(c, "POST", "/api/mesas", { nombre: "Vacía" }, mesero)).json.mesa.id;
+  const r = await llamar(c, "POST", `/api/mesas/${vacia}/pagada-tradicional`, { metodo: "efectivo" }, mesero);
+  assert.deepEqual([r.status, r.json.codigo], [409, "mesa_sin_comensales"]);
+
+  const m = await mesaTrio(c);
+  await m.listo("Ana");
+  await m.listo("Beto");
+  await m.listo("Carla");
+  const [ana, beto, carla] = [await m.cobroDe("Ana"), await m.cobroDe("Beto"), await m.cobroDe("Carla")];
+  c.app.servicio.registrarPago(ana, "e1");
+  c.app.servicio.registrarPago(carla, "e2");
+  c.reloj.t += 11 * 60_000;
+  assert.equal((await llamar(c, "POST", `/api/mesas/${m.mesa}/cobros/${beto}/cubrir`, { comensalId: m.com.Ana })).status, 201);
+  const ok = await llamar(c, "POST", `/api/mesas/${m.mesa}/pagada-tradicional`, { metodo: "tarjeta" }, mesero);
+  assert.equal(ok.status, 200);
+  assert.equal(ok.json.mesaCerrada, true);
+  assert.equal((await m.estado()).pagadoCentavos, 58300);
+});
+
+test("eliminar mesa: la sembrada demo (pagado sin pey_id) y una de prueba desaparecen de la lista", async () => {
+  const db = abrirDb(":memory:");
+  sembrarPrueba(db);
+  const c = montar();
+  const app = crearApp(db, { puerto: { crearCobro: async () => { throw new Error("no"); }, cancelarCobro: async () => {} }, panelToken: TOKEN });
+  const cc = { ...c, app } as Ctx;
+  const avisos: string[] = [];
+  app.servicio.bus.suscribir("demo", (e) => avisos.push(e.nombre));
+  assert.ok((await llamar(cc, "GET", "/api/mesas", undefined, mesero)).json.mesas.some((x: { id: string }) => x.id === "demo"));
+  assert.equal((await llamar(cc, "DELETE", "/api/mesas/demo", undefined, { "x-panel-token": "malo" })).status, 401);
+  const r = await llamar(cc, "DELETE", "/api/mesas/demo", undefined, mesero);
+  assert.equal(r.status, 200);
+  assert.deepEqual(avisos, ["mesa_eliminada"]);
+  assert.ok(!(await llamar(cc, "GET", "/api/mesas", undefined, mesero)).json.mesas.some((x: { id: string }) => x.id === "demo"));
+  assert.equal((await llamar(cc, "GET", "/api/mesas/demo")).status, 404);
+  assert.equal((await llamar(cc, "DELETE", "/api/mesas/demo", undefined, mesero)).status, 404);
+  assert.equal((db.prepare("SELECT count(*) AS n FROM cobros").get() as { n: number }).n, 0);
+});
+
+test("eliminar mesa con un pago real de Pey: 409 mesa_con_pagos_reales; sin pagos reales borra todo", async () => {
+  const c = montar();
+  const m = await mesaTrio(c);
+  await m.listo("Ana");
+  await m.listo("Beto");
+  const ana = await m.cobroDe("Ana");
+  c.app.servicio.registrarPago(ana, "e-ana");
+  const r = await llamar(c, "DELETE", `/api/mesas/${m.mesa}`, undefined, mesero);
+  assert.deepEqual([r.status, r.json.codigo], [409, "mesa_con_pagos_reales"]);
+  assert.match(r.json.error ?? r.json.mensaje ?? JSON.stringify(r.json), /pagos reales de Pey/);
+  assert.equal((await m.estado()).cobros.length, 2);
+
+  // Sin dinero de Pey (cobros vencidos y pagada de forma tradicional, con evento de webhook): se puede borrar y no queda nada.
+  const n = await mesaTrio(c);
+  await n.listo("Beto");
+  const beto = await n.cobroDe("Beto");
+  c.reloj.t += 11 * 60_000;
+  await llamar(c, "GET", `/api/mesas/${n.mesa}`);
+  assert.equal((await llamar(c, "POST", `/api/mesas/${n.mesa}/pagada-tradicional`, { metodo: "efectivo" }, mesero)).status, 200);
+  // Un pago tardío sí es dinero real de Pey: la mesa se conserva.
+  c.app.servicio.registrarPago(beto, "e-tarde");
+  assert.equal((await llamar(c, "DELETE", `/api/mesas/${n.mesa}`, undefined, mesero)).json.codigo, "mesa_con_pagos_reales");
+  c.db.prepare("UPDATE cobros SET pey_id = NULL WHERE id = ?").run(beto);
+  assert.equal((await llamar(c, "DELETE", `/api/mesas/${n.mesa}`, undefined, mesero)).status, 200);
+  for (const t of ["cobros", "coberturas", "comensales", "articulos", "reclamos", "eventos_webhook"]) {
+    assert.equal((c.db.prepare(`SELECT count(*) AS n FROM ${t} WHERE ${t === "eventos_webhook" ? "cobro_id" : "mesa_id"} ${t === "eventos_webhook" ? "= ?" : "= ?"}`).get(t === "eventos_webhook" ? beto : n.mesa) as { n: number }).n, 0, t);
+  }
+  assert.equal((await llamar(c, "GET", `/api/mesas/${n.mesa}`)).status, 404);
 });

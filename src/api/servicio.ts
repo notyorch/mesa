@@ -540,6 +540,75 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
       });
     },
 
+    /**
+     * El mesero cobró de forma tradicional todo lo que no cubrió CoDi. Cada parte sin cubrir queda como un cobro vencido
+     * (sin dinero de Pey) con cobertura tradicional, así `pagado + falta` sigue sumando la cuenta con propinas (R6).
+     */
+    pagadaTradicional(mesaId: string, metodo: "efectivo" | "tarjeta") {
+      expirarVencidos();
+      return ejecutar((s) => {
+        const d = cargar(mesaId);
+        abierta(d);
+        if (d.comensales.length === 0) throw new ErrorApi(409, "mesa_sin_comensales", "Esta mesa todavía no tiene comensales.");
+        const cuenta = cuentaDe(d);
+        const cierre = cierreDe(d, cuenta);
+        const cubiertos: { comensalId: string; montoCentavos: number }[] = [];
+        for (const fila of cuenta.comensales) {
+          const parte = cierre.partes[fila.comensalId];
+          if (parte === "pagado" || parte === "cubierto") continue;
+          const { comensalId: id, totalCentavos: total } = fila;
+          db.prepare("UPDATE comensales SET listo = 1, snapshot_total_centavos = ?, snapshot_consumo_centavos = ?, snapshot_propina_centavos = ? WHERE id = ?")
+            .run(total, fila.consumoCentavos, fila.propinaCentavos, id);
+          if (total === 0) continue;
+          // Cobros vivos de este comensal (propio o de quien lo cubría): se cancelan aquí; Pey no cancela, un pago tardío queda como reembolso.
+          for (const c of d.cobros) {
+            const suyo = c.comensalId === id || d.coberturas.some((x) => x.cobroId === c.id && d.cobros.find((o) => o.id === x.cobroOrigenId)?.comensalId === id);
+            if (!suyo || c.estado !== "pendiente") continue;
+            db.prepare("UPDATE cobros SET estado = 'expirado' WHERE id = ?").run(c.id);
+            s.cancelar.push({ cobroId: c.id, peyId: c.peyId });
+            emitir(s, mesaId, "cobro_expirado", { cobroId: c.id, comensalId: c.comensalId });
+          }
+          const vigente = cobroVigente(d.cobros, id);
+          let origenId: string;
+          if (vigente && vigente.montoCentavos === total && vigente.estado !== "pagado") origenId = vigente.id;
+          else {
+            origenId = insertarCobro(d, id, total, fila.consumoCentavos, fila.propinaCentavos, fila.partes, null);
+            db.prepare("UPDATE cobros SET estado = 'expirado', expira_en = ? WHERE id = ?").run(ahora(), origenId);
+          }
+          // Una cobertura de otro comensal que no se pagó se anula; la sustituye la tradicional (su cobro ya quedó vencido arriba).
+          db.prepare("UPDATE coberturas SET activa = 0 WHERE cobro_origen_id = ? AND activa = 1").run(origenId);
+          db.prepare("INSERT INTO coberturas (mesa_id, cobro_origen_id, tipo, metodo, activa, creada_en) VALUES (?, ?, 'tradicional', ?, 1, ?)").run(mesaId, origenId, metodo, ahora());
+          emitir(s, mesaId, "faltante_cubierto", { cobroId: origenId, tipo: "tradicional", metodo });
+          cubiertos.push({ comensalId: id, montoCentavos: total });
+        }
+        const cerrada = revisarMesa(mesaId, s, true);
+        return { mesaCerrada: cerrada, metodo, registradoCentavos: cubiertos.reduce((a, c) => a + c.montoCentavos, 0), comensales: cubiertos };
+      });
+    },
+
+    /** Borra la mesa y todo lo suyo. Se conserva si tiene dinero real de Pey (cobro pagado con `pey_id`). */
+    eliminar(mesaId: string) {
+      return ejecutar((s) => {
+        const d = cargar(mesaId);
+        if (d.cobros.some((c) => c.estado === "pagado" && c.peyId !== null)) {
+          throw new ErrorApi(409, "mesa_con_pagos_reales", "Esta mesa tiene pagos reales de Pey y se conserva como registro.");
+        }
+        for (const c of d.cobros) if (c.estado === "pendiente") s.cancelar.push({ cobroId: c.id, peyId: c.peyId });
+        const borrar = (sql: string) => db.prepare(sql).run(mesaId);
+        borrar("DELETE FROM eventos_webhook WHERE cobro_id IN (SELECT id FROM cobros WHERE mesa_id = ?)");
+        borrar("DELETE FROM alertas_pago WHERE mesa_id = ?");
+        borrar("DELETE FROM coberturas WHERE mesa_id = ?");
+        borrar("UPDATE cobros SET cubre_cobro_id = NULL WHERE mesa_id = ?");
+        borrar("DELETE FROM cobros WHERE mesa_id = ?");
+        borrar("DELETE FROM reclamos WHERE mesa_id = ?");
+        borrar("DELETE FROM comensales WHERE mesa_id = ?");
+        borrar("DELETE FROM articulos WHERE mesa_id = ?");
+        borrar("DELETE FROM mesas WHERE id = ?");
+        emitir(s, mesaId, "mesa_eliminada");
+        return { ok: true };
+      });
+    },
+
     /** Cierre manual del mesero: solo si R6 se cumple. */
     cerrar(mesaId: string) {
       expirarVencidos();

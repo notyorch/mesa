@@ -121,6 +121,14 @@ export async function rutasApi(
 
   app.post("/mesas/:mesa/alertas/:evento/resuelta", panel, async (req) => servicio.alertaResuelta(p(req).mesa!, p(req).evento!));
 
+  app.post("/mesas/:mesa/pagada-tradicional", panel, async (req) => {
+    const metodo = b(req).metodo;
+    if (metodo !== "efectivo" && metodo !== "tarjeta") throw peticionInvalida('"metodo" debe ser "efectivo" o "tarjeta".');
+    return servicio.pagadaTradicional(p(req).mesa!, metodo);
+  });
+
+  app.delete("/mesas/:mesa", panel, async (req) => servicio.eliminar(p(req).mesa!));
+
   app.post("/mesas/:mesa/cerrar", panel, async (req) => servicio.cerrar(p(req).mesa!));
 
   // ----- comensal -----
