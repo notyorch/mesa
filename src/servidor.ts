@@ -5,7 +5,7 @@ import { crearApp } from "./app.ts";
 import { configurarPey } from "./pey/config.ts";
 import { iniciarRelojExpiracion } from "./pey/reloj.ts";
 import { iniciarConciliacion } from "./pey/conciliacion.ts";
-import { urlWebhookValida } from "./restaurante/webhook.ts";
+import { redLocalDeEntorno, urlWebhookValida } from "./restaurante/webhook.ts";
 import { cargarMarca } from "./marca/marca.ts";
 import { leerLlaveMaestra } from "./seguridad/cifrado.ts";
 import { revisarSecretos } from "./seguridad/arranque.ts";
@@ -52,9 +52,12 @@ if (!restauranteToken) console.warn("RESTAURANTE_TOKEN no está definido: /api/r
 // Secretos en reposo (#44): sin MESA_LLAVE_MAESTRA el servidor arranca, pero el panel no deja guardar secretos.
 const maestra = leerLlaveMaestra(process.env.MESA_LLAVE_MAESTRA);
 if (!maestra.llave) console.warn(`${maestra.motivo} El panel no podrá guardar secretos (API key del POS) ni generar la llave ML-DSA-65 de Mesa.`);
+// Desarrollo: POS_PERMITIR_RED_LOCAL=1 deja que el aviso al POS vaya a un receptor local o de la red privada. En producción se ignora.
+const redLocal = redLocalDeEntorno(process.env);
+if (redLocal.aviso) console.warn(redLocal.aviso);
 let webhookPos: { url: string; secreto: string; apiKey?: string } | undefined;
 if (process.env.POS_WEBHOOK_URL) {
-  if (!urlWebhookValida(process.env.POS_WEBHOOK_URL)) console.warn("POS_WEBHOOK_URL debe ser una URL https: el webhook saliente al POS queda apagado.");
+  if (!urlWebhookValida(process.env.POS_WEBHOOK_URL, redLocal.permitida)) console.warn("POS_WEBHOOK_URL debe ser una URL https: el webhook saliente al POS queda apagado.");
   else if (!process.env.POS_WEBHOOK_SECRETO) console.warn("POS_WEBHOOK_SECRETO no está definido: el webhook saliente al POS queda apagado.");
   else webhookPos = { url: process.env.POS_WEBHOOK_URL, secreto: process.env.POS_WEBHOOK_SECRETO, apiKey: process.env.POS_WEBHOOK_API_KEY || undefined };
 }
@@ -67,7 +70,7 @@ const app = crearApp(db, {
   },
   marca, panelToken, limitePorMinuto, puerto: pey.puerto, extensiones: pey.extensiones,
   restaurante: {
-    token: restauranteToken, webhookPos, llaveMaestra: maestra.llave,
+    token: restauranteToken, webhookPos, llaveMaestra: maestra.llave, ...(redLocal.permitida && { envio: { permitirHttpLocal: true } }),
     pey: { modo: pey.modo, medio: pey.medio, apiKey: Boolean(process.env.PEY_API_KEY), secretoWebhook: Boolean(process.env.PEY_WEBHOOK_SECRET), urlPublica: process.env.MESA_URL_PUBLICA?.trim() || null },
   },
 });

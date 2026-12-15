@@ -45,11 +45,28 @@ export function lookupSeguro(host: string, opciones: { all?: boolean }, cb: (...
   });
 }
 
-/** URL https (o http solo a localhost/127.0.0.1 cuando `permitirHttpLocal`, para pruebas). Sin permitirHttpLocal tampoco se aceptan IP internas. Null si no vale. */
+/** localhost, loopback o una IP privada literal (10/8, 172.16/12, 192.168/16). No incluye el servicio de metadatos (169.254/16) ni nombres. */
+function redLocal(host: string): boolean {
+  const h = host.replace(/^\[|\]$/g, "").toLowerCase();
+  if (h === "localhost" || h === "::1" || /^127(\.\d{1,3}){3}$/.test(h)) return true;
+  return /^(10(\.\d{1,3}){3}|192\.168(\.\d{1,3}){2}|172\.(1[6-9]|2\d|3[01])(\.\d{1,3}){2})$/.test(h);
+}
+
+/**
+ * Lee POS_PERMITIR_RED_LOCAL (solo "1" lo activa). Es una opción de desarrollo: permite que el aviso al POS vaya a loopback o a la red privada,
+ * con http o https. Con NODE_ENV=production se ignora y se devuelve el aviso para escribirlo al arrancar.
+ */
+export function redLocalDeEntorno(env: Record<string, string | undefined>): { permitida: boolean; aviso: string | null } {
+  if (env.POS_PERMITIR_RED_LOCAL !== "1") return { permitida: false, aviso: null };
+  if (env.NODE_ENV === "production") return { permitida: false, aviso: "POS_PERMITIR_RED_LOCAL se ignora con NODE_ENV=production: el aviso al POS sigue rechazando direcciones internas." };
+  return { permitida: true, aviso: "POS_PERMITIR_RED_LOCAL=1: el aviso al POS acepta receptores en loopback y red privada. Solo para desarrollo; no lo uses en producción." };
+}
+
+/** URL https (o http solo a la red local cuando `permitirHttpLocal`, para pruebas). Sin permitirHttpLocal tampoco se aceptan IP internas. Null si no vale. */
 export function urlWebhookValida(v: string, permitirHttpLocal = false): URL | null {
   try {
     const u = new URL(v);
-    const local = u.hostname === "127.0.0.1" || u.hostname === "localhost";
+    const local = redLocal(u.hostname);
     if (u.username || u.password) return null; // credenciales en la URL terminan en logs
     if (permitirHttpLocal && (u.protocol === "https:" || (u.protocol === "http:" && local))) return u;
     if (u.protocol === "https:" && !esInterna(u.hostname)) return u;

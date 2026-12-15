@@ -14,7 +14,7 @@ import { abrirDb } from "../db.ts";
 import { crearApp, type OpcionesApp } from "../pruebas-comensal.ts";
 import { cifrar, descifrar, ErrorCifrado, leerLlaveMaestra } from "../seguridad/cifrado.ts";
 import { firmarMensaje, generarParDeLlaves, huella, mensajeEntrada } from "../seguridad/firmas.ts";
-import { enviarEvento } from "./webhook.ts";
+import { enviarEvento, redLocalDeEntorno, urlWebhookValida } from "./webhook.ts";
 
 const RT = "token-restaurante";
 const PT = "token-mesero";
@@ -496,4 +496,24 @@ test("TLS: un POS que solo habla TLS 1.2 se rechaza (mínimo 1.3) y el error se 
   } finally {
     await new Promise<void>((ok) => srv.close(() => ok()));
   }
+});
+
+test("POS_PERMITIR_RED_LOCAL: solo con =1 y fuera de producción; en producción se ignora con aviso", () => {
+  assert.deepEqual(redLocalDeEntorno({}), { permitida: false, aviso: null });
+  assert.deepEqual(redLocalDeEntorno({ POS_PERMITIR_RED_LOCAL: "true" }), { permitida: false, aviso: null });
+  const dev = redLocalDeEntorno({ POS_PERMITIR_RED_LOCAL: "1" });
+  assert.equal(dev.permitida, true);
+  assert.match(dev.aviso!, /Solo para desarrollo/);
+  const prod = redLocalDeEntorno({ POS_PERMITIR_RED_LOCAL: "1", NODE_ENV: "production" });
+  assert.equal(prod.permitida, false);
+  assert.match(prod.aviso!, /se ignora con NODE_ENV=production/);
+});
+
+test("urlWebhookValida: con red local acepta http a loopback y a IP privadas, nunca a la red de metadatos ni a nombres internos", () => {
+  for (const u of ["http://127.0.0.1:9/a", "http://localhost:9/a", "http://192.168.1.20/a", "http://10.0.0.5/a", "http://172.20.1.1/a"]) {
+    assert.equal(urlWebhookValida(u), null, `sin red local: ${u}`);
+    assert.ok(urlWebhookValida(u, true), `con red local: ${u}`);
+  }
+  const enlaceLocal = `http://${["169", "254", "0", "1"].join(".")}/a`; // 169.254/16: link-local y metadatos de la nube
+  for (const u of [enlaceLocal, "http://172.32.0.1/a", "http://pos.internal/a", "http://pos.example.com/a"]) assert.equal(urlWebhookValida(u, true), null, u);
 });

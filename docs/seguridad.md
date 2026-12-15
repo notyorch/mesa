@@ -30,6 +30,7 @@ Activos: dinero de los cobros (los montos salen del servidor, nunca del navegado
 
 - **Favicon** (`src/marca/favicon.ts`): solo https al 443, resuelve el nombre y rechaza si alguna dirección es interna, conecta a la IP ya validada (sin DNS rebinding), revisa cada redirección. Sin cambios.
 - **Aviso al POS** (`src/restaurante/webhook.ts`), corregido en esta auditoría: antes solo se bloqueaban IP literales internas y un nombre que resolviera a una IP interna pasaba. Ahora la URL se valida al guardarla (IP literal con la misma lista del favicon, nombres `localhost`, `.internal`, `.local`) y la conexión resuelve el nombre, rechaza si **alguna** dirección es interna (incluido el servicio de metadatos de la nube, link-local) y usa la dirección validada. No se siguen redirecciones y la respuesta no se lee ni se devuelve. Recomendado además: en el grupo de seguridad del servidor, salida solo a 443 y, si usas EC2, IMDSv2 con `HttpPutResponseHopLimit=1` (así un contenedor no alcanza los metadatos).
+- **Excepción de desarrollo** `POS_PERMITIR_RED_LOCAL=1`: apaga las reglas anteriores solo para receptores en loopback o red privada (10/8, 172.16/12, 192.168/16), para poder probar el aviso `mesa.pos.v1` contra un receptor local. El servidor la ignora si `NODE_ENV=production` y escribe un aviso al arrancar (`redLocalDeEntorno` en `src/restaurante/webhook.ts`, con prueba en `pos.test.ts`). En la lista de verificación de despliegue: no definirla.
 - La conexión a Pey va a `PEY_BASE_URL` (variable de entorno, no del usuario).
 
 ## 4. Cabeceras, CORS y navegador
@@ -69,6 +70,7 @@ Todas las respuestas llevan (`src/seguridad/cabeceras.ts`): `Content-Security-Po
 - [ ] `PEY_API_KEY`, `PEY_WEBHOOK_SECRET` (el servidor avisa si faltan), `PEY_MODO=real` (o vacío).
 - [ ] `MESA_LLAVE_MAESTRA` generada con `npm run configurar` y respaldada aparte de la base.
 - [ ] `MESA_URL_PUBLICA=https://mesa.ichkin.com` si usas enlace de pago.
+- [ ] `POS_PERMITIR_RED_LOCAL` sin definir (solo desarrollo).
 - [ ] `TRUST_PROXY=1` (ya lo fija `docker-compose.yml`); `SEMBRAR_PRUEBA=0`.
 - [ ] El `.env` con permisos `600` y fuera del contexto de build (`.dockerignore` ya lo excluye).
 

@@ -144,6 +144,7 @@ Migración **6** (aditiva): crea `menu` y agrega `articulos.menu_id` (nullable).
 | `POS_WEBHOOK_URL` | Opcional, respaldo si el panel no guardó nada. URL https que recibe `mesa.cerrada` |
 | `POS_WEBHOOK_SECRETO` | Opcional, respaldo. Secreto del HMAC de compatibilidad; sin él el respaldo queda apagado |
 | `POS_WEBHOOK_API_KEY` | Opcional, respaldo. API key del POS para `Authorization: Bearer` |
+| `POS_PERMITIR_RED_LOCAL` | Solo desarrollo. Con `1`, el aviso al POS acepta receptores en `localhost`, loopback (127.x) y red privada (10/8, 172.16/12, 192.168/16), con http o https, para probar contra un receptor propio. Nunca abre el servicio de metadatos (169.254/16). Con `NODE_ENV=production` se ignora y el arranque lo avisa |
 | `ODOO_URL`, `ODOO_DB`, `ODOO_USUARIO`, `ODOO_CLAVE`, `MESA_URL` | Solo para `npm run importar:odoo` |
 
 ## 9. Qué no hay
