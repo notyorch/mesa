@@ -54,6 +54,9 @@ export function contraste(a: Rgb, b: Rgb): number {
   return (x + 0.05) / (y + 0.05);
 }
 
+/** Color `a` con opacidad `alfa` (0-1) puesto sobre `b`: lo que se ve de un widget translúcido sobre su fondo. */
+export const mezclar = (a: Rgb, b: Rgb, alfa: number): Rgb => ({ r: a.r * alfa + b.r * (1 - alfa), g: a.g * alfa + b.g * (1 - alfa), b: a.b * alfa + b.b * (1 - alfa), a: 1 });
+
 /** Sombra dura de la marca (`3px 3px 0 <color>`): lo único que no es un color pero lleva uno. */
 export function esSombraDura(v: unknown): v is string {
   const m = typeof v === "string" ? /^(\d{1,2})px (\d{1,2})px 0 (.+)$/.exec(v) : null;

@@ -4,6 +4,7 @@
 import {
   ES_CODI, MONEDAS, NOMBRES_MEDIO, NOMBRES_MONEDA, anchosDesglose, barrasPorDia, cifra, diaCorto, duracion, huellaCorta, pesos, porcentaje, rangoPreset, textoPrecio, textoTendencia, validarPrecio,
 } from "./vista.js";
+import { vistaPersonalizacion } from "./personalizacion.js";
 
 const Mesa = window.Mesa;
 const raiz = document.getElementById("raiz");
@@ -140,9 +141,23 @@ function pantallaAcceso(mensaje) {
 
 // ---------- estructura ----------
 
-const PESTANAS = [["adopcion", "Adopción"], ["platillos", "Platillos"], ["menu", "Menú"], ["conexiones", "Conexiones"]];
+const PESTANAS = [["adopcion", "Adopción"], ["platillos", "Platillos"], ["menu", "Menú"], ["conexiones", "Conexiones"], ["personalizacion", "Personalización"]];
 let pestana = "adopcion";
 let preset = "7";
+
+/** Encabezado con la marca publicada (nombre y logo del restaurante); sin marca propia, el logo de Mesa. */
+const cabeceraMarca = h("div", { class: "panel__logo" }, logo("blanco"), logo("negro"));
+async function pintarMarca() {
+  try {
+    const m = await (await fetch("/marca.json", { cache: "no-store" })).json();
+    document.querySelector('link[href^="/marca.css"]')?.setAttribute("href", `/marca.css?v=${Date.now()}`);
+    document.title = `${m.nombre} · Panel del restaurante`;
+    if (!m.logo && m.nombre === "Mesa") return cabeceraMarca.replaceChildren(logo("blanco"), logo("negro"));
+    cabeceraMarca.replaceChildren(h("div", { class: "m-marca" }, m.logo ? h("img", { class: "m-marca__logo", src: m.logo, alt: "", height: "32" }) : null, h("span", { class: "m-marca__nombre" }, m.nombre)));
+  } catch {
+    // Sin conexión con /marca.json: se queda el logo de Mesa.
+  }
+}
 
 function principal() {
   const cuerpo = h("div", { class: "rest__cuerpo" });
@@ -153,7 +168,7 @@ function principal() {
   async function mostrar() {
     cuerpo.replaceChildren(h("p", { class: "m-ayuda" }, "Cargando…"));
     try {
-      const vista = await { adopcion: vistaAdopcion, platillos: vistaPlatillos, menu: vistaMenu, conexiones: vistaConexiones }[pestana]();
+      const vista = await { adopcion: vistaAdopcion, platillos: vistaPlatillos, menu: vistaMenu, conexiones: vistaConexiones, personalizacion: () => vistaPersonalizacion({ h, boton, campo, api, aviso, falla, ocupado, icono, Mesa, alPublicar: pintarMarca }) }[pestana]();
       cuerpo.replaceChildren(vista);
     } catch (e) {
       cuerpo.replaceChildren(h("p", { class: "m-ayuda m-ayuda--error", role: "alert" }, e.message));
@@ -162,10 +177,11 @@ function principal() {
   }
   pintarNav();
   raiz.replaceChildren(
-    h("header", { class: "panel__barra" }, h("div", { class: "panel__logo" }, logo("blanco"), logo("negro")), h("h1", { class: "mesero-titulo" }, "Panel del restaurante"), h("span", { class: "m-mesa__meta" }, "Mesa · restaurante"), salir),
+    h("header", { class: "panel__barra" }, cabeceraMarca, h("h1", { class: "mesero-titulo" }, "Panel del restaurante"), h("span", { class: "m-mesa__meta" }, "Mesa · restaurante"), salir),
     h("div", { class: "rest" }, nav, cuerpo),
   );
   mostrar();
+  pintarMarca();
 }
 
 function selectorRango(alCambiar) {

@@ -1,7 +1,7 @@
 // CSS, JSON, logo, fuentes y muestras de la marca, y el relleno de los HTML de las apps.
 
 import type { FastifyInstance } from "fastify";
-import { fuenteDelCatalogo, paletasBase, resolverToken, type Fuente, type Marca, type Tema } from "./marca.ts";
+import { ALFA_FONDO, fuenteDelCatalogo, paletasBase, resolverToken, type Forma, type Fuente, type Marca, type Tema } from "./marca.ts";
 import { contraste } from "./color.ts";
 import { COMBINACIONES, FAMILIAS } from "./fuentes.ts";
 
@@ -25,6 +25,45 @@ const CSS_ESTRUCTURA = `.m-marca { display: flex; align-items: center; gap: var(
 .panel__logo .m-marca__nombre { font-size: 20px; line-height: 24px; }
 `;
 
+/** Radios por forma (de `--radio-*` en diseno/tokens.css). `redondeada` es lo de hoy y no escribe nada. */
+const RADIOS: Record<Forma, [string, string, string, string] | null> = {
+  recta: ["0", "0", "0", "0"],
+  suave: ["4px", "8px", "12px", "10px"],
+  redondeada: null,
+  amplia: ["16px", "24px", "32px", "999px"],
+};
+
+/** Widgets con fondo de superficie. Las exclusiones van en :where() para no subir la especificidad (el :active y los estados elegidos siguen mandando). */
+const WIDGETS = [
+  ".m-resumen", ".m-mesa", ".m-fila", ".m-campo__caja", ".tarjeta", ".cuenta", ".cifra", ".grafica", ".recibo__hoja",
+  '.m-boton--secundario:where(:not(:disabled):not([aria-disabled="true"]))',
+  '.m-chip:where(:not([aria-pressed="true"]):not([aria-checked="true"]):not(:disabled))',
+  '.m-platillo:where(:not([aria-pressed="true"]):not(.m-platillo--todos))',
+].join(",\n");
+
+/**
+ * Fondo de los widgets. Sólido es lo de hoy. Translúcido y cristal usan `color-mix` (sin él, el widget se queda sólido, que es AA).
+ * Cristal añade `backdrop-filter` solo donde existe (si no, se queda translúcido) y un brillo suave; con `prefers-reduced-transparency: reduce` vuelve a sólido.
+ * El contraste de cada estilo se calcula en `listarContrastes` con la misma opacidad.
+ */
+function cssFondo(fondo: Marca["fondo"]): string[] {
+  const mezcla = (alfa: number) => `color-mix(in srgb, var(--superficie) ${Math.round(alfa * 100)}%, transparent)`;
+  if (fondo === "solido") return [];
+  if (fondo === "contorno") return [`${WIDGETS} { background: transparent; box-shadow: none; }`];
+  const sup = "@supports (background: color-mix(in srgb, red 50%, transparent))";
+  const reglas = [`${sup} { ${WIDGETS} { background: ${mezcla(ALFA_FONDO[fondo])}; } }`];
+  if (fondo === "cristal") {
+    reglas.push(`${sup} { ${WIDGETS} { background-image: linear-gradient(160deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 45%); border-color: color-mix(in srgb, var(--linea-control) 35%, transparent); } }`);
+    reglas.push(`@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { ${WIDGETS} { -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4); } }`);
+  }
+  if (fondo === "cristal") {
+    // Dos manchas de color detrás de los widgets, para que el desenfoque tenga algo que difuminar.
+    reglas.push(`${sup} { body { background-image: radial-gradient(60rem 40rem at 8% -10%, color-mix(in srgb, var(--primario) 14%, transparent), transparent 65%), radial-gradient(50rem 36rem at 100% 12%, color-mix(in srgb, var(--rosa) 10%, transparent), transparent 65%); background-attachment: fixed; } }`);
+  }
+  reglas.push(`@media (prefers-reduced-transparency: reduce) { ${WIDGETS} { background: var(--superficie); background-image: none; border-color: var(--linea-control); -webkit-backdrop-filter: none; backdrop-filter: none; }${fondo === "cristal" ? " body { background-image: none; }" : ""} }`);
+  return reglas;
+}
+
 /** Genera `/marca.css`: variables de color por tema, familias y @font-face (solo de las fuentes elegidas). Con la marca por omisión solo trae la estructura. */
 export function cssDeMarca(m: Marca): string {
   const partes: string[] = [];
@@ -41,6 +80,9 @@ export function cssDeMarca(m: Marca): string {
     if (vars.length) partes.push(`${sel[tema]} { ${vars.join(" ")} }`);
   }
   partes.push(...cssLogoDelPie(m));
+  const r = RADIOS[m.forma];
+  if (r) partes.push(`:root { --radio-s: ${r[0]}; --radio-m: ${r[1]}; --radio-l: ${r[2]}; --radio-pildora: ${r[3]}; }`);
+  partes.push(...cssFondo(m.fondo));
   return `/* Marca de ${escCss(m.nombre)}: se carga después de diseno/tokens.css, bundle.css y diseno/marca.css. */\n${partes.join("\n")}${partes.length ? "\n" : ""}${CSS_ESTRUCTURA}`;
 }
 
@@ -82,11 +124,17 @@ export function rellenarHtml(html: string, m: Marca): string {
     .replaceAll("<!--marca:cabecera-->", cabeceraHtml(m));
 }
 
-export function rutasMarca(app: FastifyInstance, m: Marca) {
-  const css = cssDeMarca(m);
-  app.get("/marca.css", async (_req, res) => res.type("text/css; charset=utf-8").header("Cache-Control", "no-cache").send(css));
-  app.get("/marca.json", async (_req, res) => res.header("Cache-Control", "no-cache").send({ nombre: m.nombre, logo: urlLogo(m), mostrarFuncionaConMesa: m.mostrarFuncionaConMesa }));
+/** La marca en uso. `actual` se reemplaza al publicar desde Personalización, sin reiniciar el servidor. */
+export type MarcaViva = { actual: Marca };
+
+export function rutasMarca(app: FastifyInstance, viva: MarcaViva) {
+  // El CSS y la página de muestras se recalculan solo cuando cambia el objeto de la marca.
+  let de: Marca | null = null, css = "", muestras = "";
+  const poner = () => { if (de !== viva.actual) { de = viva.actual; css = cssDeMarca(de); muestras = muestrasHtml(de, catalogo); } };
+  app.get("/marca.css", async (_req, res) => { poner(); return res.type("text/css; charset=utf-8").header("Cache-Control", "no-cache").send(css); });
+  app.get("/marca.json", async (_req, res) => { const m = viva.actual; return res.header("Cache-Control", "no-cache").send({ nombre: m.nombre, logo: urlLogo(m), mostrarFuncionaConMesa: m.mostrarFuncionaConMesa }); });
   app.get("/marca/logo", async (_req, res) => {
+    const m = viva.actual;
     if (!m.logo) return res.code(404).send({ error: "No hay logo.", codigo: "no_encontrado" });
     // Se sirve solo como imagen: el CSP impide scripts y recursos aunque el SVG los trajera.
     return res.type(m.logo.tipo === "svg" ? "image/svg+xml" : "image/png")
@@ -98,14 +146,16 @@ export function rutasMarca(app: FastifyInstance, m: Marca) {
   const catalogo: Fuente[] = [];
   for (const familia of Object.keys(FAMILIAS)) { try { catalogo.push(fuenteDelCatalogo(familia)); } catch { /* falta el archivo: no sale en muestras */ } }
   const fuentes = new Map<string, Buffer>();
-  for (const f of [m.tipografia.titulos, m.tipografia.texto, ...catalogo]) for (const a of f?.archivos ?? []) fuentes.set(a.id, a.datos);
+  for (const f of catalogo) for (const a of f.archivos) fuentes.set(a.id, a.datos);
   app.get<{ Params: { id: string } }>("/marca/fuentes/:id", async (req, res) => {
-    const d = fuentes.get(req.params.id);
+    const m = viva.actual;
+    let d = fuentes.get(req.params.id);
+    // Fuentes propias de un archivo de marca (MESA_MARCA): no están en el catálogo.
+    if (!d) for (const f of [m.tipografia.titulos, m.tipografia.texto]) for (const a of f?.archivos ?? []) if (a.id === req.params.id) d = a.datos;
     if (!d) return res.code(404).send({ error: "No encontramos esto.", codigo: "no_encontrado" });
     return res.type("font/woff2").header("X-Content-Type-Options", "nosniff").header("Cache-Control", "public, max-age=86400").send(d);
   });
-  const muestras = muestrasHtml(m, catalogo);
-  app.get("/marca/muestras", async (_req, res) => res.type("text/html; charset=utf-8").header("Cache-Control", "no-cache").send(muestras));
+  app.get("/marca/muestras", async (_req, res) => { poner(); return res.type("text/html; charset=utf-8").header("Cache-Control", "no-cache").send(muestras); });
 }
 
 /** Página para elegir combinación: cada una con un título, un monto y un botón, en los colores de la marca. */

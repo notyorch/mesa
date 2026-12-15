@@ -526,11 +526,11 @@ test("migración v1 → v7 conserva los datos y agrega las columnas", async () =
     const ruta = join(dir, "v1.db");
     const nueva = abrirDb(ruta);
     // Simula una base v1: quita las columnas nuevas y baja la versión.
-    nueva.exec("ALTER TABLE articulos DROP COLUMN menu_id; DROP TABLE menu; DROP TABLE pos_config; DROP TABLE llaves_mesa; DROP TABLE alertas_pago; ALTER TABLE cobros DROP COLUMN reembolsado_en; ALTER TABLE cobros DROP COLUMN medio; ALTER TABLE cobros DROP COLUMN codi_id; ALTER TABLE cobros DROP COLUMN celular_final; ALTER TABLE cobros DROP COLUMN comision_centavos; ALTER TABLE cobros DROP COLUMN rastreo; ALTER TABLE cobros DROP COLUMN banco_pagador; ALTER TABLE cobros DROP COLUMN pey_transaccion_id; ALTER TABLE cobros DROP COLUMN metodo_pago; ALTER TABLE cobros DROP COLUMN pagado_pey_en; ALTER TABLE comensales DROP COLUMN propina_fija_centavos; PRAGMA user_version = 1;");
+    nueva.exec("ALTER TABLE articulos DROP COLUMN menu_id; DROP TABLE menu; DROP TABLE pos_config; DROP TABLE llaves_mesa; DROP TABLE marca_guardada; DROP TABLE alertas_pago; ALTER TABLE cobros DROP COLUMN reembolsado_en; ALTER TABLE cobros DROP COLUMN medio; ALTER TABLE cobros DROP COLUMN codi_id; ALTER TABLE cobros DROP COLUMN celular_final; ALTER TABLE cobros DROP COLUMN comision_centavos; ALTER TABLE cobros DROP COLUMN rastreo; ALTER TABLE cobros DROP COLUMN banco_pagador; ALTER TABLE cobros DROP COLUMN pey_transaccion_id; ALTER TABLE cobros DROP COLUMN metodo_pago; ALTER TABLE cobros DROP COLUMN pagado_pey_en; ALTER TABLE comensales DROP COLUMN propina_fija_centavos; PRAGMA user_version = 1;");
     nueva.prepare("INSERT INTO mesas (id, nombre, estado, creada_en) VALUES ('m1','Vieja','abierta','2026-12-01T00:00:00.000Z')").run();
     nueva.close();
     const db = abrirDb(ruta);
-    assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 9);
+    assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 10);
     assert.doesNotThrow(() => db.prepare("SELECT rastreo, banco_pagador, pey_transaccion_id, metodo_pago, pagado_pey_en FROM cobros").all());
     assert.doesNotThrow(() => db.prepare("SELECT medio, codi_id, celular_final, comision_centavos FROM cobros").all());
     assert.doesNotThrow(() => db.prepare("SELECT 1 FROM alertas_pago").all());

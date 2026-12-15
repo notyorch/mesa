@@ -7,7 +7,7 @@ import { readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { COMBINACIONES, FAMILIAS } from "./fuentes.ts";
-import { contraste, esColorValido, esValorDeToken, leerColor, type Rgb } from "./color.ts";
+import { contraste, esValorDeToken, leerColor, mezclar, type Rgb } from "./color.ts";
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -22,6 +22,15 @@ export type ArchivoFuente = { peso: string; datos: Buffer; id: string };
 export type Fuente = { familia: string; archivos: ArchivoFuente[]; respaldo: "serif" | "sans-serif" };
 export type Logo = { tipo: "svg" | "png"; datos: Buffer; hash: string };
 
+/** Esquinas de tarjetas, botones y campos (de `--radio-s/m/l/pildora`); `redondeada` es como hoy. */
+export const FORMAS = ["recta", "suave", "redondeada", "amplia"] as const;
+export type Forma = (typeof FORMAS)[number];
+/** Fondo de los widgets: sólido (como hoy), translúcido, desenfoque ("liquid glass") o solo contorno. */
+export const FONDOS = ["solido", "translucido", "cristal", "contorno"] as const;
+export type Fondo = (typeof FONDOS)[number];
+/** Opacidad de la superficie de un widget por estilo; el contraste se calcula con ella sobre `--fondo`. */
+export const ALFA_FONDO: Record<Fondo, number> = { solido: 1, translucido: 0.72, cristal: 0.55, contorno: 0 };
+
 export type Marca = {
   nombre: string;
   mostrarFuncionaConMesa: boolean;
@@ -30,6 +39,8 @@ export type Marca = {
   /** `combinacion` es la clave elegida de `COMBINACIONES`, si hubo. */
   tipografia: { combinacion?: string; titulos?: Fuente; texto?: Fuente };
   logo: Logo | null;
+  forma: Forma;
+  fondo: Fondo;
   /** Qué se cargó: ruta del archivo o "por omisión". */
   origen: string;
   advertencias: string[];
@@ -62,7 +73,7 @@ const esObjeto = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 
 /** Marca de Mesa tal cual hoy: nada que sobrescribir. */
 export function marcaPorOmision(advertencias: string[] = [], origen = "por omisión"): Marca {
-  return { nombre: "Mesa", mostrarFuncionaConMesa: true, colores: { dia: {}, noche: {} }, tipografia: {}, logo: null, origen, advertencias };
+  return { nombre: "Mesa", mostrarFuncionaConMesa: true, colores: { dia: {}, noche: {} }, tipografia: {}, logo: null, forma: "redondeada", fondo: "solido", origen, advertencias };
 }
 
 /** Nombres que sugerirían un producto oficial de Pey o Banxico (AGENTS.md §2.3). */
@@ -99,6 +110,23 @@ export function motivoSvgInseguro(texto: string): string | null {
   ];
   for (const [re, motivo] of reglas) if (re.test(texto)) return motivo;
   return null;
+}
+
+const FIRMA_PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+/**
+ * Logo a partir de bytes (subida o descarga): el tipo se decide por la FIRMA del PNG o por el contenido del SVG, nunca por la extensión.
+ * Lanza con un mensaje en español si pesa más de 200 KB, no es PNG ni SVG, o el SVG trae algo activo.
+ */
+export function logoDeBytes(datos: Buffer): Logo {
+  if (datos.length === 0) throw new Error("logo: el archivo está vacío");
+  if (datos.length > MAX_LOGO_BYTES) throw new Error(`logo: pesa ${Math.ceil(datos.length / 1024)} KB y el máximo es ${Math.floor(MAX_LOGO_BYTES / 1024)} KB`);
+  if (datos.subarray(0, 8).equals(FIRMA_PNG)) return { tipo: "png", datos, hash: hash(datos) };
+  const t = datos.toString("utf8").replace(/^\uFEFF/, "");
+  if (t.includes("\0") || !/<svg[\s>]/i.test(t)) throw new Error("logo: solo se aceptan imágenes PNG o SVG de verdad");
+  const mal = motivoSvgInseguro(t);
+  if (mal) throw new Error(`logo: el SVG se rechazó porque ${mal}`);
+  return { tipo: "svg", datos, hash: hash(datos) };
 }
 
 function leerLogo(dir: string, valor: unknown): Logo {
@@ -198,20 +226,41 @@ const PARES: [string, string][] = [
   ["pendiente", "pendiente-fondo"], ["pagado", "pagado-fondo"], ["faltante", "faltante-fondo"], ["cancelado", "cancelado-fondo"], ["error", "error-fondo"],
 ];
 
-/** Pares texto/fondo que no llegan a 4.5:1 (WCAG AA, texto normal) con la marca aplicada. */
-export function revisarContraste(colores: Record<Tema, Paleta>): string[] {
+export type Contraste = { tema: Tema; texto: string; fondo: string; razon: number; ok: boolean };
+
+/**
+ * Contraste WCAG de cada par texto/fondo en los dos temas. Con un fondo de widget translúcido, de cristal o de solo contorno,
+ * `superficie` y `superficie-hundida` se evalúan como se ven: mezclados con `--fondo` (o, sin fondo, iguales a él).
+ * Con el desenfoque se supone que lo que queda detrás es el `--fondo` liso, que es lo que hay en las apps.
+ */
+export function listarContrastes(colores: Record<Tema, Paleta>, fondo: Fondo = "solido"): Contraste[] {
   const base = paletasBase();
-  const avisos: string[] = [];
+  const salida: Contraste[] = [];
   for (const tema of ["dia", "noche"] as Tema[]) {
     const p = { ...base[tema], ...colores[tema] };
+    let detras = resolverToken(p, "fondo");
+    // Con cristal el CSS pone dos manchas de color (primario 14 % y rosa 10 %) detrás de los widgets; se evalúa con ambas encima.
+    const prim = resolverToken(p, "primario"), rosa = resolverToken(p, "rosa");
+    if (fondo === "cristal" && detras && prim && rosa) detras = mezclar(rosa, mezclar(prim, detras, 0.14), 0.1);
+    const color = (t: string): Rgb | null => {
+      const c = resolverToken(p, t);
+      if (c && detras && (t === "superficie" || t === "superficie-hundida") && fondo !== "solido") return mezclar(c, detras, ALFA_FONDO[fondo]);
+      return c;
+    };
     for (const [a, b] of PARES) {
-      const ca = resolverToken(p, a), cb = resolverToken(p, b);
+      const ca = color(a), cb = color(b);
       if (!ca || !cb || ca.a < 1 || cb.a < 1) continue;
-      const r = contraste(ca, cb);
-      if (r < 4.5) avisos.push(`Contraste bajo en tema ${tema}: --${a} sobre --${b} da ${r.toFixed(2)}:1 y WCAG AA pide 4.5:1.`);
+      const razon = contraste(ca, cb);
+      salida.push({ tema, texto: a, fondo: b, razon, ok: razon >= 4.5 });
     }
   }
-  return avisos;
+  return salida;
+}
+
+/** Pares texto/fondo que no llegan a 4.5:1 (WCAG AA, texto normal) con la marca aplicada. */
+export function revisarContraste(colores: Record<Tema, Paleta>, fondo: Fondo = "solido"): string[] {
+  return listarContrastes(colores, fondo).filter((c) => !c.ok)
+    .map((c) => `Contraste bajo en tema ${c.tema}: --${c.texto} sobre --${c.fondo} da ${c.razon.toFixed(2)}:1 y WCAG AA pide 4.5:1.`);
 }
 
 /** Valida el contenido de un archivo de marca. `dir` es la carpeta de la que salen logo y fuentes. */
@@ -219,7 +268,7 @@ export function construirMarca(crudo: unknown, dir: string, origen: string): Mar
   const m = marcaPorOmision([], origen);
   const avisos = m.advertencias;
   if (!esObjeto(crudo)) { avisos.push("La marca debe ser un objeto JSON; se usó la marca por omisión."); return m; }
-  const conocidos = ["nombre", "mostrarFuncionaConMesa", "colores", "tipografia", "logo", "$comentario"];
+  const conocidos = ["nombre", "mostrarFuncionaConMesa", "colores", "tipografia", "logo", "forma", "fondo", "$comentario"];
   for (const k of Object.keys(crudo)) if (!conocidos.includes(k)) avisos.push(`${k}: campo desconocido; se ignoró`);
 
   if (crudo.nombre !== undefined) {
@@ -234,6 +283,14 @@ export function construirMarca(crudo: unknown, dir: string, origen: string): Mar
     else avisos.push("mostrarFuncionaConMesa: debe ser true o false; se usó true");
   }
   m.colores = leerColores(crudo.colores, avisos);
+  if (crudo.forma !== undefined) {
+    if ((FORMAS as readonly unknown[]).includes(crudo.forma)) m.forma = crudo.forma as Forma;
+    else avisos.push(`forma: usa una de ${FORMAS.join(", ")}; se usó "redondeada"`);
+  }
+  if (crudo.fondo !== undefined) {
+    if ((FONDOS as readonly unknown[]).includes(crudo.fondo)) m.fondo = crudo.fondo as Fondo;
+    else avisos.push(`fondo: usa uno de ${FONDOS.join(", ")}; se usó "solido"`);
+  }
 
   if (crudo.tipografia !== undefined) {
     const t = crudo.tipografia;
@@ -267,7 +324,7 @@ export function construirMarca(crudo: unknown, dir: string, origen: string): Mar
   if (crudo.logo !== undefined && crudo.logo !== null) {
     try { m.logo = leerLogo(dir, crudo.logo); } catch (e) { avisos.push(`${(e as Error).message}; se muestra el nombre sin logo`); }
   }
-  avisos.push(...revisarContraste(m.colores));
+  avisos.push(...revisarContraste(m.colores, m.fondo));
   return m;
 }
 

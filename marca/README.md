@@ -91,3 +91,31 @@ Abre `http://127.0.0.1:3070/m/demo` (comensal), `http://127.0.0.1:3070/panel` (t
 | `GET /marca/muestras` | Página para elegir combinación |
 
 Los valores se validan contra listas cerradas y, además, se filtran al escribir el CSS (no pasan `;` `{` `}` `<` `"`), así que un valor como `red}</style>` no puede romper la hoja.
+
+## Personalización desde el panel (`/restaurante`, menú "Personalización")
+
+Además del archivo, la marca se puede editar en el panel del restaurante: temas listos (Mesa, La Cigarra Zurda, Tulum, Medianoche, Tinta, Cristal), nombre, logo (archivo o favicon de tu página), colores de Día y Noche con aviso de contraste AA en vivo, una de las 8 combinaciones de letra, forma y fondo de los widgets, y una vista previa en vivo de la pantalla de pago. **Guardar y publicar** aplica la marca a toda la app sin reiniciar. Lo publicado vive en la base (tabla `marca_guardada`, migración v10) y **manda sobre `MESA_MARCA` y `marca.json`**, que quedan como respaldo inicial. Se guarda la versión anterior para **Deshacer última publicación**. `marca.json` acepta también `"forma"` y `"fondo"`.
+
+| Campo | Valores |
+|---|---|
+| `forma` | `recta` (esquinas 0), `suave` (4/8/12), `redondeada` (como hoy), `amplia` (16/24/32); se aplica con `--radio-s/m/l/pildora` |
+| `fondo` | `solido` (como hoy), `translucido` (superficie al 72 %), `cristal` (55 % + `backdrop-filter: blur(14px)` + brillo; sin soporte cae a translúcido; con `prefers-reduced-transparency: reduce`, a sólido), `contorno` (sin fondo) |
+
+El contraste se calcula con la superficie mezclada con el fondo de pantalla según el estilo. Los 6 presets cumplen 4.5:1 en Día y Noche con los cuatro fondos (lo comprueba una prueba; `node scripts/revisar-presets.ts` lo imprime).
+
+### API (con `RESTAURANTE_TOKEN`)
+
+| Ruta | Qué hace |
+|---|---|
+| `GET /api/restaurante/marca` | Marca en uso, presets (con su contraste), combinaciones, paleta base y si se puede deshacer |
+| `PUT /api/restaurante/marca` | Valida y publica `{ preset, nombre, combinacion, forma, fondo, colores: { dia, noche }, logo? }`. `logo` ausente conserva el actual, `null` lo quita, `{ datos: <base64> }` lo cambia. Un contraste bajo no bloquea: vuelve en `avisos` |
+| `POST /api/restaurante/marca/vista-previa` | Mismo cuerpo; devuelve `{ css, contrastes, avisos }` sin guardar nada |
+| `POST /api/restaurante/marca/logo` | `{ datos: <base64> }`: valida un PNG (por su firma de bytes, no por la extensión) o SVG (con las reglas de saneo de arriba), máx. 200 KB |
+| `POST /api/restaurante/marca/logo-desde-sitio` | `{ url }`: busca el favicon de la página (ver abajo). 10 intentos por minuto |
+| `POST /api/restaurante/marca/deshacer` | Vuelve a la versión anterior (o al respaldo si no hay) |
+
+### Cómo se protege la descarga del favicon (SSRF)
+
+`src/marca/favicon.ts`: solo `https:`, sin usuario ni contraseña y solo el puerto 443. El nombre se resuelve en el servidor y se rechaza todo el nombre si **alguna** de sus direcciones es privada, de loopback, link-local, de metadatos de la nube (169.254.x.x), CGNAT/Tailscale (100.64.0.0/10), multicast, reservada o IPv6 equivalente (incluye IPv4 dentro de IPv6, NAT64 y 6to4). La conexión se hace a esa IP ya validada (`lookup` fijo, sin segunda resolución). Cada una de las hasta 3 redirecciones repite todo. Tiempo límite de 5 s por petición, HTML de máx. 1 MB, imagen de máx. 200 KB, sin compresión y el icono debe llegar como `image/*`. Al panel nunca vuelve el contenido de la página ni el texto de un error de red: solo mensajes fijos. Los `.ico` se convierten solo si traen un PNG dentro; uno de mapa de bits antiguo no se lee (sube el logo como archivo). Para las pruebas existe la opción `restaurante.favicon.permitirLocal`, que solo abre loopback y `http:` hacia servidores falsos; el servidor real nunca la usa.
+
+`node app/restaurante/capturas-personalizacion.mjs <carpeta>` toma el menú a 390, 768 y 1366 px y la vista previa con cada fondo en Día y Noche.

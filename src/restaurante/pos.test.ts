@@ -432,21 +432,21 @@ test("migración v7 → v8 sobre una copia de una base v7 con datos: no pierde n
     v7.exec("INSERT INTO articulos (id, mesa_id, nombre, monto_centavos, orden, menu_id) VALUES ('a1','m1','Sopa',5000,1,'p1')");
     v7.exec("INSERT INTO comensales (id, mesa_id, nombre, orden, creado_en) VALUES ('c1','m1','Ana',1,'2026-12-14T00:00:00Z')");
     v7.exec("INSERT INTO cobros (id, mesa_id, comensal_id, monto_centavos, consumo_centavos, propina_centavos, partes_json, estado, creado_en) VALUES ('k1','m1','c1',5500,5000,500,'[]','pagado','2026-12-14T00:00:00Z')");
-    v7.exec("DROP TABLE pos_config; DROP TABLE llaves_mesa; PRAGMA user_version = 7;"); // así era la base antes de v8
+    v7.exec("DROP TABLE pos_config; DROP TABLE llaves_mesa; DROP TABLE marca_guardada; PRAGMA user_version = 7;"); // así era la base antes de v8
     v7.close();
     const copia = join(dir, "copia.db");
     const o = new DatabaseSync(origen);
     o.exec(`VACUUM INTO '${copia}'`);
     o.close();
     const db = abrirDb(copia);
-    assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 9);
+    assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 10);
     assert.deepEqual({ ...(db.prepare("SELECT nombre, id_externo AS ext, moneda FROM menu").get() as object) }, { nombre: "Sopa", ext: "odoo-1", moneda: "MXN" });
     assert.deepEqual({ ...(db.prepare("SELECT monto_centavos AS m, menu_id AS menu FROM articulos").get() as object) }, { m: 5000, menu: "p1" });
     assert.equal((db.prepare("SELECT COUNT(*) AS n FROM cobros").get() as { n: number }).n, 1);
     assert.equal((db.prepare("SELECT COUNT(*) AS n FROM pos_config").get() as { n: number }).n, 0);
     assert.equal((db.prepare("SELECT COUNT(*) AS n FROM llaves_mesa").get() as { n: number }).n, 0);
     db.close();
-    assert.equal((abrirDb(copia).prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 9); // reabrir no migra otra vez
+    assert.equal((abrirDb(copia).prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 10); // reabrir no migra otra vez
     assert.equal((new DatabaseSync(origen).prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 7); // el original quedó igual
   } finally {
     rmSync(dir, { recursive: true, force: true });

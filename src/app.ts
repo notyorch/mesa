@@ -13,7 +13,9 @@ import { rutasRestaurante, type EstadoPey } from "./restaurante/rutas.ts";
 import { crearNotificadorPos, type ConfigWebhookPos, type DepsNotificador, type OpcionesEnvio } from "./restaurante/webhook.ts";
 import type { LlaveMaestra } from "./seguridad/cifrado.ts";
 import { cargarMarca, type Marca } from "./marca/marca.ts";
-import { rellenarHtml, rutasMarca } from "./marca/rutas.ts";
+import { rellenarHtml, rutasMarca, type MarcaViva } from "./marca/rutas.ts";
+import { marcaPublicada, rutasPersonalizacion } from "./marca/personalizacion.ts";
+import type { OpcionesFavicon } from "./marca/favicon.ts";
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), "..");
 const html = (ruta: string) => readFileSync(join(raiz, ruta), "utf8");
@@ -37,14 +39,17 @@ export type OpcionesApp = {
   /** Peticiones por minuto, por mesa + IP, para listo, desbloquear y cubrir (llaman a Pey). Por omisión 30. */
   limitePorMinuto?: number;
   /** Panel del restaurante (#36): `token` es RESTAURANTE_TOKEN (sin él, 503). `pey` solo lleva sí/no de los secretos. `webhookPos` activa el aviso saliente al cerrar mesas. */
-  restaurante?: { token?: string; pey?: EstadoPey; webhookPos?: ConfigWebhookPos; llaveMaestra?: LlaveMaestra | null; envio?: OpcionesEnvio };
+  restaurante?: { token?: string; pey?: EstadoPey; webhookPos?: ConfigWebhookPos; llaveMaestra?: LlaveMaestra | null; envio?: OpcionesEnvio;
+    /** Solo pruebas: permite que la descarga del favicon hable con un servidor falso local (ver marca/favicon.ts). */ favicon?: OpcionesFavicon };
   /** Rutas extra (p. ej. el webhook de Pey). Se registran encapsuladas, cada una con su propio parser. */
   extensiones?: ((app: FastifyInstance, servicio: Servicio) => void | Promise<void>)[];
 };
 
 export function crearApp(db: DatabaseSync, opciones: OpcionesApp = {}) {
   const app = Fastify({ logger: false });
-  const marca = opciones.marca ?? cargarMarca({});
+  const respaldo = opciones.marca ?? cargarMarca({});
+  // La marca publicada desde el panel (Personalización) manda sobre el archivo; el archivo (MESA_MARCA o marca.json) es el respaldo.
+  const viva: MarcaViva = { actual: marcaPublicada(db, respaldo.mostrarFuncionaConMesa) ?? respaldo };
   const ahoraMs = opciones.reloj ? () => opciones.reloj!().getTime() : Date.now;
   // Aviso al POS (#44): la configuración se lee de la base en cada cierre; `webhookPos` (entorno) es solo el respaldo.
   const depsPos: DepsNotificador = { maestra: opciones.restaurante?.llaveMaestra ?? null, entorno: opciones.restaurante?.webhookPos, opciones: opciones.restaurante?.envio, ahoraMs };
@@ -70,10 +75,12 @@ export function crearApp(db: DatabaseSync, opciones: OpcionesApp = {}) {
   // JS y CSS propios de cada app, junto a su HTML.
   app.register(fastifyStatic, { root: join(raiz, "app"), prefix: "/app/", decorateReply: false });
 
-  rutasMarca(app, marca);
-  app.get("/m/:mesa", async (_req, res) => res.type("text/html").send(rellenarHtml(html("app/comensal/index.html"), marca)));
-  app.get("/panel", async (_req, res) => res.type("text/html").send(rellenarHtml(html("app/panel/index.html"), marca)));
-  app.get("/restaurante", async (_req, res) => res.type("text/html").send(html("app/restaurante/index.html")));
+  rutasMarca(app, viva);
+  app.get("/m/:mesa", async (_req, res) => res.type("text/html").send(rellenarHtml(html("app/comensal/index.html"), viva.actual)));
+  app.get("/panel", async (_req, res) => res.type("text/html").send(rellenarHtml(html("app/panel/index.html"), viva.actual)));
+  app.get("/restaurante", async (_req, res) => res.type("text/html").send(rellenarHtml(html("app/restaurante/index.html"), viva.actual)));
+  // Vista previa de Personalización: el panel le manda el borrador por postMessage; no toca la base ni a Pey.
+  app.get("/restaurante/vista-previa", async (_req, res) => res.type("text/html").send(html("app/restaurante/vista-previa.html")));
   app.get("/salud", async () => ({ ok: true }));
 
   app.register(async (api) => rutasApi(api, servicio, opciones.panelToken, { ...LIMITE_POR_OMISION, max: opciones.limitePorMinuto ?? LIMITE_POR_OMISION.max, ahora: opciones.reloj ? () => opciones.reloj!().getTime() : Date.now }), { prefix: "/api" });
@@ -81,6 +88,7 @@ export function crearApp(db: DatabaseSync, opciones: OpcionesApp = {}) {
     token: opciones.restaurante?.token, panelToken: opciones.panelToken, pey: opciones.restaurante?.pey,
     pos: depsPos, ahora: ahoraMs,
   }), { prefix: "/api" });
+  app.register(async (api) => rutasPersonalizacion(api, db, { token: opciones.restaurante?.token, viva, respaldo, ahora: ahoraMs, favicon: opciones.restaurante?.favicon }), { prefix: "/api" });
   for (const ext of opciones.extensiones ?? []) app.register(async (inst) => ext(inst, servicio));
 
   return app;

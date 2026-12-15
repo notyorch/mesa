@@ -188,3 +188,30 @@ Cortos, en pasado, sin acción obligatoria; desaparecen solos a los 4 segundos, 
 | Error: recibo de mesa abierta (409) | "El recibo de la mesa estará listo cuando la mesa esté cerrada." |
 | Panel, botones en una mesa cerrada | "Recibo de la mesa" / "Recibo de Ana" |
 | Nombre sugerido del PDF | "Recibo Mesa <mesa> <nombre>" |
+
+## Personalización del restaurante (menú del panel `/restaurante`)
+
+| Dónde | Texto |
+|---|---|
+| Menú del panel, pestaña | "Personalización" |
+| Título y presentación | "Personalización" / "Pon tu marca en la pantalla de pago de tus clientes: nombre, logo, colores, letras y forma. Lo que publiques se ve en toda la app sin reiniciar nada." |
+| Sección de temas | "Temas" / "Elige un tema completo de un toque. Después puedes ajustar todo lo demás. Un tema no cambia tu nombre ni tu logo." |
+| Etiqueta de contraste de un tema | "Contraste AA · Día 4.6:1 · Noche 6.5:1" |
+| Nombre: etiqueta y ayuda | "Nombre del restaurante" / "De 1 a 40 caracteres, sin < ni >. No puede sugerir que eres Pey, CoDi o Banxico." |
+| Nombre: errores | "Escribe el nombre de tu restaurante." / "Usa de 1 a 40 caracteres, sin < ni >." / "Ese nombre sugiere que Mesa es un producto oficial de Pey, CoDi o Banxico. Escribe el nombre de tu restaurante." |
+| Logo: ayuda y botones | "PNG o SVG de hasta 200 KB. Lo guardamos en Mesa; no hace falta que lo alojes en ningún lado." / "Subir PNG o SVG" / "Quitar logo" |
+| Logo: estados | "Logo actual." / "Logo nuevo, todavía sin publicar." / "Sin logo: se muestra solo el nombre." |
+| Logo desde la página web | "Dirección de tu página web" / "Mesa busca el icono de tu página (favicon) y lo usa como logo. Solo direcciones https://." / "Usar el favicon de mi página" / "Usamos el icono de {sitio}." |
+| Logo: errores de la descarga (mensajes fijos) | "Solo aceptamos direcciones seguras que empiezan con https://." / "Esa dirección no está permitida. Usa la de tu sitio web público." / "El sitio tardó demasiado en responder. Intenta otra vez o sube tu logo como archivo." / "No pudimos conectar con ese sitio. Revisa la dirección o sube tu logo como archivo." / "No encontramos un icono PNG o SVG en esa página. Sube tu logo como archivo." / "Hiciste muchos intentos seguidos. Espera un minuto." |
+| Colores: ayuda | "Cada color de texto se revisa contra su fondo con el contraste WCAG AA (4.5:1). El aviso no bloquea: puedes guardar igual." |
+| Contraste de un par (con icono y palabra) | "Cumple AA · 7.1:1" / "No cumple AA · 3.1:1" |
+| Resumen de contraste | "Día: todo cumple AA." / "Noche: 2 combinaciones no cumplen AA (4.5:1). Puedes guardar, pero ese texto será difícil de leer." |
+| Colores: botones | "Día" / "Noche" / "Restablecer al preset" |
+| Tipografía | "Tipografía" / "Elige una de las 8 combinaciones: títulos y texto." |
+| Forma de los widgets | "Rectangulares" / "Suaves" / "Redondeados" / "Muy redondeados" |
+| Fondo de los widgets | "Sólidos" / "Translúcidos" / "Desenfoque (liquid glass)" / "Sin fondo" |
+| Fondo "Desenfoque": ayuda | "Vidrio esmerilado con brillo suave. Si el navegador no lo soporta, se ve translúcido; con transparencia reducida, sólido." |
+| Vista previa | "Vista previa del pago" / "Así verá tu cliente la pantalla de pago, con datos de ejemplo. No crea cobros ni llama al banco." / "Ocultar vista previa" / "Mostrar vista previa" |
+| Acciones | "Guardar y publicar" / "Descartar cambios" / "Deshacer última publicación" / "Confirmar: volver a la versión anterior" |
+| Estado de lo guardado | "Tienes cambios sin publicar. La vista previa los muestra, pero tus clientes todavía no los ven." / "Lo que ves está publicado." / "Todavía no publicas una personalización: se usa la marca del archivo del servidor." |
+| Avisos | "Publicamos tu personalización. Ya se ve en toda la app." / "Volvimos a la versión anterior." / "No se publicó." / "Todavía no has publicado ninguna personalización." |

@@ -1,5 +1,5 @@
 // SQLite con node:sqlite (incluido en Node 24, sin dependencias). Dinero en centavos enteros.
-// Migraciones por user_version (1 = esquema inicial, 2 = reembolsado_en y propina_fija_centavos, 3 = alertas_pago, 4 = medio, codi_id, celular_final y comision_centavos, 5 = datos del pago para el recibo, 6 = menu y articulos.menu_id, 7 = menu.moneda, 8 = pos_config y llaves_mesa, 9 = medio 'pn' pasa a 'push_notification'). Este archivo es el único dueño del esquema: quien necesite
+// Migraciones por user_version (1 = esquema inicial, 2 = reembolsado_en y propina_fija_centavos, 3 = alertas_pago, 4 = medio, codi_id, celular_final y comision_centavos, 5 = datos del pago para el recibo, 6 = menu y articulos.menu_id, 7 = menu.moneda, 8 = pos_config y llaves_mesa, 9 = medio 'pn' pasa a 'push_notification', 10 = marca_guardada). Este archivo es el único dueño del esquema: quien necesite
 // otra columna u otra tabla la pide en el issue #6 en vez de crear su propia migración.
 import { DatabaseSync } from "node:sqlite";
 import type { AlertaPago, Articulo, CobroPropio, ComensalApi, Mesa, Reclamo } from "./tipos.ts";
@@ -7,7 +7,7 @@ import type { CoberturaRegla } from "./reglas/pagos.ts";
 import { calcularCuenta } from "./reglas/cuenta.ts";
 import { articulosPrueba, comensalesPrueba, mesaPrueba, reclamosPrueba } from "./datos/prueba.ts";
 
-const VERSION = 9;
+const VERSION = 10;
 
 /**
  * v8 → v9 (aditiva): el medio `pn` se llama `push_notification`. SQLite no cambia un CHECK con ALTER; se reescribe su texto en el esquema
@@ -109,6 +109,20 @@ const TABLAS_POS = `
     publica_pem TEXT NOT NULL,
     privada_cifrada TEXT NOT NULL,
     creada_en TEXT NOT NULL
+  );
+`;
+
+/**
+ * v9 → v10 (aditiva): marca personalizada desde el panel (menú Personalización). Dos ranuras: la publicada y la anterior (para "Deshacer última publicación").
+ * Manda sobre MESA_MARCA y marca.json, que quedan como respaldo inicial. El logo vive aquí como dato; nunca se sirve desde un archivo del usuario.
+ */
+const MARCA_GUARDADA = `
+  CREATE TABLE marca_guardada (
+    ranura TEXT PRIMARY KEY CHECK (ranura IN ('actual','anterior')),
+    config_json TEXT NOT NULL,            -- nombre, preset, tipografía, forma, fondo y colores (solo lo que difiere de Mesa)
+    logo BLOB,
+    logo_tipo TEXT CHECK (logo_tipo IN ('svg','png')),
+    publicada_en TEXT NOT NULL
   );
 `;
 
@@ -228,6 +242,7 @@ const ESQUEMA = `
     recibido_en TEXT NOT NULL
   );
   ${TABLAS_POS}
+  ${MARCA_GUARDADA}
 `;
 
 /** `ruta` es obligatoria: el archivo sale de `DB_PATH`; ":memory:" solo en pruebas. */
@@ -250,6 +265,7 @@ export function abrirDb(ruta: string): DatabaseSync {
         if (actual <= 6) db.exec(MIGRACION_7);
         if (actual <= 7) db.exec(TABLAS_POS);
         if (actual <= 8) migracion9(db);
+        if (actual <= 9) db.exec(MARCA_GUARDADA);
       }
       db.exec(`PRAGMA user_version = ${VERSION}`);
       db.exec("COMMIT");
