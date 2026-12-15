@@ -101,8 +101,8 @@ export function estadoFila(d, comensal, ahora) {
   if (cob?.tipo === "tradicional") return f("tradicional", "pagado", "pagado", "pagado", "Pagado", `Cobrado ${METODO[cob.metodo] ?? cob.metodo}`);
   if (cob?.tipo === "comensal") {
     const pago = d.cobros.find((c) => c.id === cob.cobroId);
-    if (pago?.estado === "pagado") return f("cubierto", "pagado", "pagado", "pagado", "Pagado", `Lo cubrió ${nombreDe(cob.comensalId)}`);
-    return f("cubriendo", "pendiente", "pendiente", "reloj", "Esperando pago", `Lo cubre ${nombreDe(cob.comensalId)}${pago ? " · " + vence(pago.expiraEn, ahora).toLowerCase() : ""}`);
+    if (pago?.estado === "pagado" && !pago.requiereReembolso) return f("cubierto", "pagado", "pagado", "pagado", "Pagado", `Lo cubrió ${nombreDe(cob.comensalId)}`);
+    return f("cubriendo", "pendiente", "pendiente", "reloj", "Cubriéndose", `Lo cubre ${nombreDe(cob.comensalId)}${pago ? " · " + vence(pago.expiraEn, ahora).toLowerCase() : ""}`);
   }
   if (v.estado === "error") return f("error", "error", "error", "error", "Rechazado", "Su banco rechazó el pago; puede intentar otra vez");
   return f("faltante", "faltante", "faltante", "alerta", "Vencido · falta", `Su cobro venció ${hace(v.expiraEn, ahora)}`);
@@ -194,7 +194,8 @@ export function anuncios(previo, d, ahora) {
     else if (antesClave !== ahoraClave) {
       if (ahoraClave === "pagado" || ahoraClave === "cubierto") out.push(`${c.nombre} pagó su parte.`);
       else if (ahoraClave === "tradicional") out.push(`La parte de ${c.nombre} se cobró de forma tradicional.`);
-      else if (ahoraClave === "faltante") out.push(`A ${c.nombre} se le venció su cobro.`);
+      else if (ahoraClave === "faltante") out.push(antesClave === "cubriendo" ? `La cobertura de la parte de ${c.nombre} venció; vuelve a faltar.` : `A ${c.nombre} se le venció su cobro.`);
+      else if (ahoraClave === "cubriendo") out.push(`Otro comensal va a cubrir la parte de ${c.nombre}; sigue pendiente.`);
       else if (ahoraClave === "cancelado") out.push(`${c.nombre} cambió su selección.`);
       else if (ahoraClave === "reembolso") out.push(`${c.nombre} pagó tarde; hay que reembolsarle.`);
     }

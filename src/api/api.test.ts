@@ -272,6 +272,29 @@ test("R7: si el cobro de cobertura vence, el faltante queda libre; un pago tardÃ
   assert.equal((await estado()).cobros.find((x: { id: string }) => x.id === carla).requiereReembolso, false);
 });
 
+test("R7 (#57): con la cobertura pendiente la parte sigue faltando y la mesa no cierra; vencida, otro puede volver a cubrir", async () => {
+  const c = montar();
+  const { mesa, com, listo, estado, cobroDe } = await mesaTrio(c);
+  for (const n of ["Ana", "Beto", "Carla"]) await listo(n);
+  const carla = await cobroDe("Carla");
+  c.app.servicio.registrarPago(await cobroDe("Ana"), "e1");
+  c.app.servicio.registrarPago(await cobroDe("Beto"), "e2");
+  c.reloj.t += 11 * 60_000;
+  const cu = await llamar(c, "POST", `/api/mesas/${mesa}/cobros/${carla}/cubrir`, { comensalId: com.Ana });
+  const pend = await estado();
+  assert.equal(pend.mesa.estado, "pagando");
+  assert.equal(pend.faltaCentavos, 14300);
+  assert.equal(pend.cobros.find((x: { id: string }) => x.id === cu.json.cobro.id).estado, "pendiente");
+  assert.equal(pend.faltantes[0].cobertura.comensalId, com.Ana);
+  c.reloj.t += 11 * 60_000;
+  const venc = await estado();
+  assert.equal(venc.faltantes[0].cobertura, null);
+  assert.equal(venc.mesa.estado, "pagando");
+  const otra = await llamar(c, "POST", `/api/mesas/${mesa}/cobros/${carla}/cubrir`, { comensalId: com.Beto });
+  assert.equal(otra.status, 201);
+  assert.equal(c.app.servicio.registrarPago(otra.json.cobro.id, "e4").mesaCerrada, true);
+});
+
 test("si el puerto falla: 502, el cobro queda en error y el comensal puede reintentar", async () => {
   const c = montar();
   const { listo, estado } = await mesaTrio(c);

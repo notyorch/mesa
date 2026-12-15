@@ -26,8 +26,15 @@ export function cobrosPorPagar(vista) {
   return todos.filter((c) => c.estado === "pendiente" && !vistos.has(c.id) && vistos.add(c.id));
 }
 
+/** R7: la cobertura cuenta solo si la cobró el mesero o su cobro de cobertura ya está pagado (sin reembolso pendiente). */
+export function coberturaConfirmada(datos, cob) {
+  if (cob.tipo === "tradicional") return true;
+  const pago = datos.cobros.find((c) => c.id === cob.cobroId);
+  return pago?.estado === "pagado" && !pago.requiereReembolso;
+}
+
 /**
- * Pantalla que toca: unirse | eligiendo | revisar | pagar | pagado | vencido | cubierto | sin_cobro | cerrada.
+ * Pantalla que toca: unirse | eligiendo | revisar | pagar | pagado | vencido | cubriendo | cubierto | sin_cobro | cerrada.
  * `ui.paso` es 'revisar' cuando la persona tocó "Revisar mi total".
  */
 export function pantalla(datos, vista, yoId, ui = {}) {
@@ -41,7 +48,7 @@ export function pantalla(datos, vista, yoId, ui = {}) {
   if (c.estado === "pagado") return "pagado";
   if (c.estado === "expirado" || c.estado === "error") {
     const f = datos.faltantes.find((x) => x.cobroId === c.id);
-    return f?.cobertura ? "cubierto" : "vencido";
+    return !f?.cobertura ? "vencido" : coberturaConfirmada(datos, f.cobertura) ? "cubierto" : "cubriendo";
   }
   return "sin_cobro";
 }
@@ -97,7 +104,7 @@ export function tarjetasCubrir(datos, yoId) {
     if (f.cobertura.tipo === "tradicional") return { ...base, estado: "cubierto", quien: null, metodo: f.cobertura.metodo };
     const cobro = datos.cobros.find((c) => c.id === f.cobertura.cobroId);
     const quien = nombreDe(datos, f.cobertura.comensalId);
-    return { ...base, estado: cobro?.estado === "pagado" ? "cubierto" : "en_curso", quien, quienId: f.cobertura.comensalId };
+    return { ...base, estado: cobro?.estado === "pagado" && !cobro.requiereReembolso ? "cubierto" : "en_curso", quien, quienId: f.cobertura.comensalId };
   });
 }
 
@@ -116,12 +123,15 @@ export function progreso(datos) {
 export function estadoDeComensal(datos, c) {
   const propios = datos.cobros.filter((x) => x.comensalId === c.id && x.cubreCobroId === null && x.estado !== "cancelado");
   const cobro = propios[propios.length - 1] ?? null;
-  const e = (clave, texto, icono, detalle = "") => ({ clave, texto, icono, clase: clave === "pagado" || clave === "cubierto" ? "pagado" : clave === "pendiente" ? "pendiente" : clave === "vencido" ? "faltante" : clave === "error" ? "error" : "neutro", detalle });
+  const e = (clave, texto, icono, detalle = "") => ({ clave, texto, icono, clase: clave === "pagado" || clave === "cubierto" ? "pagado" : clave === "pendiente" || clave === "cubriendo" ? "pendiente" : clave === "vencido" ? "faltante" : clave === "error" ? "error" : "neutro", detalle });
   if (!c.listo || !cobro) return e("eligiendo", "Eligiendo", "persona");
   if (cobro.estado === "pagado") return cobro.requiereReembolso ? e("error", "Pagó de más", "alerta", "El mesero te lo devuelve") : e("pagado", "Pagado", "pagado");
   if (cobro.estado === "pendiente") return e("pendiente", "Esperando pago", "reloj");
   const f = datos.faltantes.find((x) => x.cobroId === cobro.id);
-  if (f?.cobertura?.tipo === "comensal") return e("cubierto", "Pagado", "pagado", `Lo cubrió ${nombreDe(datos, f.cobertura.comensalId)}`);
+  if (f?.cobertura?.tipo === "comensal") {
+    const quien = nombreDe(datos, f.cobertura.comensalId);
+    return coberturaConfirmada(datos, f.cobertura) ? e("cubierto", "Pagado", "pagado", `Lo cubrió ${quien}`) : e("cubriendo", "Cubriéndose", "reloj", `${quien} va a cubrir su parte`);
+  }
   if (f?.cobertura?.tipo === "tradicional") return e("cubierto", "Pagado", "pagado", `Cobrado en ${f.cobertura.metodo === "tarjeta" ? "tarjeta" : "efectivo"}`);
   return cobro.estado === "error" ? e("error", "Rechazado", "error") : e("vencido", "Vencido · falta", "alerta");
 }

@@ -4,7 +4,7 @@
 import { abrirRecibo, reciboVisto } from "../recibo/recibo.js";
 import { qrMatriz, qrTrazo } from "./qr.js";
 import {
-  PROPINAS_RAPIDAS_BPS, pesos, nombresEnLista, yoDe, miFila, cobrosPorPagar, pantalla, tarjetaPlatillo, tarjetasCubrir,
+  PROPINAS_RAPIDAS_BPS, pesos, nombresEnLista, yoDe, miFila, cobrosPorPagar, pantalla, tarjetaPlatillo, tarjetasCubrir, coberturaConfirmada,
   progreso, estadoDeComensal, celularValido, leerPesos, bpsParaPropina, datosDePago, errorParaMostrar, retornoDePago, segundosPara, detalleParte, avisoParaTodaLaMesa,
 } from "./estado.js";
 
@@ -523,7 +523,14 @@ function pVencido(d, v) {
 /** El recibo de quien fue cubierto existe cuando la cobertura ya se pagó (o la cobró el mesero); con la de otro comensal aún pendiente el API responde 409. */
 function coberturaPagada(d, v) {
   const c = d.faltantes.find((x) => x.cobroId === v.cobro.id)?.cobertura;
-  return c?.tipo === "tradicional" || d.cobros.find((x) => x.id === c?.cobroId)?.estado === "pagado";
+  return !!c && coberturaConfirmada(d, c);
+}
+
+/** R7: otro comensal ya pidió cubrir tu parte pero su cobro sigue pendiente; aún no está pagada. */
+function pCubriendo(d, v) {
+  const cob = d.faltantes.find((x) => x.cobroId === v.cobro.id).cobertura;
+  const quien = yoDe(d, cob.comensalId)?.nombre ?? "Alguien";
+  return { cuerpo: [resultado("espera", "reloj", `${quien} va a cubrir tu parte`, "Tu parte sigue pendiente hasta que ", quien, " pague. Si no paga a tiempo, tu parte vuelve a faltar y avisamos aquí."), progresoVista(d), quienLista(d), ...tarjetasDeCubrir(d)] };
 }
 
 function pCubierto(d, v) {
@@ -561,7 +568,7 @@ function pintar() {
     nombre = pantalla(st.datos, st.vista, st.yoId, st.ui);
     const d = st.datos, v = st.vista;
     partes = { unirse: () => pUnirse(d), eligiendo: () => pEligiendo(d), revisar: () => pRevisar(d), pagar: () => pPagar(d, v), pagado: () => pPagado(d, v),
-      vencido: () => pVencido(d, v), cubierto: () => pCubierto(d, v), sin_cobro: () => pSinCobro(d), cerrada: () => pCerrada(d) }[nombre]();
+      vencido: () => pVencido(d, v), cubriendo: () => pCubriendo(d, v), cubierto: () => pCubierto(d, v), sin_cobro: () => pSinCobro(d), cerrada: () => pCerrada(d) }[nombre]();
     document.title = `${document.documentElement.dataset.marcaNombre || "Mesa"} · ${d.mesa.nombre}`;
   }
   raiz.replaceChildren(...partes.cuerpo.flat().filter(Boolean));
@@ -572,10 +579,11 @@ function pintar() {
   despues.forEach((f) => f());
   if (nombre !== st.pantallaPrev) {
     if (st.pantallaPrev && nombre === "pagado") anunciar("¡Listo, pagaste tu parte!");
+    if (st.pantallaPrev && nombre === "cubriendo") anunciar(`${yoDe(st.datos, st.datos.faltantes.find((x) => x.cobroId === st.vista?.cobro?.id)?.cobertura?.comensalId)?.nombre ?? "Alguien"} va a cubrir tu parte. Sigue pendiente hasta que pague.`);
     if (st.pantallaPrev && nombre === "cubierto") anunciar("Tu parte quedó cubierta. No tienes que pagar nada más.");
     // Solo si vimos el cambio en vivo (no al cargar una pantalla que ya estaba pagada) y el pago es real, no un pago tardío por devolver.
     if (!["carga", "error", null].includes(st.pantallaPrev) && (nombre === "pagado" || (nombre === "cubierto" && coberturaPagada(st.datos, st.vista))) && st.vista?.cobro && !st.vista.cobro.requiereReembolso) reciboAlPagar(st.vista.cobro.id);
-    if (st.pantallaPrev && nombre === "vencido") anunciar("Tu cobro venció. No se te cobró nada.");
+    if (st.pantallaPrev && nombre === "vencido") anunciar(st.pantallaPrev === "cubriendo" ? "El cobro de quien iba a cubrir tu parte venció. Tu parte vuelve a faltar; otra persona puede cubrirla." : "Tu cobro venció. No se te cobró nada.");
     st.pantallaPrev = nombre; window.scrollTo(0, 0);
     raiz.querySelector("h1, h2")?.focus({ preventScroll: true });
   } else {

@@ -72,6 +72,7 @@ test("cobro tradicional y cobertura por otro comensal cuentan como pagado", () =
   d.cobros.push(cobro("c4", "ana", 14300, "pendiente", { cubreCobroId: "c3" }));
   d.faltantes[0].cobertura = { tipo: "comensal", comensalId: "ana", cobroId: "c4" };
   assert.equal(fila(d, "carla").clave, "cubriendo");
+  assert.equal(fila(d, "carla").texto, "Cubriéndose");
   d.cobros[1].estado = "pagado";
   assert.equal(fila(d, "carla").detalle, "Lo cubrió Ana");
 });

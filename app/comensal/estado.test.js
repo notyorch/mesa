@@ -44,7 +44,7 @@ test("pantalla tras Listo: pagar, pagado, vencido, cubierto y sin cobro", () => 
   const f = { cobroId: "k1", comensalId: "ana", montoCentavos: 20350, cobertura: null };
   assert.equal(pantalla(listo({ cobros: [exp], faltantes: [f] }), { cobro: exp, cobros: [exp] }, "ana"), "vencido");
   const cub = { ...f, cobertura: { tipo: "comensal", comensalId: "beto", cobroId: "k2" } };
-  assert.equal(pantalla(listo({ cobros: [exp], faltantes: [cub] }), { cobro: exp, cobros: [exp] }, "ana"), "cubierto");
+  assert.equal(pantalla(listo({ cobros: [exp], faltantes: [cub] }), { cobro: exp, cobros: [exp] }, "ana"), "cubriendo");
   assert.equal(pantalla(listo(), { cobro: null, cobros: [] }, "ana"), "sin_cobro");
   // un cobro de cobertura pendiente tiene prioridad aunque el propio ya esté pagado
   const cob = cobro({ id: "k9", cubreCobroId: "k3" });
@@ -186,4 +186,19 @@ test("errorParaMostrar: celular requerido, rechazado y solicitud vigente", () =>
   assert.equal(errorParaMostrar({ codigo: "celular_requerido" }).titulo, "Falta tu celular");
   assert.match(errorParaMostrar({ codigo: "celular_rechazado" }).texto, /otro número/);
   assert.equal(errorParaMostrar({ codigo: "cobro_vigente" }).titulo, "Tu solicitud sigue vigente");
+});
+
+test("R7 (#57): cobertura pendiente = cubriendo; pagada = cubierto; vencida = vencido", () => {
+  const exp = cobro({ id: "kc", comensalId: "carla", estado: "expirado" });
+  const cob = cobro({ id: "kx", comensalId: "ana", cubreCobroId: "kc", estado: "pendiente" });
+  const d = mesaBase({ comensales: [com("ana", "Ana", 1, true), com("beto", "Beto", 2), com("carla", "Carla", 3, true)], cobros: [exp, cob], faltantes: [{ cobroId: "kc", comensalId: "carla", montoCentavos: 14300, cobertura: { tipo: "comensal", comensalId: "ana", cobroId: "kx" } }] });
+  const v = { cobro: exp, cobros: [exp] };
+  assert.equal(pantalla(d, v, "carla"), "cubriendo");
+  const e = estadoDeComensal(d, d.comensales.find((c) => c.id === "carla"));
+  assert.deepEqual([e.clave, e.texto, e.clase], ["cubriendo", "Cubriéndose", "pendiente"]);
+  cob.estado = "pagado";
+  assert.equal(pantalla(d, v, "carla"), "cubierto");
+  assert.equal(estadoDeComensal(d, d.comensales.find((c) => c.id === "carla")).texto, "Pagado");
+  cob.estado = "expirado"; d.faltantes[0].cobertura = null;
+  assert.equal(pantalla(d, v, "carla"), "vencido");
 });
