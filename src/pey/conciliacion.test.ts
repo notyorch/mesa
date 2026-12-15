@@ -156,7 +156,7 @@ test(`máximo ${MAX_CONSULTAS_POR_CICLO} consultas por ciclo, repartidas entre c
   const cobros = Array.from({ length: 12 }, (_, i) => ({ cobroId: `c${i}`, peyId: `q${i}`, estado: "pendiente" as const, medio: "qr" as const }));
   const conc = crearConciliador({
     servicio: { cobrosAConciliar: () => cobros, registrarPago: () => ({ resultado: "sin_cambio", mesaCerrada: false }) },
-    cliente: { consultarQr: async (id: string) => { consultados.push(id); return []; }, consultarEnlace: async () => { throw new Error("no"); } },
+    cliente: { consultarQr: async (id: string) => { consultados.push(id); return []; }, consultarEnlace: async () => { throw new Error("no"); }, consultarTransaccion: async () => { throw new Error("no"); } },
     cadaMs: 15_000,
     log: () => {},
   });

@@ -237,7 +237,7 @@ test("cliente real: POST /codi/qr con Bearer, monto, expiration 600 y metadata",
   try {
     const puerto = crearPuertoPey({ medio: "qr", apiKey: API_KEY_FALSA, baseUrl: f.url + "/", reloj: () => new Date(T0) });
     const r = await puerto.crearCobro(peticion);
-    assert.deepEqual(r, { peyId: "IDC123", enlace: null, qr: "QR-FALSO" });
+    assert.deepEqual(r, { peyId: "IDC123", enlace: null, qr: "QR-FALSO", medio: "qr" });
     const v = f.vistas[0]!;
     assert.equal(v.metodo, "POST");
     assert.equal(v.url, "/codi/qr");

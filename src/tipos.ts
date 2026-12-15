@@ -50,10 +50,14 @@ export type Cobro = {
   pagadoEn: string | null;
   /** Cuándo el mesero devolvió un pago tardío (`requiereReembolso`); null si no aplica o sigue pendiente. */
   reembolsadoEn: string | null;
+  /** Comisión que Pey sumó al pagador en un link de pago (`amountBreakdown.fee`); null si no hubo. No cuenta para R6. */
+  comisionCentavos: number | null;
 };
 
-/** Cobro con los datos de pago de Pey; solo se muestra a su dueño. */
-export type CobroPropio = Cobro & { enlace: string | null; qr: string | null };
+export type MedioCobro = "link" | "qr" | "pn";
+
+/** Cobro con los datos de pago de Pey; solo se muestra a su dueño. `celularFinal` son solo los últimos 4 dígitos. */
+export type CobroPropio = Cobro & { enlace: string | null; qr: string | null; medio: MedioCobro | null; celularFinal: string | null };
 
 export type Cobertura =
   | { tipo: "comensal"; comensalId: string; cobroId: string }

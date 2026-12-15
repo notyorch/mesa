@@ -26,7 +26,7 @@ export function resolverModoPey(env: Entorno): "real" | "doble" {
 
 export type ConfigPey = {
   modo: "real" | "doble";
-  medio: "link" | "qr";
+  medio: "pn" | "link" | "qr";
   puerto: PuertoCobros;
   extensiones: ((app: FastifyInstance, servicio: Servicio) => void | Promise<void>)[];
   advertencias: string[];
@@ -47,7 +47,9 @@ export function configurarPey(env: Entorno, opciones: { buscarPorPeyId?: (peyId:
   }
   if (!env.PEY_API_KEY) advertencias.push("PEY_API_KEY no está definido: crear cobros fallará (502 al comensal).");
   const medio = leerMedioPey(env.PEY_MEDIO);
+  // `pn` no necesita MESA_URL_PUBLICA: no hay URLs de retorno.
   if (medio === "link") {
+    advertencias.push("PEY_MEDIO=link: Pey puede sumarle una comisión al pagador en el enlace (en una prueba, un cobro de $0.05 mostró $2.55). Para cobrar el monto exacto usa PEY_MEDIO=pn.");
     // No tumba el arranque: sin URL pública válida solo falla crear cobros (502 con mensaje claro).
     if (!env.MESA_URL_PUBLICA?.trim()) advertencias.push("MESA_URL_PUBLICA no está definido: con PEY_MEDIO=link crear un cobro fallará (502). Pon la URL https pública de Mesa.");
     else if (!normalizarUrlPublica(env.MESA_URL_PUBLICA)) advertencias.push("MESA_URL_PUBLICA debe ser una URL https sin parámetros: crear un cobro por link fallará (502).");

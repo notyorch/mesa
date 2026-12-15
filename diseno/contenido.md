@@ -147,3 +147,20 @@ Cortos, en pasado, sin acción obligatoria; desaparecen solos a los 4 segundos, 
 | Comensal, al volver sin pagar (`?pago=cancelado`) | "Cancelaste el pago." / "Puedes intentarlo otra vez." |
 | Comensal, cobro vencido con enlace | "Si ya pagaste con el enlace, avísale al mesero: tu pago puede tardar en verse." |
 | Error 502 sin URL pública configurada | "Falta configurar la URL pública de Mesa (MESA_URL_PUBLICA) para generar el enlace de pago." |
+
+## Cobro por push CoDi (API v1.8)
+
+| Dónde | Texto |
+|---|---|
+| Comensal, campo antes de pagar (con `inputmode=tel`) | "Tu celular (10 dígitos)" |
+| Comensal, ayuda bajo el campo | "Te llegará una solicitud de pago CoDi en la app de tu banco. Solo se usa para enviarte este cobro." |
+| Comensal, celular inválido | "Escribe los 10 dígitos de tu celular, sin el +52." |
+| Comensal, título de la pantalla de espera | "Abre la app de tu banco y acepta la solicitud de $X" |
+| Comensal, a quién se envió | "Enviado al ****1234" |
+| Comensal, botón de reenvío (activo solo si la anterior venció o falló) | "Reenviar la solicitud" |
+| Comensal, ayuda bajo el botón | "¿No te llegó? Cuando se venza podrás reenviarla. Si no la aceptas a tiempo, no se te cobra nada." |
+| Comensal, solicitud vencida | "Tu solicitud venció" / "No se te cobró nada. Reenvíala para pagar tu parte." |
+| Error: falta el celular | "Falta tu celular" / "Escribe los 10 dígitos de tu celular para enviarte la solicitud de pago. No se te cobró nada." |
+| Error: Pey no pudo enviar al número | "No pudimos enviar la solicitud" / "No se te cobró nada. Revisa que sea el celular donde tienes CoDi activo, o prueba con otro número." |
+| Error: reenviar con la solicitud vigente | "Tu solicitud sigue vigente" / "Ábrela en la app de tu banco. Si vence, podrás reenviarla." |
+| Panel, nota de una fila pagada por enlace con comisión | "Pey cobró $X de comisión al pagador" |

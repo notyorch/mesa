@@ -90,7 +90,9 @@ export function estadoFila(d, comensal, ahora) {
     if (v.requiereReembolso) {
       return f("reembolso", "faltante", "faltante", "alerta", "Por reembolsar", `Pagó después de que venció su cobro; hay que devolverle ${pesos(v.montoCentavos)}`);
     }
-    return f("pagado", "pagado", "pagado", "pagado", "Pagado", v.pagadoEn ? hora(v.pagadoEn) : "");
+    // Si Pey sumó una comisión al pagador en el enlace de pago, el mesero lo ve como nota (no cambia el monto cobrado).
+    const nota = v.comisionCentavos > 0 ? `Pey cobró ${pesos(v.comisionCentavos)} de comisión al pagador` : "";
+    return f("pagado", "pagado", "pagado", "pagado", "Pagado", [v.pagadoEn ? hora(v.pagadoEn) : "", nota].filter(Boolean).join(" · "));
   }
   // expirado o error: ¿lo cubrió alguien (R7)?
   const falt = d.faltantes.find((x) => x.cobroId === v.id);

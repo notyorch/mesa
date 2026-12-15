@@ -516,7 +516,7 @@ test("propina: acepta propinaBps o propinaCentavos (exactamente uno) y guarda el
   assert.equal((await llamar(c, "PUT", url, { propinaCentavos: 1 })).json.codigo, "seleccion_bloqueada");
 });
 
-test("migración v1 → v3 conserva los datos y agrega las columnas", async () => {
+test("migración v1 → v4 conserva los datos y agrega las columnas", async () => {
   const { DatabaseSync } = await import("node:sqlite");
   const { mkdtempSync, rmSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
@@ -526,11 +526,12 @@ test("migración v1 → v3 conserva los datos y agrega las columnas", async () =
     const ruta = join(dir, "v1.db");
     const nueva = abrirDb(ruta);
     // Simula una base v1: quita las columnas nuevas y baja la versión.
-    nueva.exec("DROP TABLE alertas_pago; ALTER TABLE cobros DROP COLUMN reembolsado_en; ALTER TABLE comensales DROP COLUMN propina_fija_centavos; PRAGMA user_version = 1;");
+    nueva.exec("DROP TABLE alertas_pago; ALTER TABLE cobros DROP COLUMN reembolsado_en; ALTER TABLE cobros DROP COLUMN medio; ALTER TABLE cobros DROP COLUMN codi_id; ALTER TABLE cobros DROP COLUMN celular_final; ALTER TABLE cobros DROP COLUMN comision_centavos; ALTER TABLE comensales DROP COLUMN propina_fija_centavos; PRAGMA user_version = 1;");
     nueva.prepare("INSERT INTO mesas (id, nombre, estado, creada_en) VALUES ('m1','Vieja','abierta','2026-12-01T00:00:00.000Z')").run();
     nueva.close();
     const db = abrirDb(ruta);
-    assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 3);
+    assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 4);
+    assert.doesNotThrow(() => db.prepare("SELECT medio, codi_id, celular_final, comision_centavos FROM cobros").all());
     assert.doesNotThrow(() => db.prepare("SELECT 1 FROM alertas_pago").all());
     assert.equal((db.prepare("SELECT nombre FROM mesas WHERE id='m1'").get() as { nombre: string }).nombre, "Vieja");
     assert.doesNotThrow(() => db.prepare("SELECT reembolsado_en FROM cobros").all());

@@ -26,6 +26,14 @@ function entero(v: unknown, campo: string, min: number, max: number): number {
   return v;
 }
 
+/** Celular de 10 dígitos (acepta espacios, guiones, puntos y paréntesis). Opcional: undefined si no viene. El número no se registra en ningún lado. */
+function celular(v: unknown): string | undefined {
+  if (v === undefined || v === null || v === "") return undefined;
+  const limpio = typeof v === "string" ? v.replace(/[\s\-.()]/g, "") : "";
+  if (!/^[0-9]{10}$/.test(limpio)) throw peticionInvalida("Escribe los 10 dígitos de tu celular, sin el +52.");
+  return limpio;
+}
+
 const MAX_MONTO_CENTAVOS = 10_000_000;
 const monto = (v: unknown) => entero(v, "montoCentavos", 0, MAX_MONTO_CENTAVOS);
 
@@ -155,14 +163,19 @@ export async function rutasApi(
   });
 
   app.post("/mesas/:mesa/comensales/:comensal/listo", limitado, async (req, res: FastifyReply) => {
-    const { creado, ...resto } = await servicio.listo(p(req).mesa!, p(req).comensal!);
+    const { creado, ...resto } = await servicio.listo(p(req).mesa!, p(req).comensal!, celular(b(req).celular));
+    return res.code(creado ? 201 : 200).send(resto);
+  });
+
+  app.post("/mesas/:mesa/comensales/:comensal/reenviar", limitado, async (req, res: FastifyReply) => {
+    const { creado, ...resto } = await servicio.reenviar(p(req).mesa!, p(req).comensal!, celular(b(req).celular));
     return res.code(creado ? 201 : 200).send(resto);
   });
 
   app.post("/mesas/:mesa/comensales/:comensal/desbloquear", limitado, async (req) => servicio.desbloquear(p(req).mesa!, p(req).comensal!));
 
   app.post("/mesas/:mesa/cobros/:cobro/cubrir", limitado, async (req, res) =>
-    res.code(201).send(await servicio.cubrir(p(req).mesa!, p(req).cobro!, texto(b(req).comensalId, "comensalId", 40))));
+    res.code(201).send(await servicio.cubrir(p(req).mesa!, p(req).cobro!, texto(b(req).comensalId, "comensalId", 40), celular(b(req).celular))));
 
   // ----- tiempo real (SSE) -----
   const abiertos = new Set<() => void>();

@@ -141,3 +141,11 @@ test("alertasPago: lista las pendientes con el nombre y omite las resueltas", ()
   assert.deepEqual(alertasPago(d), [{ eventoId: "e1", tipo: "duplicado", nombre: "Ana", montoCentavos: 20350, esperadoCentavos: 20350 }]);
   assert.deepEqual(alertasPago(mesa([])), []);
 });
+
+test("estadoFila: un pago con comisión de Pey en el enlace muestra la nota", () => {
+  const d = {
+    comensales: [{ id: "ana", nombre: "Ana", orden: 1, listo: true }], cuenta: { comensales: [{ comensalId: "ana", partes: [] }] }, faltantes: [],
+    cobros: [{ id: "c1", comensalId: "ana", estado: "pagado", montoCentavos: 5, pagadoEn: min(0), requiereReembolso: false, comisionCentavos: 250, cubreCobroId: null, creadoEn: min(-3) }],
+  };
+  assert.match(estadoFila(d, d.comensales[0], AHORA).detalle, /Pey cobró \$2\.50 de comisión al pagador/);
+});

@@ -165,7 +165,7 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
   };
 
   /** Pide el cobro al puerto. Si falla deja el cobro en `error` y lanza 502. */
-  async function pedirAlPuerto(cobroId: string): Promise<CobroFila> {
+  async function pedirAlPuerto(cobroId: string, celular?: string): Promise<CobroFila> {
     const d = cargar(filaCobro(cobroId).mesaId);
     const cobro = d.cobros.find((c) => c.id === cobroId)!;
     const quien = comensalDe(d, cobro.comensalId);
@@ -179,6 +179,7 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
         montoCentavos: cobro.montoCentavos,
         concepto: `${d.mesa.nombre} · ${quien.nombre}`,
         expiraEn: cobro.expiraEn ?? ahora(),
+        celular,
       });
     } catch (e) {
       ejecutar((s) => {
@@ -190,9 +191,12 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
         emitir(s, d.mesa.id, "cobro_error", { cobroId, comensalId: cobro.comensalId });
         revisarMesa(d.mesa.id, s);
       });
+      if (e instanceof ErrorCobro && e.codigo === "celular_rechazado") throw new ErrorApi(422, "celular_rechazado", e.message);
       throw new ErrorApi(502, "pey_no_disponible", e instanceof ErrorCobro ? e.message : "No pudimos generar el cobro. Intenta de nuevo.");
     }
-    const cambio = db.prepare("UPDATE cobros SET pey_id = ?, enlace = ?, qr = ? WHERE id = ? AND estado = 'pendiente'").run(r.peyId, r.enlace, r.qr, cobroId).changes;
+    // Del celular solo se guardan los últimos 4 dígitos (para mostrar "Enviado al ****1234"); el número completo no se guarda.
+    const cambio = db.prepare("UPDATE cobros SET pey_id = ?, enlace = ?, qr = ?, medio = ?, codi_id = ?, celular_final = ? WHERE id = ? AND estado = 'pendiente'")
+      .run(r.peyId, r.enlace, r.qr, r.medio ?? null, r.codiId ?? null, r.medio === "pn" && celular ? celular.slice(-4) : null, cobroId).changes;
     if (!cambio) {
       // La cuenta cambió mientras esperábamos al puerto: el cobro ya está cancelado, hay que cancelarlo allá también.
       volcar({ eventos: [], cancelar: [{ cobroId, peyId: r.peyId }] });
@@ -205,7 +209,7 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
   // ---------- vistas ----------
 
   const publico = (c: CobroFila): Cobro => {
-    const { mesaId: _m, peyId: _p, errorDetalle: _e, enlace: _en, qr: _q, ...resto } = c;
+    const { mesaId: _m, peyId: _p, errorDetalle: _e, enlace: _en, qr: _q, medio: _me, celularFinal: _c, ...resto } = c;
     return resto;
   };
   const propio = (c: CobroFila): CobroPropio => {
@@ -232,6 +236,8 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
       pagadoCentavos: cierre.cubiertoCentavos,
       faltaCentavos: cierre.faltaCentavos,
       cerrada: d.mesa.estado === "cerrada",
+      /** true con push CoDi: la app pide el celular al tocar Listo. */
+      requiereCelular: puerto.requiereCelular === true,
     };
   }
 
@@ -269,17 +275,17 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
 
   /**
    * Cobros que la conciliación por consulta (src/pey/conciliacion.ts) debe preguntarle a Pey: pendientes, y vencidos
-   * hace menos de `vencidosMs` (pago tardío). Solo con `pey_id` y de mesas abiertas; `medio` = link si el cobro guardó `enlace`, si no qr; los pagados no se consultan.
+   * hace menos de `vencidosMs` (pago tardío). Solo con `pey_id` y de mesas abiertas; `medio` = el que guardó el cobro (link, qr o pn); en cobros anteriores a la v4, link si guardó `enlace`, si no qr; los pagados no se consultan.
    */
-  function cobrosAConciliar(vencidosMs = 3_600_000): { cobroId: string; peyId: string; estado: EstadoCobro; medio: "link" | "qr" }[] {
+  function cobrosAConciliar(vencidosMs = 3_600_000): { cobroId: string; peyId: string; estado: EstadoCobro; medio: "link" | "qr" | "pn" }[] {
     const corte = new Date(reloj().getTime() - vencidosMs).toISOString();
     return db
       .prepare(
-        `SELECT c.id AS cobroId, c.pey_id AS peyId, c.estado AS estado, CASE WHEN c.enlace IS NOT NULL THEN 'link' ELSE 'qr' END AS medio FROM cobros c JOIN mesas m ON m.id = c.mesa_id
+        `SELECT c.id AS cobroId, c.pey_id AS peyId, c.estado AS estado, COALESCE(c.medio, CASE WHEN c.enlace IS NOT NULL THEN 'link' ELSE 'qr' END) AS medio FROM cobros c JOIN mesas m ON m.id = c.mesa_id
          WHERE c.pey_id IS NOT NULL AND m.estado <> 'cerrada' AND (c.estado = 'pendiente' OR (c.estado = 'expirado' AND c.expira_en IS NOT NULL AND c.expira_en > ?))
          ORDER BY c.creado_en`,
       )
-      .all(corte) as { cobroId: string; peyId: string; estado: EstadoCobro; medio: "link" | "qr" }[];
+      .all(corte) as { cobroId: string; peyId: string; estado: EstadoCobro; medio: "link" | "qr" | "pn" }[];
   }
 
   // ---------- operaciones ----------
@@ -448,7 +454,7 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
     },
 
     /** "Listo": calcula, guarda el snapshot, bloquea y pide el cobro al puerto (R5, R9). Idempotente. */
-    async listo(mesaId: string, comensalId: string) {
+    async listo(mesaId: string, comensalId: string, celular?: string) {
       const nuevo = ejecutar((s) => {
         const d = cargar(mesaId);
         abierta(d);
@@ -462,13 +468,30 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
           revisarMesa(mesaId, s);
           return { cobroId: null };
         }
+        if (puerto.requiereCelular && !celular) throw new ErrorApi(400, "celular_requerido", "Escribe tu celular de 10 dígitos para enviarte la solicitud de pago.");
         const cobroId = insertarCobro(d, comensalId, fila.totalCentavos, fila.consumoCentavos, fila.propinaCentavos, fila.partes, null);
         revisarMesa(mesaId, s);
         return { cobroId };
       });
-      if (nuevo?.cobroId) await pedirAlPuerto(nuevo.cobroId);
+      if (nuevo?.cobroId) await pedirAlPuerto(nuevo.cobroId, celular);
       if (nuevo) ejecutar((s) => emitir(s, mesaId, "listo", { comensalId, cobroId: nuevo.cobroId }));
       return { creado: nuevo !== null, ...vistaComensalDe(cargar(mesaId), comensalId) };
+    },
+
+    /**
+     * "Reenviar la solicitud": solo si la anterior venció o falló. Con un cobro pendiente responde 409, así nunca hay dos
+     * solicitudes vivas para el mismo comensal. Cancela lo local (desbloquear) y vuelve a tocar Listo con el celular.
+     */
+    async reenviar(mesaId: string, comensalId: string, celular?: string) {
+      expirarVencidos();
+      const d = cargar(mesaId);
+      abierta(d);
+      if (puerto.requiereCelular && !celular) throw new ErrorApi(400, "celular_requerido", "Escribe tu celular de 10 dígitos para enviarte la solicitud de pago.");
+      const v = cobroVigente(d.cobros, comensalId);
+      if (v?.estado === "pendiente") throw new ErrorApi(409, "cobro_vigente", "Tu solicitud sigue vigente. Ábrela en la app de tu banco o espera a que venza para reenviarla.");
+      if (v?.estado === "pagado" && !v.requiereReembolso) throw new ErrorApi(409, "cobro_pagado_bloquea", "Tu parte ya está pagada.");
+      if (comensalDe(d, comensalId).listo) this.desbloquear(mesaId, comensalId);
+      return this.listo(mesaId, comensalId, celular);
     },
 
     /** Editar de nuevo / regenerar (R9): cancela el cobro pendiente y quita el bloqueo. */
@@ -499,7 +522,7 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
     },
 
     /** R7: otro comensal (o el mismo) paga un faltante. */
-    async cubrir(mesaId: string, cobroOrigenId: string, cubridorId: string) {
+    async cubrir(mesaId: string, cobroOrigenId: string, cubridorId: string, celular?: string) {
       expirarVencidos();
       const nuevoCobro = ejecutar((s) => {
         const d = cargar(mesaId);
@@ -512,12 +535,13 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
           if (e instanceof ErrorRegla) throw new ErrorApi(409, e.codigo, e.message);
           throw e;
         }
+        if (puerto.requiereCelular && !celular) throw new ErrorApi(400, "celular_requerido", "Escribe tu celular de 10 dígitos para enviarte la solicitud de pago.");
         const origen = d.cobros.find((c) => c.id === cobroOrigenId)!;
         const id = insertarCobro(d, datos.comensalId, datos.montoCentavos, origen.consumoCentavos, origen.propinaCentavos, [], datos.cubreCobroId);
         db.prepare("INSERT INTO coberturas (mesa_id, cobro_origen_id, tipo, cobro_id, comensal_id, activa, creada_en) VALUES (?, ?, 'comensal', ?, ?, 1, ?)").run(mesaId, cobroOrigenId, id, cubridorId, ahora());
         return id;
       });
-      const cobro = await pedirAlPuerto(nuevoCobro);
+      const cobro = await pedirAlPuerto(nuevoCobro, celular);
       const d = cargar(mesaId);
       ejecutar((s) => emitir(s, mesaId, "faltante_cubierto", { cobroId: cobroOrigenId, tipo: "comensal", comensalId: cubridorId, cobroCoberturaId: nuevoCobro }));
       return { cobro: propio(cobro), faltante: faltanteApi(faltantesDe(d).find((f) => f.cobroId === cobroOrigenId)!) };
@@ -624,7 +648,7 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
     // ---------- hooks del webhook (src/pey/) ----------
 
     /** Idempotente por `eventoId`. Aplica el pago y evalúa el cierre R6 en la misma transacción. */
-    registrarPago(cobroId: string, eventoId: string, extra: { montoCentavos?: number } = {}): ResultadoWebhook {
+    registrarPago(cobroId: string, eventoId: string, extra: { montoCentavos?: number; comisionCentavos?: number | null } = {}): ResultadoWebhook {
       return ejecutar((s) => {
         const registrar = (resultado: string) =>
           db.prepare("INSERT INTO eventos_webhook (evento_id, cobro_id, tipo, resultado, recibido_en) VALUES (?, ?, 'pago', ?, ?)").run(eventoId, cobroId, resultado, ahora());
@@ -638,6 +662,10 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
           return { resultado: "no_encontrado", mesaCerrada: false };
         }
         const recibido = extra.montoCentavos ?? fila.monto_centavos;
+        // Comisión de Pey al pagador (link): se anota aparte; no entra en la comparación del monto ni en R6.
+        const guardarComision = () => {
+          if (extra.comisionCentavos && extra.comisionCentavos > 0) db.prepare("UPDATE cobros SET comision_centavos = ? WHERE id = ?").run(extra.comisionCentavos, cobroId);
+        };
         const alerta = (tipo: "duplicado" | "monto_distinto") => {
           db.prepare(
             "INSERT INTO alertas_pago (evento_id, mesa_id, cobro_id, comensal_id, tipo, monto_centavos, esperado_centavos, recibido_en) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -647,6 +675,7 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
           return { resultado: tipo, mesaCerrada: cerradaDe(fila.mesa_id) };
         };
         // El QR de Pey admite varios pagos hasta que expira: otro pago a un cobro ya pagado es dinero de más y no cuenta para R6.
+        guardarComision();
         if (fila.estado === "pagado") return alerta("duplicado");
         if (recibido !== fila.monto_centavos) return alerta("monto_distinto");
         let reembolso = 0;

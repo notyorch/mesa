@@ -1,5 +1,5 @@
 // SQLite con node:sqlite (incluido en Node 24, sin dependencias). Dinero en centavos enteros.
-// Migraciones por user_version (1 = esquema inicial, 2 = reembolsado_en y propina_fija_centavos). Este archivo es el único dueño del esquema: quien necesite
+// Migraciones por user_version (1 = esquema inicial, 2 = reembolsado_en y propina_fija_centavos, 3 = alertas_pago, 4 = medio, codi_id, celular_final y comision_centavos). Este archivo es el único dueño del esquema: quien necesite
 // otra columna u otra tabla la pide en el issue #6 en vez de crear su propia migración.
 import { DatabaseSync } from "node:sqlite";
 import type { AlertaPago, Articulo, CobroPropio, ComensalApi, Mesa, Reclamo } from "./tipos.ts";
@@ -7,12 +7,20 @@ import type { CoberturaRegla } from "./reglas/pagos.ts";
 import { calcularCuenta } from "./reglas/cuenta.ts";
 import { articulosPrueba, comensalesPrueba, mesaPrueba, reclamosPrueba } from "./datos/prueba.ts";
 
-const VERSION = 3;
+const VERSION = 4;
 
 /** v1 → v2 (aditiva): bases creadas con el esquema inicial. Las nuevas ya traen estas columnas en ESQUEMA. */
 const MIGRACION_2 = `
   ALTER TABLE cobros ADD COLUMN reembolsado_en TEXT;
   ALTER TABLE comensales ADD COLUMN propina_fija_centavos INTEGER CHECK (propina_fija_centavos >= 0);
+`;
+
+/** v3 → v4 (aditiva): medio de cobro (null = bases viejas: se deduce de `enlace`), folio CoDi del push, últimos 4 dígitos del celular y comisión que Pey sumó al pagador. */
+const MIGRACION_4 = `
+  ALTER TABLE cobros ADD COLUMN medio TEXT CHECK (medio IN ('link','qr','pn'));
+  ALTER TABLE cobros ADD COLUMN codi_id TEXT;
+  ALTER TABLE cobros ADD COLUMN celular_final TEXT;
+  ALTER TABLE cobros ADD COLUMN comision_centavos INTEGER;
 `;
 
 /** v2 → v3 (aditiva): alertas de pago duplicado o de monto distinto (v1.4). Las bases nuevas ya la traen en ESQUEMA. */
@@ -86,6 +94,10 @@ const ESQUEMA = `
     pey_id TEXT,                          -- id del cobro en Pey
     enlace TEXT,
     qr TEXT,
+    medio TEXT CHECK (medio IN ('link','qr','pn')), -- null = cobro anterior a la v4: link si hay enlace, si no qr
+    codi_id TEXT,                         -- folio CoDi (20 dígitos) del push
+    celular_final TEXT,                   -- SOLO los últimos 4 dígitos del celular; el número completo nunca se guarda
+    comision_centavos INTEGER,            -- comisión que Pey sumó al pagador en el link (amountBreakdown.fee)
     expira_en TEXT,                       -- plazo de Mesa (R7); null = sin plazo
     error_detalle TEXT,
     creado_en TEXT NOT NULL,
@@ -139,8 +151,9 @@ export function abrirDb(ruta: string): DatabaseSync {
     try {
       if (actual === 0) db.exec(ESQUEMA);
       else {
-        if (actual === 1) db.exec(MIGRACION_2);
-        db.exec(MIGRACION_3);
+        if (actual <= 1) db.exec(MIGRACION_2);
+        if (actual <= 2) db.exec(MIGRACION_3);
+        db.exec(MIGRACION_4);
       }
       db.exec(`PRAGMA user_version = ${VERSION}`);
       db.exec("COMMIT");
@@ -192,7 +205,7 @@ export function leerMesa(db: DatabaseSync, id: string): MesaCompleta | null {
   const cobros = todo<Omit<CobroFila, "requiereReembolso"> & { requiereReembolso: number }>(
     `SELECT id, mesa_id AS mesaId, comensal_id AS comensalId, monto_centavos AS montoCentavos, consumo_centavos AS consumoCentavos,
             propina_centavos AS propinaCentavos, estado, cubre_cobro_id AS cubreCobroId, requiere_reembolso AS requiereReembolso, reembolsado_en AS reembolsadoEn,
-            pey_id AS peyId, enlace, qr, expira_en AS expiraEn, error_detalle AS errorDetalle, creado_en AS creadoEn, pagado_en AS pagadoEn
+            pey_id AS peyId, enlace, qr, medio, celular_final AS celularFinal, comision_centavos AS comisionCentavos, expira_en AS expiraEn, error_detalle AS errorDetalle, creado_en AS creadoEn, pagado_en AS pagadoEn
      FROM cobros WHERE mesa_id = ? ORDER BY rowid`,
   ).map((c) => ({ ...c, requiereReembolso: c.requiereReembolso === 1 }));
   const coberturas = todo<Omit<CoberturaRegla, "activa"> & { activa: number }>(

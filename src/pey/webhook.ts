@@ -110,7 +110,7 @@ export function rutaWebhookPey(op: OpcionesWebhook) {
           resultados.push("sin_monto");
           continue;
         }
-        const r = servicio.registrarPago(cobroId, claveDePago(t.id, `${id}:${t.id}`), { montoCentavos: t.montoCentavos });
+        const r = servicio.registrarPago(cobroId, claveDePago(t.id, `${id}:${t.id}`), { montoCentavos: t.montoCentavos, comisionCentavos: t.comisionCentavos });
         log(`Webhook de Pey ${id}: payment_link.status_updated cobro ${cobroId} → ${r.resultado}${r.mesaCerrada ? " (mesa cerrada)" : ""}.`);
         resultados.push(r.resultado);
         cerrada ||= r.mesaCerrada;
@@ -153,10 +153,12 @@ export function rutaWebhookPey(op: OpcionesWebhook) {
 
       const externo = ev.metadata?.externalMetadata?.cobroId;
       const porMetadata = typeof externo === "string" && externo ? externo : null;
-      const porPeyId = !porMetadata && typeof ev.codiQrId === "string" ? (op.buscarPorPeyId?.(ev.codiQrId) ?? null) : null;
+      // Respaldo: `codiQrId` (QR) o `transactionId` (push: es el `peyId` que guardó Mesa, docs/pey.md §6).
+      const idPey = typeof ev.codiQrId === "string" ? ev.codiQrId : tipo === "codi.pn.payment_received" && typeof ev.transactionId === "string" ? ev.transactionId : null;
+      const porPeyId = !porMetadata && idPey ? (op.buscarPorPeyId?.(idPey) ?? null) : null;
       const cobroId = porMetadata ?? porPeyId;
       if (!cobroId) {
-        log(`Webhook de Pey ${id}: no se pudo ubicar el cobro (sin cobroId en metadata ni codiQrId conocido). Revisar a mano.`);
+        log(`Webhook de Pey ${id}: no se pudo ubicar el cobro (sin cobroId en metadata ni codiQrId/transactionId conocido). Revisar a mano.`);
         return res.code(200).send({ ok: true, resultado: "no_encontrado" });
       }
       if (typeof ev.amount !== "number" || !Number.isFinite(ev.amount) || ev.amount <= 0) {

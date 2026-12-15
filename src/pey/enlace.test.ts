@@ -128,7 +128,7 @@ test("sin MESA_URL_PUBLICA (o sin https) el cobro falla con mensaje claro y no l
 });
 
 test("el arranque no se cae sin MESA_URL_PUBLICA: solo advierte", () => {
-  const c = configurarPey({ PEY_API_KEY: "KEY-FALSA-NO-ES-REAL", PEY_WEBHOOK_SECRET: SECRETO });
+  const c = configurarPey({ PEY_API_KEY: "KEY-FALSA-NO-ES-REAL", PEY_WEBHOOK_SECRET: SECRETO, PEY_MEDIO: "link" });
   assert.equal(c.medio, "link");
   assert.ok(c.advertencias.some((a) => a.includes("MESA_URL_PUBLICA")));
   assert.equal(configurarPey({ PEY_API_KEY: "KEY-FALSA-NO-ES-REAL", PEY_WEBHOOK_SECRET: SECRETO, PEY_MEDIO: "qr" }).advertencias.length, 0);

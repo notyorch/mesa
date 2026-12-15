@@ -4,7 +4,7 @@
 import { qrMatriz, qrTrazo } from "./qr.js";
 import {
   PROPINAS_RAPIDAS_BPS, pesos, nombresEnLista, yoDe, miFila, cobrosPorPagar, pantalla, tarjetaPlatillo, tarjetasCubrir,
-  progreso, estadoDeComensal, leerPesos, bpsParaPropina, datosDePago, errorParaMostrar, retornoDePago, segundosPara, detalleParte, avisoParaTodaLaMesa,
+  progreso, estadoDeComensal, celularValido, leerPesos, bpsParaPropina, datosDePago, errorParaMostrar, retornoDePago, segundosPara, detalleParte, avisoParaTodaLaMesa,
 } from "./estado.js";
 
 const $ = (c) => (window.Mesa ? window.Mesa.dineroDeCentavos(c) : pesos(c));
@@ -13,7 +13,7 @@ const claveId = `mesa:comensal:${mesaId}`;
 const EVENTOS = ["conectado", "comensal_unido", "reclamo_cambiado", "articulo_cambiado", "propina_cambiada", "listo", "comensal_desbloqueado",
   "cobro_creado", "cobro_pagado", "cobro_expirado", "cobro_cancelado", "cobro_error", "faltante_cubierto", "mesa_cerrada", "mesa_eliminada"];
 
-const st = { yoId: leerId(), datos: null, vista: null, ui: { retorno: retornoDePago(location.search), paso: "eligiendo", red: "ok", otra: null, otraError: null, cuentaCambio: false }, errorMesa: null, errores: {}, ocupado: new Set(), pantallaPrev: null, listoPrev: false, pidiendo: false, repetir: false };
+const st = { yoId: leerId(), datos: null, vista: null, ui: { retorno: retornoDePago(location.search), paso: "eligiendo", red: "ok", otra: null, otraError: null, cuentaCambio: false, celular: "", celularError: null }, errorMesa: null, errores: {}, ocupado: new Set(), pantallaPrev: null, listoPrev: false, pidiendo: false, repetir: false };
 let limpiezas = [];
 let despues = []; // se ejecuta al terminar de pintar, ya con los nodos en el documento
 
@@ -157,10 +157,43 @@ const ponerPropina = (bps) => {
     while (propinaSiguiente !== null) { const b = propinaSiguiente; propinaSiguiente = null; await api("PUT", yoRuta("/propina"), { propinaBps: b }); }
   });
 };
-const hacerListo = () => hacer("listo", () => api("POST", yoRuta("/listo")));
+// El celular vive solo en la memoria de esta pestaña (no en localStorage ni en la URL) y viaja una vez al API, que lo reenvía a Pey.
+function celularDeUi() {
+  const c = celularValido(st.ui.celular);
+  st.ui.celularError = c ? null : "Escribe los 10 dígitos de tu celular, sin el +52.";
+  if (!c) pintar();
+  return c;
+}
+const hacerListo = () => {
+  const cuerpo = st.datos?.requiereCelular ? { celular: celularDeUi() } : undefined;
+  if (cuerpo && !cuerpo.celular) return;
+  return hacer("listo", () => api("POST", yoRuta("/listo"), cuerpo));
+};
 const editarDeNuevo = () => hacer("editar", async () => { st.ui.yoDesbloqueo = true; st.ui.paso = "revisar"; await api("POST", yoRuta("/desbloquear")); });
-const regenerar = () => hacer("regenerar", async () => { st.ui.yoDesbloqueo = true; await api("POST", yoRuta("/desbloquear")); await api("POST", yoRuta("/listo")); });
-const cubrir = (cobroId) => hacer(`c-${cobroId}`, () => api("POST", `/cobros/${encodeURIComponent(cobroId)}/cubrir`, { comensalId: st.yoId }));
+const regenerar = () => {
+  if (!st.datos?.requiereCelular) return hacer("regenerar", async () => { st.ui.yoDesbloqueo = true; await api("POST", yoRuta("/desbloquear")); await api("POST", yoRuta("/listo")); });
+  // Con push CoDi: "Reenviar la solicitud". El API solo la crea si la anterior venció o falló (nunca dos vivas a la vez).
+  const celular = celularDeUi();
+  if (!celular) return;
+  return hacer("regenerar", async () => { st.ui.yoDesbloqueo = true; st.ui.paso = "revisar"; await api("POST", yoRuta("/reenviar"), { celular }); });
+};
+const cubrir = (cobroId) => {
+  const celular = st.datos?.requiereCelular ? celularDeUi() : undefined;
+  if (st.datos?.requiereCelular && !celular) return;
+  return hacer(`c-${cobroId}`, () => api("POST", `/cobros/${encodeURIComponent(cobroId)}/cubrir`, { comensalId: st.yoId, ...(celular ? { celular } : {}) }));
+};
+
+/** Campo del celular (solo con push CoDi). Se usa donde se crea una solicitud: Listo, reenviar y cubrir. */
+function campoCelular(id) {
+  if (!st.datos?.requiereCelular) return null;
+  const err = st.ui.celularError;
+  const entrada = h("input", { clase: "m-campo__entrada", id, "data-k": id, type: "tel", inputmode: "tel", autocomplete: "tel-national", maxlength: "14", placeholder: "10 dígitos", value: st.ui.celular ?? "",
+    "aria-invalid": err ? "true" : null, "aria-describedby": `${id}-ayuda` });
+  entrada.addEventListener("input", () => { st.ui.celular = entrada.value; });
+  return h("label", { clase: "m-campo", for: id }, h("span", { clase: "m-campo__etiqueta" }, "Tu celular (10 dígitos)"), h("span", { clase: "m-campo__caja" }, entrada),
+    h("span", { clase: "m-ayuda", id: `${id}-ayuda` }, "Te llegará una solicitud de pago CoDi en la app de tu banco. Solo se usa para enviarte este cobro."),
+    err ? h("span", { clase: "m-ayuda m-ayuda--error", role: "alert" }, err) : null);
+}
 
 // ---------- Piezas ----------
 function progresoVista(datos) {
@@ -194,6 +227,7 @@ function tarjetasDeCubrir(datos) {
     return h("section", { clase: "m-cubrir", "aria-live": "polite" },
       h("div", { clase: "m-cubrir__cabeza" }, icono("alerta"), avatar(dueno), h("p", { clase: "m-cubrir__titulo" }, `A ${t.nombre} se le venció su cobro`)),
       h("p", { clase: "m-nota m-cubrir__texto" }, "Faltan ", h("strong", { clase: "m-monto" }, $(t.montoCentavos)), " para cerrar la mesa. Si nadie la cubre, el mesero la cobra en efectivo o tarjeta."),
+      enCurso ? null : campoCelular(`celular-${t.cobroId}`),
       boton(ocupado(clave) ? "Generando tu cobro…" : err ? "Reintentar" : `Cubrir esta parte · ${$(t.montoCentavos)}`,
         { clase: "m-boton m-boton--primario m-boton--grande", disabled: enCurso, "aria-busy": ocupado(clave) || null, "data-k": clave, onclick: () => cubrir(t.cobroId) }, ocupado(clave) ? h("span", { clase: "m-giro", "aria-hidden": "true" }) : null),
       enCurso ? h("p", { clase: "m-nota m-cubrir__texto" }, t.quienId === st.yoId ? "Estás cubriendo esta parte. Paga tu cobro arriba." : `${t.quien} está cubriendo esta parte.`) : null,
@@ -315,6 +349,7 @@ function pRevisar(d) {
         otra ? h("label", { clase: "m-campo", for: "otra" }, h("span", { clase: "m-campo__etiqueta" }, "Otra propina en pesos"), h("span", { clase: "m-campo__caja" }, campo, h("span", { clase: "m-campo__sufijo" }, "MXN")),
           errOtra ? h("span", { clase: "m-ayuda m-ayuda--error", id: "otra-error", role: "alert" }, errOtra) : null) : null,
         h("p", { clase: "m-nota" }, "Sugerimos 10% de propina. Puedes cambiarla o dejarla en $0.")),
+      campoCelular("celular"),
       err ? errorEnLinea(err) : null,
     ],
     accion: [
@@ -357,6 +392,17 @@ function tarjetaCobro(d, cobro) {
     const vigila = setInterval(() => { menos2.hidden = segundosPara(cobro.expiraEn) > 120 || segundosPara(cobro.expiraEn) === 0; }, 1000);
     limpiezas.push(detener, () => clearInterval(vigila));
   });
+  // Push CoDi: no hay enlace ni QR; el comensal acepta la solicitud en la app de su banco. Reenviar solo cuando la anterior venció o falló.
+  if (cobro.medio === "pn") {
+    return h("section", { clase: "m-cobro", "data-medio": "pn" },
+      h("p", { clase: "m-nota" }, `${por} · ${nombreMesa(d)}`),
+      h("h2", { clase: "m-cobro__titulo", tabindex: "-1" }, "Abre la app de tu banco y acepta la solicitud de ", h("span", { clase: "m-monto" }, $(cobro.montoCentavos))),
+      cobro.celularFinal ? h("p", { clase: "m-nota" }, `Enviado al ****${cobro.celularFinal}`) : null,
+      h("p", { clase: "m-nota" }, propio ? `Consumo ${$(cobro.consumoCentavos)} + propina ${$(cobro.propinaCentavos)}` : "Es la parte de quien no alcanzó a pagar a tiempo."),
+      cont,
+      h("div", { clase: "m-cobro__acciones" }, boton("Reenviar la solicitud", { clase: "m-boton m-boton--secundario", disabled: true })),
+      h("p", { clase: "m-nota" }, "¿No te llegó? Cuando se venza podrás reenviarla. Si no la aceptas a tiempo, no se te cobra nada."));
+  }
   // Con enlace: botón grande en la misma pestaña (el comensal vuelve por successUrl). El QR, si hay, va plegado.
   const acciones = [];
   let qr = null;
@@ -420,9 +466,11 @@ function pVencido(d, v) {
   return {
     cuerpo: [
       rechazado ? resultado("error", "error", "Tu banco rechazó el pago", "No se te cobró nada. Revisa tu saldo o intenta con otra cuenta.")
+        : v.cobro?.medio === "pn" ? resultado("vencido", "alerta", "Tu solicitud venció", "No se te cobró nada. Reenvíala para pagar tu parte.")
         : resultado("vencido", "alerta", "Tu cobro venció", "No se te cobró nada. Genera uno nuevo para pagar tu parte."),
       v.cobro?.enlace ? h("p", { clase: "m-nota" }, "Si ya pagaste con el enlace, avísale al mesero: tu pago puede tardar en verse.") : null,
-      boton(ocupado("regenerar") ? "Generando tu cobro…" : rechazado ? "Intentar de nuevo" : "Generar un cobro nuevo", { clase: "m-boton m-boton--primario m-boton--grande", "aria-busy": ocupado("regenerar") || null, onclick: regenerar }),
+      campoCelular("celular"),
+      boton(ocupado("regenerar") ? (st.datos?.requiereCelular ? "Enviando la solicitud…" : "Generando tu cobro…") : st.datos?.requiereCelular ? "Reenviar la solicitud" : rechazado ? "Intentar de nuevo" : "Generar un cobro nuevo", { clase: "m-boton m-boton--primario m-boton--grande", "aria-busy": ocupado("regenerar") || null, onclick: regenerar }),
       err ? errorEnLinea(err) : null,
       h("p", { clase: "m-nota" }, "Si no lo generas, cualquiera de la mesa puede cubrir tu parte o el mesero la cobra en efectivo o tarjeta."),
       progresoVista(d), quienLista(d), ...tarjetasDeCubrir(d),
@@ -439,7 +487,8 @@ function pCubierto(d, v) {
 function pSinCobro(d) {
   const err = hayError("regenerar");
   return { cuerpo: [resultado("error", "error", "No pudimos generar tu cobro", "No se te cobró nada. Intenta de nuevo en unos segundos."),
-    boton(ocupado("regenerar") ? "Generando tu cobro…" : "Reintentar", { clase: "m-boton m-boton--primario m-boton--grande", "aria-busy": ocupado("regenerar") || null, onclick: regenerar }), err ? errorEnLinea(err) : null, progresoVista(d)] };
+    campoCelular("celular"),
+    boton(ocupado("regenerar") ? "Generando tu cobro…" : st.datos?.requiereCelular ? "Reenviar la solicitud" : "Reintentar", { clase: "m-boton m-boton--primario m-boton--grande", "aria-busy": ocupado("regenerar") || null, onclick: regenerar }), err ? errorEnLinea(err) : null, progresoVista(d)] };
 }
 
 function pCerrada(d) {

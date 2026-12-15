@@ -165,6 +165,12 @@ export function datosDePago(cobro) {
   return { enlace, qrImagen, qrTexto, hayAlgo: Boolean(enlace || qr) };
 }
 
+/** Celular de 10 dígitos (acepta espacios, guiones, puntos y paréntesis) o null. Es lo único que acepta el API; el +52 no se escribe. */
+export function celularValido(texto) {
+  const limpio = String(texto ?? "").replace(/[\s\-.()]/g, "");
+  return /^[0-9]{10}$/.test(limpio) ? limpio : null;
+}
+
 /** Texto de error (qué pasó, si se cobró algo, qué hacer) a partir del código del API. Sin códigos técnicos. */
 /** Al volver del link de pago, Pey redirige a `?pago=ok` o `?pago=cancelado` (successUrl / backUrl). Cualquier otra cosa: null. */
 export function retornoDePago(search) {
@@ -177,6 +183,9 @@ export function errorParaMostrar(err) {
   const t = (titulo, texto) => ({ titulo, texto });
   if (cod === "seleccion_bloqueada") return t("Tu selección está bloqueada", "Ya generaste tu cobro. Si necesitas cambiar algo, cancela tu cobro y genera otro.");
   if (cod === "pey_no_disponible") return t("No pudimos generar tu cobro", "No se te cobró nada. Intenta de nuevo en unos segundos.");
+  if (cod === "celular_requerido") return t("Falta tu celular", "Escribe los 10 dígitos de tu celular para enviarte la solicitud de pago. No se te cobró nada.");
+  if (cod === "celular_rechazado") return t("No pudimos enviar la solicitud", "No se te cobró nada. Revisa que sea el celular donde tienes CoDi activo, o prueba con otro número.");
+  if (cod === "cobro_vigente") return t("Tu solicitud sigue vigente", "Ábrela en la app de tu banco. Si vence, podrás reenviarla.");
   if (cod === "mesa_cerrada") return t("La mesa está cerrada", "Ya se pagó la cuenta completa. Gracias por comer en grupo.");
   if (cod === "no_encontrado") return t("Esta mesa ya no existe", "Pídele al mesero el QR de tu mesa.");
   if (cod === "cobro_pagado_bloquea") return t("No se pudo cambiar", "Alguien de la mesa ya pagó y ese cambio movería su monto. No se te cobró nada.");
