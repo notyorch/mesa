@@ -14,8 +14,8 @@ const host = process.env.HOST ?? "127.0.0.1";
 const ruta = process.env.DB_PATH || "data/mesa.db";
 if (ruta !== ":memory:") mkdirSync(dirname(ruta), { recursive: true });
 const db = abrirDb(ruta);
-// Los datos de prueba son solo para desarrollo; en producción SEMBRAR_PRUEBA=0.
-if (process.env.SEMBRAR_PRUEBA !== "0") sembrarPrueba(db);
+// La mesa de prueba (Ana, Beto y Carla) solo se crea si se pide con SEMBRAR_PRUEBA=1.
+if (process.env.SEMBRAR_PRUEBA === "1") sembrarPrueba(db);
 
 const panelToken = process.env.PANEL_TOKEN || undefined;
 if (!panelToken) console.warn("PANEL_TOKEN no está definido: las rutas del mesero responderán 503.");
