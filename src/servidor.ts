@@ -6,6 +6,7 @@ import { configurarPey } from "./pey/config.ts";
 import { iniciarRelojExpiracion } from "./pey/reloj.ts";
 import { iniciarConciliacion } from "./pey/conciliacion.ts";
 import { urlWebhookValida } from "./restaurante/webhook.ts";
+import { cargarMarca } from "./marca/marca.ts";
 
 const puerto = Number(process.env.PORT ?? 3000);
 const host = process.env.HOST ?? "127.0.0.1";
@@ -27,6 +28,11 @@ const pey = configurarPey(process.env, {
 for (const a of pey.advertencias) console.warn(a);
 console.log(`Pey: modo ${pey.modo}, medio ${pey.medio}.`);
 
+// Marca (white label): nunca tumba el arranque; lo que falle se avisa aquí.
+const marca = cargarMarca(process.env);
+for (const a of marca.advertencias) console.warn(`Marca: ${a}`);
+console.log(`Marca: ${marca.nombre} (${marca.origen}).`);
+
 const limitePorMinuto = Number(process.env.LIMITE_PETICIONES_POR_MINUTO) || undefined;
 // Panel del restaurante (#36): RESTAURANTE_TOKEN propio; POS_WEBHOOK_URL (https) y POS_WEBHOOK_SECRETO activan el aviso saliente al cerrar mesas.
 const restauranteToken = process.env.RESTAURANTE_TOKEN || undefined;
@@ -38,7 +44,7 @@ if (process.env.POS_WEBHOOK_URL) {
   else webhookPos = { url: process.env.POS_WEBHOOK_URL, secreto: process.env.POS_WEBHOOK_SECRETO };
 }
 const app = crearApp(db, {
-  panelToken, limitePorMinuto, puerto: pey.puerto, extensiones: pey.extensiones,
+  marca, panelToken, limitePorMinuto, puerto: pey.puerto, extensiones: pey.extensiones,
   restaurante: {
     token: restauranteToken, webhookPos,
     pey: { modo: pey.modo, medio: pey.medio, apiKey: Boolean(process.env.PEY_API_KEY), secretoWebhook: Boolean(process.env.PEY_WEBHOOK_SECRET), urlPublica: process.env.MESA_URL_PUBLICA?.trim() || null },

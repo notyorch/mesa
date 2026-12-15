@@ -192,7 +192,9 @@ export function abrirRecibo(datos, tipo, alCerrar = () => {}, { animar = false }
   const teclas = (ev) => { if (ev.key === "Escape") cerrar(); };
   const imprimir = h("button", { type: "button", clase: "m-boton m-boton--primario", onclick: () => window.print() }, esComensal ? "Guardar en PDF" : "Guardar o imprimir");
   const cerrarBtn = h("button", { type: "button", clase: "m-boton m-boton--secundario", onclick: cerrar }, "Cerrar");
-  const hoja = h("article", { clase: `recibo__hoja${esComensal ? " recibo__hoja--ticket" : ""}`, "data-theme": "dia" }, titulo, ...(tipo === "mesa" ? hojaMesa(datos) : hojaComensal(datos)).flat().filter(Boolean));
+  // Marca del restaurante (white label): el servidor pone .m-marca en la página; sin marca propia no hay nada que copiar.
+  const marca = document.querySelector("header.m-marca")?.cloneNode(true) ?? null;
+  const hoja = h("article", { clase: `recibo__hoja${esComensal ? " recibo__hoja--ticket" : ""}`, "data-theme": "dia" }, marca, titulo, ...(tipo === "mesa" ? hojaMesa(datos) : hojaComensal(datos)).flat().filter(Boolean));
   const capa = h("div", { id: "recibo-imprimible", clase: "recibo-capa", role: "dialog", "aria-modal": "true", "aria-labelledby": "recibo-titulo", "data-animar": conAnimacion ? "1" : null },
     h("div", { clase: "recibo__acciones no-imprimir" }, imprimir, cerrarBtn),
     esComensal ? h("div", { clase: "recibo__ranura no-imprimir", "aria-hidden": "true" }) : null,

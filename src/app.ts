@@ -11,6 +11,8 @@ import { crearServicio, type Servicio } from "./api/servicio.ts";
 import { ErrorRegla } from "./reglas/pagos.ts";
 import { rutasRestaurante, type EstadoPey } from "./restaurante/rutas.ts";
 import { crearNotificadorPos, urlWebhookValida, type ConfigWebhookPos } from "./restaurante/webhook.ts";
+import { cargarMarca, type Marca } from "./marca/marca.ts";
+import { rellenarHtml, rutasMarca } from "./marca/rutas.ts";
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), "..");
 const html = (ruta: string) => readFileSync(join(raiz, ruta), "utf8");
@@ -27,6 +29,8 @@ export type OpcionesApp = {
   puerto?: PuertoCobros;
   /** Valor de PANEL_TOKEN. Sin él, las rutas del mesero responden 503. */
   panelToken?: string;
+  /** Marca del restaurante (white label). Por omisión la que dicte `MESA_MARCA` o `marca/marca.json`. */
+  marca?: Marca;
   reloj?: () => Date;
   plazoCobroMs?: number;
   /** Peticiones por minuto, por mesa + IP, para listo, desbloquear y cubrir (llaman a Pey). Por omisión 30. */
@@ -39,6 +43,7 @@ export type OpcionesApp = {
 
 export function crearApp(db: DatabaseSync, opciones: OpcionesApp = {}) {
   const app = Fastify({ logger: false });
+  const marca = opciones.marca ?? cargarMarca({});
   const cfgPos = opciones.restaurante?.webhookPos;
   const notificarPos = cfgPos ? crearNotificadorPos(db, cfgPos, opciones.reloj ? () => opciones.reloj!().getTime() : Date.now) : null;
   const servicio = crearServicio(db, {
@@ -62,8 +67,9 @@ export function crearApp(db: DatabaseSync, opciones: OpcionesApp = {}) {
   // JS y CSS propios de cada app, junto a su HTML.
   app.register(fastifyStatic, { root: join(raiz, "app"), prefix: "/app/", decorateReply: false });
 
-  app.get("/m/:mesa", async (_req, res) => res.type("text/html").send(html("app/comensal/index.html")));
-  app.get("/panel", async (_req, res) => res.type("text/html").send(html("app/panel/index.html")));
+  rutasMarca(app, marca);
+  app.get("/m/:mesa", async (_req, res) => res.type("text/html").send(rellenarHtml(html("app/comensal/index.html"), marca)));
+  app.get("/panel", async (_req, res) => res.type("text/html").send(rellenarHtml(html("app/panel/index.html"), marca)));
   app.get("/restaurante", async (_req, res) => res.type("text/html").send(html("app/restaurante/index.html")));
   app.get("/salud", async () => ({ ok: true }));
 

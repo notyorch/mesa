@@ -429,7 +429,9 @@ function crearVista(opciones = {}) {
   const btnSalir = boton("Salir", { variante: "fantasma", onclick: () => cerrarSesion() });
   pintarIconos(btnTema);
   const logo = (color) => h("img", { class: `marca-img marca-img--${color}`, src: `/diseno/logo/horizontal-${color}.svg`, alt: "Mesa", width: "116", height: "28" });
-  const barra = h("header", { class: "panel__barra" }, h("div", { class: "panel__logo" }, logo("blanco"), logo("negro")), titulo, meta, chipFaltantes, conexion, btnQR, btnTema, btnNueva, btnSalir);
+  // Marca propia (white label): el servidor pone header.m-marca en la página y pasa al encabezado; sin marca propia queda el logo de Mesa.
+  const marcaPropia = document.querySelector("header.m-marca");
+  const barra = h("header", { class: "panel__barra" }, h("div", { class: "panel__logo" }, ...(marcaPropia ? [marcaPropia] : [logo("blanco"), logo("negro")])), titulo, meta, chipFaltantes, conexion, btnQR, btnTema, btnNueva, btnSalir);
 
   function cambiarTema() {
     const t = document.documentElement.getAttribute("data-theme") === "noche" ? "dia" : "noche";

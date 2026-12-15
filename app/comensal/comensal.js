@@ -475,6 +475,8 @@ function pPagar(d, v) {
 
 /** Pie "Con tecnologías de Mesa": solo en la pantalla de pago. El logotipo va como imagen; el tema elige blanco (Día) o negro (Noche). */
 function pieMarca() {
+  // mostrarFuncionaConMesa=false (marca.json) apaga este pie.
+  if (document.documentElement.dataset.marcaPie === "0") return null;
   const logo = (color) => h("img", { clase: `marca-img marca-img--${color}`, src: `/diseno/logo/logotipo-${color}.svg`, alt: "Mesa", width: "65", height: "22" });
   return h("footer", { clase: "pie-marca" }, h("span", {}, "Con tecnologías de"), logo("blanco"), logo("negro"));
 }
@@ -545,7 +547,7 @@ function pintar() {
     const d = st.datos, v = st.vista;
     partes = { unirse: () => pUnirse(d), eligiendo: () => pEligiendo(d), revisar: () => pRevisar(d), pagar: () => pPagar(d, v), pagado: () => pPagado(d, v),
       vencido: () => pVencido(d, v), cubierto: () => pCubierto(d, v), sin_cobro: () => pSinCobro(d), cerrada: () => pCerrada(d) }[nombre]();
-    document.title = `Mesa · ${d.mesa.nombre}`;
+    document.title = `${document.documentElement.dataset.marcaNombre || "Mesa"} · ${d.mesa.nombre}`;
   }
   raiz.replaceChildren(...partes.cuerpo.flat().filter(Boolean));
   accion.replaceChildren(...(partes.accion ?? []).filter(Boolean));
