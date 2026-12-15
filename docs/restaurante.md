@@ -127,7 +127,7 @@ El formato, las cabeceras, cómo verificar la firma, el TLS y el mapeo a Odoo es
 
 ## 6. Estado de Pey
 
-La pestaña Conexiones (`GET /api/restaurante/pey`) muestra: si Pey está configurado, el modo (`real` o `doble`), el medio (`pn`, `link` o `qr`), si hay API key (sí/no), si hay secreto del webhook (sí/no) y la URL del webhook a registrar en Pey (`<MESA_URL_PUBLICA>/webhooks/pey`).
+La pestaña Conexiones (`GET /api/restaurante/pey`) muestra: si Pey está configurado, el modo (`real` o `doble`), el medio (`push_notification`, `link` o `qr`), si hay API key (sí/no), si hay secreto del webhook (sí/no) y la URL del webhook a registrar en Pey (`<MESA_URL_PUBLICA>/webhooks/pey`).
 
 **La API key de Pey no se captura ni se ve desde la interfaz.** Los secretos se quedan en variables de entorno del servidor: quien lo administra corre `npm run configurar`, que los pide en la terminal sin mostrarlos y los guarda en `.env` con permiso 600. Las credenciales de Pey son de un integrante mayor de edad y no se comparten (AGENTS.md §2.3).
 

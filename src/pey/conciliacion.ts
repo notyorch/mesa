@@ -54,7 +54,7 @@ export function crearConciliador(op: OpcionesConciliacion) {
         let txs: { id: string; estado: string; montoCentavos: number | null; comisionCentavos?: number | null; pagadoEn?: number | null; rastreo?: string | null; banco?: string | null; metodo?: string | null }[];
         try {
           // Un cobro usa un solo medio: el push se consulta con `GET /transaction/{id}`; el link con `GET /payment-link/{id}` (solo trae transacciones pagadas).
-          txs = c.medio === "pn"
+          txs = c.medio === "push_notification"
             ? [await op.cliente.consultarTransaccion(c.peyId)]
             : c.medio === "link"
               ? (await op.cliente.consultarEnlace(c.peyId)).transacciones.map((t) => ({ id: t.id, estado: "PAID", montoCentavos: t.montoCentavos, comisionCentavos: t.comisionCentavos, pagadoEn: t.pagadoEn, rastreo: t.rastreo, banco: t.banco, metodo: t.metodo }))

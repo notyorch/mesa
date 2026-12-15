@@ -177,7 +177,7 @@ Propuesta de columnas, solo con datos que el API entrega o que Mesa necesita:
 | Columna | Origen / motivo |
 |---|---|
 | `id` interno, `mesa_id`, `comensal_id` | Propios de Mesa |
-| `medio` (`qr`, `pn`, `link`) | Propio |
+| `medio` (`qr`, `push_notification`, `link`) | Propio |
 | `monto_consumo`, `monto_propina`, `monto_total` | Reglas R4 y R5. El monto enviado a Pey es el total (`amount`) |
 | `pey_codi_qr_id` (IDC) | `id` de la respuesta de `/codi/qr`; llega como `codiQrId` en el webhook |
 | `pey_transaction_id` (ULID) | `transactionId` de `/codi/pn`; en QR se conoce hasta el primer webhook |

@@ -27,7 +27,7 @@ const pey = configurarPey(process.env, {
   buscarPorPeyId: (peyId) => (db.prepare("SELECT id FROM cobros WHERE pey_id = ?").get(peyId) as { id: string } | undefined)?.id ?? null,
 });
 for (const a of pey.advertencias) console.warn(a);
-const NOMBRE_MEDIO: Record<string, string> = { link: "enlace de pago de Pey", pn: "solicitud de pago al celular", qr: "código QR" };
+const NOMBRE_MEDIO: Record<string, string> = { link: "enlace de pago de Pey", push_notification: "solicitud de pago al celular", qr: "código QR" };
 console.log(`Pey: modo ${pey.modo}, cobro por ${NOMBRE_MEDIO[pey.medio] ?? pey.medio}.`);
 
 // Marca (white label): nunca tumba el arranque; lo que falle se avisa aquí.

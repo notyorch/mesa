@@ -2,7 +2,7 @@
 // Todo lo que viene del servidor entra al DOM con textContent o atributos, nunca con HTML armado a mano.
 // El token vive solo en sessionStorage y en la cabecera X-Restaurante-Token. La API key de Pey no pasa por esta interfaz.
 import {
-  ES_CODI, MONEDAS, NOMBRES_MEDIO, NOMBRES_MONEDA, anchosDesglose, barrasPorDia, cifra, diaCorto, duracion, pesos, porcentaje, rangoPreset, textoPrecio, textoTendencia, validarPrecio,
+  ES_CODI, MONEDAS, NOMBRES_MEDIO, NOMBRES_MONEDA, anchosDesglose, barrasPorDia, cifra, diaCorto, duracion, huellaCorta, pesos, porcentaje, rangoPreset, textoPrecio, textoTendencia, validarPrecio,
 } from "./vista.js";
 
 const Mesa = window.Mesa;
@@ -535,6 +535,29 @@ async function vistaConexiones() {
 }
 
 /** "Conexión con tu POS" (#44): aviso al cerrar una mesa con el contrato mesa.pos.v1. Las API keys se escriben aquí pero nunca se vuelven a mostrar. */
+/**
+ * Llave pública de Mesa: oculta por omisión (solo la huella corta, para identificarla). "Mostrar" la inserta en el DOM y "Ocultar" la quita
+ * (no se esconde con CSS). "Copiar llave pública" la copia sin mostrarla. El PEM vive solo en este cierre, no en ningún atributo del DOM.
+ */
+function llavePublica(llave) {
+  if (!llave) return h("p", { class: "m-ayuda" }, "Se genera cuando el servidor tenga la llave maestra.");
+  const zona = h("div", { id: "pos-llave-zona" });
+  const ver = boton("Mostrar", { nombreIcono: "candado", "aria-expanded": "false", "aria-controls": "pos-llave-zona" });
+  ver.addEventListener("click", () => {
+    const abrir = ver.getAttribute("aria-expanded") !== "true";
+    ver.setAttribute("aria-expanded", String(abrir));
+    ver.lastChild.textContent = abrir ? "Ocultar" : "Mostrar";
+    if (abrir) zona.replaceChildren(h("textarea", { class: "pos__llave", readonly: true, "aria-label": "Llave pública de Mesa", rows: "6", spellcheck: "false" }, llave.publicaPem));
+    else zona.replaceChildren();
+  });
+  const copiar = boton("Copiar llave pública", { nombreIcono: "copiar", onclick: async () => {
+    try { await navigator.clipboard.writeText(llave.publicaPem); aviso("Llave pública copiada."); } catch { aviso("No se pudo copiar la llave.", "error"); }
+  } });
+  return h("div", {},
+    h("p", { class: "m-ayuda pos__huella" }, `Cópiala a tu POS para verificar la cabecera Mesa-Firma de cada aviso. Huella: ${huellaCorta(llave.huella)}…`),
+    h("div", { class: "fila-botones" }, ver, copiar), zona);
+}
+
 async function seccionPos() {
   const caja = h("section", { class: "grafica formulario", "aria-labelledby": "t-pos" });
   const pintar = (c) => {
@@ -556,9 +579,6 @@ async function seccionPos() {
     const sinLlave = !c.secretos.puedeGuardar;
     const guardar = boton("Guardar", { variante: "primario", type: "submit" });
     const probar = boton("Enviar aviso de prueba", { disabled: !c.url || sinLlave });
-    const copiar = c.llaveMesa ? boton("Copiar llave pública", { nombreIcono: "copiar", onclick: async () => {
-      try { await navigator.clipboard.writeText(c.llaveMesa.publicaPem); aviso("Llave pública copiada."); } catch { aviso("No se pudo copiar. Selecciona el texto y cópialo.", "error"); }
-    } }) : null;
     const form = h("form", { class: "formulario", novalidate: true },
       sinLlave ? h("p", { class: "m-ayuda m-ayuda--error", role: "alert" }, c.secretos.motivo) : null,
       fila(activo, "Avisar a mi POS cuando se cierre una mesa"),
@@ -596,10 +616,7 @@ async function seccionPos() {
         c.origen === "entorno" ? " (configurado en el servidor; lo que guardes aquí lo reemplaza)" : ""),
       form,
       h("h4", {}, "Llave pública de Mesa (ML-DSA-65)"),
-      c.llaveMesa
-        ? h("div", {}, h("p", { class: "m-ayuda pos__huella" }, `Cópiala a tu POS para verificar la cabecera Mesa-Firma de cada aviso. Huella: ${c.llaveMesa.huella}`),
-          h("textarea", { class: "pos__llave", readonly: true, "aria-label": "Llave pública de Mesa", rows: "6", spellcheck: "false" }, c.llaveMesa.publicaPem), h("div", { class: "fila-botones" }, copiar))
-        : h("p", { class: "m-ayuda" }, "Se genera cuando el servidor tenga la llave maestra."),
+      llavePublica(c.llaveMesa),
       h("p", { class: "m-ayuda" }, "Formato del aviso: contrato mesa.pos.v1 (docs/contrato-pos.md). Tu POS también puede leer mesas y mandar su menú en /api/pos/v1 con el token del restaurante."));
   };
   pintar(await api("GET", "/restaurante/pos"));

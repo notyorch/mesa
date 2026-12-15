@@ -54,7 +54,7 @@ export type Cobro = {
   comisionCentavos: number | null;
 };
 
-export type MedioCobro = "link" | "qr" | "pn";
+export type MedioCobro = "link" | "qr" | "push_notification";
 
 /** Cobro con los datos de pago de Pey; solo se muestra a su dueño. `celularFinal` son solo los últimos 4 dígitos. */
 export type CobroPropio = Cobro & { enlace: string | null; qr: string | null; medio: MedioCobro | null; celularFinal: string | null };

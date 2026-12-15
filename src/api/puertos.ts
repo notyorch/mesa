@@ -17,7 +17,7 @@ export type PeticionCobro = {
 };
 
 /** Lo que Pey devolvió. Cualquiera puede ser null si el procesador no lo da. */
-export type CobroCreado = { peyId: string | null; enlace: string | null; qr: string | null; medio?: "link" | "qr" | "pn"; codiId?: string | null };
+export type CobroCreado = { peyId: string | null; enlace: string | null; qr: string | null; medio?: "link" | "qr" | "push_notification"; codiId?: string | null };
 
 /** Error de un puerto cuyo mensaje es seguro y útil para el comensal (por ejemplo, configuración que falta). Mesa lo muestra tal cual en el 502. */
 export class ErrorCobro extends Error {

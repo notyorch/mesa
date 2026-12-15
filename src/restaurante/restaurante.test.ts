@@ -53,7 +53,7 @@ function sembrarCaso(db: DatabaseSync) {
   sembrar(db, {
     id: "M1", creada: "2026-12-14T12:00:00.000Z", cerrada: "2026-12-14T12:30:00.000Z", comensales: ["ana", "beto"],
     cobros: [
-      { id: "c-ana", comensal: "ana", monto: 10000, consumo: 9000, propina: 1000, medio: "pn" },
+      { id: "c-ana", comensal: "ana", monto: 10000, consumo: 9000, propina: 1000, medio: "push_notification" },
       { id: "c-beto", comensal: "beto", monto: 5500, consumo: 5000, propina: 500, medio: "link", enlace: "https://x" },
     ],
     articulos: [["b1", 8000, "taco"], ["b2", 8000, "taco"], ["b3", 9000, "pizza"]],
@@ -62,10 +62,10 @@ function sembrarCaso(db: DatabaseSync) {
   sembrar(db, {
     id: "M2", creada: "2026-12-14T13:00:00.000Z", cerrada: "2026-12-14T14:00:00.000Z", comensales: ["carla", "dani", "fer", "gus"],
     cobros: [
-      { id: "c-carla", comensal: "carla", monto: 4400, consumo: 4000, propina: 400, medio: "pn" },
-      { id: "c-dani", comensal: "dani", monto: 2200, consumo: 2000, propina: 200, estado: "expirado", medio: "pn" },
-      { id: "c-fer", comensal: "fer", monto: 1100, consumo: 1000, propina: 100, estado: "expirado", medio: "pn" },
-      { id: "c-gus", comensal: "gus", monto: 1100, consumo: 1000, propina: 100, medio: "pn", cubre: "c-fer" },
+      { id: "c-carla", comensal: "carla", monto: 4400, consumo: 4000, propina: 400, medio: "push_notification" },
+      { id: "c-dani", comensal: "dani", monto: 2200, consumo: 2000, propina: 200, estado: "expirado", medio: "push_notification" },
+      { id: "c-fer", comensal: "fer", monto: 1100, consumo: 1000, propina: 100, estado: "expirado", medio: "push_notification" },
+      { id: "c-gus", comensal: "gus", monto: 1100, consumo: 1000, propina: 100, medio: "push_notification", cubre: "c-fer" },
     ],
     tradicional: [{ origen: "c-dani", metodo: "efectivo" }],
     articulos: [["c1", 8000, "taco"]],
@@ -75,7 +75,7 @@ function sembrarCaso(db: DatabaseSync) {
     id: "M3", creada: "2026-12-14T15:00:00.000Z", comensales: ["hugo", "iris"],
     cobros: [
       { id: "c-hugo", comensal: "hugo", monto: 3000, consumo: 2700, propina: 300, medio: null },
-      { id: "c-iris", comensal: "iris", monto: 700, consumo: 600, propina: 100, medio: "pn", reembolso: 1 },
+      { id: "c-iris", comensal: "iris", monto: 700, consumo: 600, propina: 100, medio: "push_notification", reembolso: 1 },
     ],
   });
 }
@@ -344,10 +344,10 @@ test("export POS: forma estable, medios, totales y paginación", async () => {
 // ---------- estado de Pey ----------
 
 test("estado de Pey: solo sí/no y la URL del webhook, nunca los secretos", async () => {
-  const { j } = montar({ restaurante: { token: RT, pey: { modo: "real", medio: "pn", apiKey: true, secretoWebhook: false, urlPublica: "https://mesa.test/" } } });
+  const { j } = montar({ restaurante: { token: RT, pey: { modo: "real", medio: "push_notification", apiKey: true, secretoWebhook: false, urlPublica: "https://mesa.test/" } } });
   const r = await j("GET", "/api/restaurante/pey");
   assert.deepEqual(r.json, {
-    configurado: false, modo: "real", medio: "pn", apiKey: true, secretoWebhook: false, urlWebhook: "https://mesa.test/webhooks/pey",
+    configurado: false, modo: "real", medio: "push_notification", apiKey: true, secretoWebhook: false, urlWebhook: "https://mesa.test/webhooks/pey",
     webhookPos: { configurado: false, host: null }, comoConfigurar: "npm run configurar",
   });
   const sin = await montar().j("GET", "/api/restaurante/pey");
@@ -461,7 +461,7 @@ test("migración v5 → v6 sobre una copia de base con datos: conserva todo y ag
   const copia = join(dir, "copia.db");
   copyFileSync(origen, copia);
   const db = abrirDb(copia);
-  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 8);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 9);
   assert.deepEqual(db.prepare("SELECT id, nombre, monto_centavos AS m, menu_id FROM articulos").all().map((x) => ({ ...x })), [{ id: "a1", nombre: "Tacos", m: 8000, menu_id: null }]);
   assert.equal((db.prepare("SELECT COUNT(*) AS n FROM mesas").get() as { n: number }).n, 1);
   db.prepare("INSERT INTO menu (id, nombre, precio_centavos, creado_en) VALUES ('p', 'Sopa', 5000, 'x')").run();

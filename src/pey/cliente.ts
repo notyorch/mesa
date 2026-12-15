@@ -1,6 +1,6 @@
 // Cliente REAL del API de Pey (https://api.pey.mx). Todo sale de docs/pey.md (OA = docs/pey-openapi.json).
 // Tres medios, uno por cobro (nunca dos a la vez: se podría pagar dos veces):
-//   - `pn` (por omisión): push CoDi `POST /codi/pn`. El comensal da su celular y acepta la solicitud en la app de su banco (docs/pey.md §3.2).
+//   - `push_notification` (por omisión): push CoDi `POST /codi/pn`. El comensal da su celular y acepta la solicitud en la app de su banco (docs/pey.md §3.2).
 //   - `link`: link de pago `POST /payment-link/create`. Pey puede sumarle una comisión al pagador (`amountBreakdown.fee`; en una prueba un cobro de $0.05 mostró $2.55).
 //   - `qr`: QR CoDi `POST /codi/qr`. Sirve para pagar desde OTRO dispositivo; no se puede escanear la propia pantalla.
 // La credencial viene solo del entorno y nunca se escribe en errores ni logs.
@@ -31,19 +31,22 @@ export type OpcionesClientePey = {
   timeoutMs?: number;
   fetch?: typeof fetch;
   reloj?: () => Date;
-  /** Medio de cobro: `pn` (por omisión), `link` o `qr`. */
+  /** Medio de cobro: `push_notification` (por omisión), `link` o `qr`. */
   medio?: MedioPey;
   /** `MESA_URL_PUBLICA`: base HTTPS pública de Mesa, para `successUrl` y `backUrl` del link. */
   urlPublica?: string;
 };
 
-export type MedioPey = "pn" | "link" | "qr";
+/** Nombre anterior del medio push en `PEY_MEDIO` (no confundir con la ruta `/codi/pn` de Pey). */
+export const ALIAS_OBSOLETO_PUSH = "pn";
 
-/** `PEY_MEDIO`: vacío = pn; otra cosa que no sea `pn`, `link` o `qr` es un error de arranque. */
+export type MedioPey = "push_notification" | "link" | "qr";
+
+/** `PEY_MEDIO`: vacío = push_notification; `pn` es el nombre obsoleto de push_notification y se acepta (la config avisa); otra cosa que no sea `push_notification`, `link` o `qr` es un error de arranque. */
 export function leerMedioPey(valor: string | undefined): MedioPey {
   const v = (valor ?? "").trim().toLowerCase();
-  if (v === "") return "pn";
-  if (v !== "pn" && v !== "link" && v !== "qr") throw new Error(`PEY_MEDIO inválido: "${v.slice(0, 20)}". Usa "pn", "link" o "qr".`);
+  if (v === "" || v === ALIAS_OBSOLETO_PUSH) return "push_notification";
+  if (v !== "push_notification" && v !== "link" && v !== "qr") throw new Error(`PEY_MEDIO inválido: "${v.slice(0, 20)}". Usa "push_notification", "link" o "qr".`);
   return v;
 }
 
@@ -178,7 +181,7 @@ export function crearClientePey(op: OpcionesClientePey) {
         throw e;
       }
       if (typeof r.transactionId !== "string" || !r.transactionId) throw new ErrorPey("Pey respondió sin `transactionId` al enviar la solicitud de pago.");
-      return { peyId: r.transactionId, enlace: null, qr: null, medio: "pn", codiId: typeof r.codiId === "string" ? r.codiId.slice(0, 40) : null };
+      return { peyId: r.transactionId, enlace: null, qr: null, medio: "push_notification", codiId: typeof r.codiId === "string" ? r.codiId.slice(0, 40) : null };
     },
 
     /** `GET /transaction/{id}`: respaldo del webhook `codi.pn.payment_received` (docs/pey.md §4). */
@@ -273,7 +276,7 @@ export function crearPuertoPey(op: OpcionesClientePey): PuertoCobros & { cliente
   const cliente = crearClientePey(op);
   return {
     cliente,
-    requiereCelular: op.medio === "pn",
+    requiereCelular: op.medio === "push_notification",
     crearCobro: (p) => (op.medio === "qr" ? cliente.crearQr(p) : op.medio === "link" ? cliente.crearEnlace(p) : cliente.crearPush(p)),
     // Pey no tiene endpoint para cancelar (docs/pey.md §5). Mesa ya marcó el cobro; si alguien lo paga después,
     // el webhook lo deja `requiereReembolso` (docs/api.md). El QR vence solo por `expiration`; el link de pago nunca vence.

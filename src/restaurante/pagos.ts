@@ -25,7 +25,7 @@ export type Pago = {
 function medioDe(c: MesaCompleta["cobros"][number]): Medio {
   if (c.cubreCobroId) return "cubierto_por_comensal";
   const m = c.medio ?? (c.enlace ? "link" : "qr");
-  return m === "pn" ? "codi_push" : m === "link" ? "codi_enlace" : "codi_qr";
+  return m === "push_notification" ? "codi_push" : m === "link" ? "codi_enlace" : "codi_qr";
 }
 
 /** Pagos que cuentan para R6: cobros `pagado` sin reembolso pendiente y coberturas tradicionales activas. */

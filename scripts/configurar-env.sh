@@ -41,7 +41,7 @@ pedir_visible() { # pedir_visible CLAVE "texto": dato NO secreto, se muestra lo 
 
 nombre_medio() { # Nombre para personas del valor interno de PEY_MEDIO.
   case "$1" in
-    ""|pn) echo "Solicitud de pago al celular" ;;
+    ""|push_notification|pn) echo "Solicitud de pago al celular" ;;
     link) echo "Enlace de pago de Pey" ;;
     qr) echo "Código QR" ;;
     *) echo "$1" ;;
@@ -60,7 +60,7 @@ pedir_medio() { # PEY_MEDIO no es secreto: se muestra. Enter conserva el actual 
   case "$valor" in
     "") echo "  Sin cambios." ;;
     1) guardar PEY_MEDIO link; echo "  Listo: $(nombre_medio link). Necesita la URL pública de Mesa (la pregunto enseguida). Pey puede sumar una comisión al pagador." ;;
-    2) guardar PEY_MEDIO pn; echo "  Listo: $(nombre_medio pn)." ;;
+    2) guardar PEY_MEDIO push_notification; echo "  Listo: $(nombre_medio push_notification)." ;;
     3) guardar PEY_MEDIO qr; echo "  Listo: $(nombre_medio qr)." ;;
     *) echo "  Opción no válida; sin cambios." ;;
   esac

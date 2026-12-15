@@ -19,7 +19,7 @@ function montar() {
   const reloj = { t: T0 };
   const db = abrirDb(":memory:");
   const puerto = {
-    async crearCobro(p: { cobroId: string }) { return { peyId: `pey-${p.cobroId}`, enlace: null, qr: null, medio: "pn" as const }; },
+    async crearCobro(p: { cobroId: string }) { return { peyId: `pey-${p.cobroId}`, enlace: null, qr: null, medio: "push_notification" as const }; },
     async cancelarCobro() {},
   };
   const webhook = rutaWebhookPey({ secreto: SECRETO, reloj: () => new Date(reloj.t), log: () => {} });
@@ -186,7 +186,7 @@ test("migración v4 → v5 conserva los datos y deja los datos de pago en null",
   raw.exec("PRAGMA user_version = 4");
   raw.close();
   const db = abrirDb(v4);
-  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 8);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 9);
   const f = db.prepare("SELECT monto_centavos, estado, rastreo, banco_pagador, pey_transaccion_id, metodo_pago, pagado_pey_en FROM cobros WHERE id = 'k1'").get() as Record<string, unknown>;
   assert.deepEqual({ ...f }, { monto_centavos: 1100, estado: "pagado", rastreo: null, banco_pagador: null, pey_transaccion_id: null, metodo_pago: null, pagado_pey_en: null });
   assert.equal((db.prepare("SELECT nombre FROM mesas").get() as { nombre: string }).nombre, "Mesa vieja");

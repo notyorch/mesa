@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MONEDAS as MONEDAS_SERVIDOR } from "../../src/restaurante/monedas.ts";
-import { MONEDAS, dinero, textoPrecio, validarPrecio, anchosDesglose, barrasPorDia, cifra, diaCorto, duracion, porcentaje, rangoPreset, textoTendencia } from "./vista.js";
+import { MONEDAS, dinero, textoPrecio, validarPrecio, anchosDesglose, barrasPorDia, cifra, diaCorto, duracion, huellaCorta, porcentaje, rangoPreset, textoTendencia } from "./vista.js";
 
 test("rangos rápidos en días de CDMX", () => {
   const ahora = Date.parse("2026-12-15T03:00:00Z"); // 14 dic 21:00 en CDMX
@@ -51,4 +51,9 @@ test("validarPrecio: mayor que 0, hasta 2 decimales y sin decimales en JPY", () 
   assert.deepEqual(validarPrecio("85.50", "MXN"), { centavos: 8550 });
   assert.deepEqual(validarPrecio("1200", "JPY"), { centavos: 120000 });
   for (const [t, m] of [["85.5", "JPY"], ["0", "MXN"], ["0.00", "USD"], ["1.234", "MXN"], ["", "MXN"], ["abc", "MXN"], ["-5", "MXN"]]) assert.ok("error" in validarPrecio(t, m), `${t} ${m}`);
+});
+
+test("huella corta: 16 caracteres, y vacía si falta", () => {
+  assert.equal(huellaCorta("0123456789abcdef0123456789abcdef"), "0123456789abcdef");
+  assert.equal(huellaCorta(undefined), "");
 });

@@ -21,7 +21,7 @@ import { destinoPos, enviarEvento, GRUPOS_TLS, urlWebhookValida, type DepsNotifi
 
 const MENSAJE_SIN_LLAVE = "Falta configurar la llave maestra: corre npm run configurar.";
 
-export type EstadoPey = { modo: "real" | "doble"; medio: "pn" | "link" | "qr"; apiKey: boolean; secretoWebhook: boolean; urlPublica: string | null };
+export type EstadoPey = { modo: "real" | "doble"; medio: "push_notification" | "link" | "qr"; apiKey: boolean; secretoWebhook: boolean; urlPublica: string | null };
 
 export type OpcionesRestaurante = {
   /** Valor de RESTAURANTE_TOKEN. Sin él, todas las rutas del restaurante y del POS responden 503. */

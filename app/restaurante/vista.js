@@ -99,3 +99,6 @@ export function validarPrecio(texto, moneda) {
   if (c > 10_000_000) return { error: "El precio máximo es 100,000." };
   return { centavos: c };
 }
+
+/** Huella corta de la llave pública (primeros 16 caracteres del hash) para identificarla sin mostrar la llave. */
+export const huellaCorta = (huella) => String(huella ?? "").slice(0, 16);

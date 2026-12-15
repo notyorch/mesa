@@ -1,4 +1,4 @@
-// Cobro por push CoDi (PEY_MEDIO=pn): servidor HTTP falso local (sin red externa), `app.inject` y valores falsos obvios.
+// Cobro por push CoDi (PEY_MEDIO=push_notification): servidor HTTP falso local (sin red externa), `app.inject` y valores falsos obvios.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -51,9 +51,9 @@ async function montar(o: { archivo?: boolean } = {}) {
   const pey = await peyFalso();
   const reloj = { t: T0 };
   const logs: string[] = [];
-  const dir = o.archivo ? mkdtempSync(join(process.env.KIROCREW_SCRATCH ?? tmpdir(), "mesa-pn-")) : null;
+  const dir = o.archivo ? mkdtempSync(join(process.env.KIROCREW_SCRATCH ?? tmpdir(), "mesa-push_notification-")) : null;
   const db = abrirDb(dir ? join(dir, "mesa.db") : ":memory:");
-  const puerto = crearPuertoPey({ apiKey: "KEY-FALSA-NO-ES-REAL", baseUrl: pey.url, medio: "pn" });
+  const puerto = crearPuertoPey({ apiKey: "KEY-FALSA-NO-ES-REAL", baseUrl: pey.url, medio: "push_notification" });
   const webhook = rutaWebhookPey({
     secreto: SECRETO,
     reloj: () => new Date(reloj.t),
@@ -97,12 +97,12 @@ test("push: POST /codi/pn con amount en pesos, phoneNumber, concept, expiration 
       expiration: 600,
       metadata: { cobroId: r.json.cobro.id, mesaId: x.mesa, comensalId: cuerpo.metadata.comensalId },
     });
-    assert.equal(r.json.cobro.medio, "pn");
+    assert.equal(r.json.cobro.medio, "push_notification");
     assert.equal(r.json.cobro.celularFinal, "0000");
     assert.equal(r.json.cobro.enlace, null);
     assert.equal(r.json.cobro.qr, null);
     const fila = x.db.prepare("SELECT pey_id, codi_id, medio, celular_final FROM cobros").get() as Record<string, string>;
-    assert.deepEqual({ ...fila }, { pey_id: "PN1", codi_id: "12345678901234567890", medio: "pn", celular_final: "0000" });
+    assert.deepEqual({ ...fila }, { pey_id: "PN1", codi_id: "12345678901234567890", medio: "push_notification", celular_final: "0000" });
     assert.equal(x.pey.vistas.some((q) => q.url === "/codi/qr" || q.url === "/payment-link/create"), false, "un cobro usa un solo medio");
     // la vista pública de la mesa no trae el celular, ni su final, y avisa que la app lo pide
     const pub = await x.estado();
@@ -210,7 +210,7 @@ test("webhook codi.pn.payment_received: por metadata cierra la mesa; reintentos 
   } finally { x.cerrar(); }
 });
 
-test("webhook pn sin metadata: ubica el cobro por transactionId = peyId", async () => {
+test("webhook push_notification sin metadata: ubica el cobro por transactionId = peyId", async () => {
   const x = await montar();
   try {
     await x.listo();
@@ -220,7 +220,7 @@ test("webhook pn sin metadata: ubica el cobro por transactionId = peyId", async 
   } finally { x.cerrar(); }
 });
 
-test("webhook pn con otro monto: alerta monto_distinto y la mesa no cierra", async () => {
+test("webhook push_notification con otro monto: alerta monto_distinto y la mesa no cierra", async () => {
   const x = await montar();
   try {
     const r = await x.listo();
@@ -232,7 +232,7 @@ test("webhook pn con otro monto: alerta monto_distinto y la mesa no cierra", asy
   } finally { x.cerrar(); }
 });
 
-test("conciliación pn: GET /transaction/{id} cierra la mesa; webhook y consulta del mismo pago no duplican", async () => {
+test("conciliación push_notification: GET /transaction/{id} cierra la mesa; webhook y consulta del mismo pago no duplican", async () => {
   const x = await montar();
   try {
     await x.listo();
@@ -312,12 +312,12 @@ test("cobros de enlace ya creados (sin medio guardado) se siguen conciliando por
   } finally { x.cerrar(); }
 });
 
-test("configuración: pn es el medio por omisión y no exige MESA_URL_PUBLICA; link advierte de la comisión; PEY_MEDIO inválido falla", () => {
+test("configuración: push_notification es el medio por omisión y no exige MESA_URL_PUBLICA; link advierte de la comisión; PEY_MEDIO inválido falla", () => {
   const base = { PEY_API_KEY: "KEY-FALSA-NO-ES-REAL", PEY_WEBHOOK_SECRET: SECRETO };
-  const pn = configurarPey(base);
-  assert.equal(pn.medio, "pn");
-  assert.equal(pn.puerto.requiereCelular, true);
-  assert.deepEqual(pn.advertencias, []);
+  const push_notification = configurarPey(base);
+  assert.equal(push_notification.medio, "push_notification");
+  assert.equal(push_notification.puerto.requiereCelular, true);
+  assert.deepEqual(push_notification.advertencias, []);
   const link = configurarPey({ ...base, PEY_MEDIO: "link", MESA_URL_PUBLICA: "https://mesa.invalid" });
   assert.equal(link.puerto.requiereCelular, false);
   assert.ok(link.advertencias.some((a) => /comisión/.test(a)));
@@ -325,8 +325,8 @@ test("configuración: pn es el medio por omisión y no exige MESA_URL_PUBLICA; l
   assert.throws(() => configurarPey({ ...base, PEY_MEDIO: "sms" }), /PEY_MEDIO inválido/);
 });
 
-test("doble con pn: crea un cobro simulado sin guardar el número y la ruta de prueba lo marca pagado", async () => {
-  const doble = crearPuertoDoble(() => {}, "pn");
+test("doble con push_notification: crea un cobro simulado sin guardar el número y la ruta de prueba lo marca pagado", async () => {
+  const doble = crearPuertoDoble(() => {}, "push_notification");
   const db = abrirDb(":memory:");
   const { rutaPagoDoble } = await import("./doble.ts");
   const app = crearApp(db, { puerto: doble, panelToken: "t", extensiones: [rutaPagoDoble(doble)] });
@@ -336,7 +336,7 @@ test("doble con pn: crea un cobro simulado sin guardar el número y la ruta de p
   await app.inject({ method: "PUT", url: `/api/mesas/${m.mesa.id}/comensales/${c}/reclamos/${m.articulos[0].id}` });
   const listo = await app.inject({ method: "POST", url: `/api/mesas/${m.mesa.id}/comensales/${c}/listo`, payload: { celular: CEL } });
   assert.equal(listo.statusCode, 201);
-  assert.equal(listo.json().cobro.medio, "pn");
+  assert.equal(listo.json().cobro.medio, "push_notification");
   assert.equal(JSON.stringify([...doble.creados.values()]).includes(CEL), false);
   const pago = await app.inject({ method: "POST", url: `/dev/pey/pagar/${listo.json().cobro.id}` });
   assert.equal(pago.json().mesaCerrada, true);

@@ -96,6 +96,6 @@ Resultado: **984** palabras (límite 1000).
 ## Notas para Jorge (no se pegan)
 
 - Los textos de botones salen de `app/panel/panel.js` y `app/comensal/comensal.js` en `integracion`. Si David o Bella los cambian, hay que ajustar este archivo.
-- Confirma en producción que `PEY_MEDIO` esté vacío o en `pn` (push CoDi). Con `link` Pey puede sumar comisión al pagador; con `qr` el comensal no puede escanear su propia pantalla. Confirma también que el webhook `codi.pn.payment_received` esté registrado en el portal de Pey.
+- Confirma en producción que `PEY_MEDIO` esté vacío o en `push_notification` (push CoDi). Con `link` Pey puede sumar comisión al pagador; con `qr` el comensal no puede escanear su propia pantalla. Confirma también que el webhook `codi.pn.payment_received` esté registrado en el portal de Pey.
 - Lo marcado `[PENDIENTE DE PRUEBA REAL]` y el recibo en PDF dependen de una prueba con dinero real; revisa que "Ver mi recibo" funcione en el celular que use el Jurado.
 - Quitar `SEMBRAR_PRUEBA` en producción (`0`) para que la mesa `demo` no aparezca.

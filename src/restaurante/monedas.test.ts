@@ -116,8 +116,8 @@ test("migración v6 → v7 con datos: los platillos existentes quedan en MXN", (
   const copia = join(dir, "copia.db");
   copyFileSync(origen, copia);
   const db = abrirDb(copia);
-  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 8);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 9);
   assert.deepEqual(db.prepare("SELECT id, precio_centavos AS p, moneda FROM menu ORDER BY id").all().map((x) => ({ ...x })), [{ id: "p1", p: 5000, moneda: "MXN" }, { id: "p2", p: 6000, moneda: "MXN" }]);
   db.close();
-  assert.equal((abrirDb(copia).prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 8); // reabrir no migra de nuevo
+  assert.equal((abrirDb(copia).prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 9); // reabrir no migra de nuevo
 });

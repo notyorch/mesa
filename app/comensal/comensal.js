@@ -417,8 +417,8 @@ function tarjetaCobro(d, cobro) {
     limpiezas.push(detener, () => clearInterval(vigila));
   });
   // Push CoDi: no hay enlace ni QR; el comensal acepta la solicitud en la app de su banco. Reenviar solo cuando la anterior venció o falló.
-  if (cobro.medio === "pn") {
-    return h("section", { clase: "m-cobro", "data-medio": "pn" },
+  if (cobro.medio === "push_notification") {
+    return h("section", { clase: "m-cobro", "data-medio": "push_notification" },
       h("p", { clase: "m-nota" }, `${por} · ${nombreMesa(d)}`),
       h("h2", { clase: "m-cobro__titulo", tabindex: "-1" }, "Abre la app de tu banco y acepta la solicitud de ", h("span", { clase: "m-monto" }, $(cobro.montoCentavos))),
       cobro.celularFinal ? h("p", { clase: "m-nota" }, `Enviado al ****${cobro.celularFinal}`) : null,
@@ -499,7 +499,7 @@ function pVencido(d, v) {
   return {
     cuerpo: [
       rechazado ? resultado("error", "error", "Tu banco rechazó el pago", "No se te cobró nada. Revisa tu saldo o intenta con otra cuenta.")
-        : v.cobro?.medio === "pn" ? resultado("vencido", "alerta", "Tu solicitud venció", "No se te cobró nada. Reenvíala para pagar tu parte.")
+        : v.cobro?.medio === "push_notification" ? resultado("vencido", "alerta", "Tu solicitud venció", "No se te cobró nada. Reenvíala para pagar tu parte.")
         : resultado("vencido", "alerta", "Tu cobro venció", "No se te cobró nada. Genera uno nuevo para pagar tu parte."),
       v.cobro?.enlace ? h("p", { clase: "m-nota" }, "Si ya pagaste con el enlace, avísale al mesero: tu pago puede tardar en verse.") : null,
       campoCelular("celular"),

@@ -60,3 +60,20 @@ test("el menú es una tabla editable con encabezados y campos etiquetados", asyn
   for (const col of ["Platillo", "Precio", "Moneda", "Categoría", "Activo", "Acciones"]) assert.match(js, new RegExp(`encabezado\\("${col}"`));
   for (const campo of ["Precio de", "Moneda de", "Categoría de", "Activo:", "Borrar"]) assert.ok(js.includes(campo), campo);
 });
+
+test("la llave pública de Mesa está oculta por omisión: botones Mostrar/Ocultar y Copiar, y el PEM solo entra al DOM al mostrarla", async () => {
+  const js = await texto("/app/restaurante/restaurante.js");
+  const fn = js.slice(js.indexOf("function llavePublica("), js.indexOf("function llavePublica(") + 2500);
+  assert.match(fn, /"aria-expanded": "false"/); // empieza cerrada
+  assert.match(fn, /"aria-controls"/);
+  assert.ok(fn.includes('"Mostrar"') && fn.includes('"Ocultar"') && fn.includes('"Copiar llave pública"'));
+  assert.match(fn, /zona\.replaceChildren\(\);/); // ocultar la quita del DOM
+  // El PEM solo aparece dentro del textarea que se crea al mostrar y en la copia; la zona nace vacía y la huella es corta.
+  assert.equal([...js.matchAll(/publicaPem/g)].length, 2, "publicaPem: solo el textarea al mostrar y el portapapeles");
+  assert.match(fn, /id: "pos-llave-zona"\s*\}\)/);
+  assert.match(fn, /huellaCorta\(llave\.huella\)/);
+  assert.doesNotMatch(js, /h\("textarea",[^)]*publicaPem[^)]*\)[^;]*\n[^\n]*fila-botones[^\n]*copiar\)/); // ya no hay textarea fijo junto al botón
+  // Ningún otro secreto se pinta por omisión: la API key del POS es un campo password y solo muestra los últimos 4.
+  assert.match(js, /id: "pos-key", etiqueta: "API key de tu POS", type: "password"/);
+  assert.match(js, /Los secretos no se capturan ni se ven aquí/);
+});

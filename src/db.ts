@@ -1,5 +1,5 @@
 // SQLite con node:sqlite (incluido en Node 24, sin dependencias). Dinero en centavos enteros.
-// Migraciones por user_version (1 = esquema inicial, 2 = reembolsado_en y propina_fija_centavos, 3 = alertas_pago, 4 = medio, codi_id, celular_final y comision_centavos, 5 = datos del pago para el recibo, 6 = menu y articulos.menu_id, 7 = menu.moneda, 8 = pos_config y llaves_mesa). Este archivo es el único dueño del esquema: quien necesite
+// Migraciones por user_version (1 = esquema inicial, 2 = reembolsado_en y propina_fija_centavos, 3 = alertas_pago, 4 = medio, codi_id, celular_final y comision_centavos, 5 = datos del pago para el recibo, 6 = menu y articulos.menu_id, 7 = menu.moneda, 8 = pos_config y llaves_mesa, 9 = medio 'pn' pasa a 'push_notification'). Este archivo es el único dueño del esquema: quien necesite
 // otra columna u otra tabla la pide en el issue #6 en vez de crear su propia migración.
 import { DatabaseSync } from "node:sqlite";
 import type { AlertaPago, Articulo, CobroPropio, ComensalApi, Mesa, Reclamo } from "./tipos.ts";
@@ -7,7 +7,28 @@ import type { CoberturaRegla } from "./reglas/pagos.ts";
 import { calcularCuenta } from "./reglas/cuenta.ts";
 import { articulosPrueba, comensalesPrueba, mesaPrueba, reclamosPrueba } from "./datos/prueba.ts";
 
-const VERSION = 8;
+const VERSION = 9;
+
+/**
+ * v8 → v9 (aditiva): el medio `pn` se llama `push_notification`. SQLite no cambia un CHECK con ALTER; se reescribe su texto en el esquema
+ * (procedimiento de https://www.sqlite.org/lang_altertable.html, sección "Making Other Kinds Of Table Schema Changes", que solo afloja o renombra una restricción)
+ * y después se convierten las filas. No pierde datos. Las bases que ya traen el CHECK nuevo (creadas en la v9) no cambian.
+ */
+function migracion9(db: DatabaseSync): void {
+  const { schema_version: sv } = db.prepare("PRAGMA schema_version").get() as { schema_version: number };
+  db.enableDefensive(false); // node:sqlite lo trae activo y bloquea writable_schema; solo se apaga para este UPDATE
+  try {
+    db.exec("PRAGMA writable_schema = ON");
+    db.prepare("UPDATE sqlite_schema SET sql = replace(sql, '''qr'',''pn''', '''qr'',''push_notification''') WHERE type = 'table' AND name = 'cobros'").run();
+    db.exec(`PRAGMA schema_version = ${sv + 1}`);
+    db.exec("PRAGMA writable_schema = OFF");
+  } finally {
+    db.enableDefensive(true);
+  }
+  db.exec("UPDATE cobros SET medio = 'push_notification' WHERE medio = 'pn'");
+  const r = db.prepare("PRAGMA integrity_check").get() as { integrity_check: string };
+  if (r.integrity_check !== "ok") throw new Error(`Migración v9: integrity_check falló (${r.integrity_check}).`);
+}
 
 /** v1 → v2 (aditiva): bases creadas con el esquema inicial. Las nuevas ya traen estas columnas en ESQUEMA. */
 const MIGRACION_2 = `
@@ -17,7 +38,7 @@ const MIGRACION_2 = `
 
 /** v3 → v4 (aditiva): medio de cobro (null = bases viejas: se deduce de `enlace`), folio CoDi del push, últimos 4 dígitos del celular y comisión que Pey sumó al pagador. */
 const MIGRACION_4 = `
-  ALTER TABLE cobros ADD COLUMN medio TEXT CHECK (medio IN ('link','qr','pn'));
+  ALTER TABLE cobros ADD COLUMN medio TEXT CHECK (medio IN ('link','qr','pn')); -- nombre histórico; la v9 lo cambia a push_notification
   ALTER TABLE cobros ADD COLUMN codi_id TEXT;
   ALTER TABLE cobros ADD COLUMN celular_final TEXT;
   ALTER TABLE cobros ADD COLUMN comision_centavos INTEGER;
@@ -158,7 +179,7 @@ const ESQUEMA = `
     pey_id TEXT,                          -- id del cobro en Pey
     enlace TEXT,
     qr TEXT,
-    medio TEXT CHECK (medio IN ('link','qr','pn')), -- null = cobro anterior a la v4: link si hay enlace, si no qr
+    medio TEXT CHECK (medio IN ('link','qr','push_notification')), -- null = cobro anterior a la v4: link si hay enlace, si no qr
     codi_id TEXT,                         -- folio CoDi (20 dígitos) del push
     celular_final TEXT,                   -- SOLO los últimos 4 dígitos del celular; el número completo nunca se guarda
     comision_centavos INTEGER,            -- comisión que Pey sumó al pagador en el link (amountBreakdown.fee)
@@ -227,7 +248,8 @@ export function abrirDb(ruta: string): DatabaseSync {
         if (actual <= 4) db.exec(MIGRACION_5);
         if (actual <= 5) db.exec(MIGRACION_6);
         if (actual <= 6) db.exec(MIGRACION_7);
-        db.exec(TABLAS_POS);
+        if (actual <= 7) db.exec(TABLAS_POS);
+        if (actual <= 8) migracion9(db);
       }
       db.exec(`PRAGMA user_version = ${VERSION}`);
       db.exec("COMMIT");

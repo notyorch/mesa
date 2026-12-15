@@ -223,7 +223,7 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
     }
     // Del celular solo se guardan los últimos 4 dígitos (para mostrar "Enviado al ****1234"); el número completo no se guarda.
     const cambio = db.prepare("UPDATE cobros SET pey_id = ?, enlace = ?, qr = ?, medio = ?, codi_id = ?, celular_final = ? WHERE id = ? AND estado = 'pendiente'")
-      .run(r.peyId, r.enlace, r.qr, r.medio ?? null, r.codiId ?? null, r.medio === "pn" && celular ? celular.slice(-4) : null, cobroId).changes;
+      .run(r.peyId, r.enlace, r.qr, r.medio ?? null, r.codiId ?? null, r.medio === "push_notification" && celular ? celular.slice(-4) : null, cobroId).changes;
     if (!cambio) {
       // La cuenta cambió mientras esperábamos al puerto: el cobro ya está cancelado, hay que cancelarlo allá también.
       volcar({ eventos: [], cancelar: [{ cobroId, peyId: r.peyId }] });
@@ -285,7 +285,7 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
 
   // ---------- recibos simbólicos (no fiscales) ----------
 
-  const MEDIOS_RECIBO = { pn: "codi_push", qr: "codi_qr", link: "enlace" } as const;
+  const MEDIOS_RECIBO = { push_notification: "codi_push", qr: "codi_qr", link: "enlace" } as const;
 
   /** Cómo se pagó un cobro de Pey. `medio` null en cobros anteriores a la v4: enlace si guardó `enlace`, si no QR. */
   function pagoPeyDe(c: CobroFila) {
@@ -370,9 +370,9 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
 
   /**
    * Cobros que la conciliación por consulta (src/pey/conciliacion.ts) debe preguntarle a Pey: pendientes, y vencidos
-   * hace menos de `vencidosMs` (pago tardío). Solo con `pey_id` y de mesas abiertas; `medio` = el que guardó el cobro (link, qr o pn); en cobros anteriores a la v4, link si guardó `enlace`, si no qr; los pagados no se consultan.
+   * hace menos de `vencidosMs` (pago tardío). Solo con `pey_id` y de mesas abiertas; `medio` = el que guardó el cobro (link, qr o push_notification); en cobros anteriores a la v4, link si guardó `enlace`, si no qr; los pagados no se consultan.
    */
-  function cobrosAConciliar(vencidosMs = 3_600_000): { cobroId: string; peyId: string; estado: EstadoCobro; medio: "link" | "qr" | "pn" }[] {
+  function cobrosAConciliar(vencidosMs = 3_600_000): { cobroId: string; peyId: string; estado: EstadoCobro; medio: "link" | "qr" | "push_notification" }[] {
     const corte = new Date(reloj().getTime() - vencidosMs).toISOString();
     return db
       .prepare(
@@ -380,7 +380,7 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
          WHERE c.pey_id IS NOT NULL AND m.estado <> 'cerrada' AND (c.estado = 'pendiente' OR (c.estado = 'expirado' AND c.expira_en IS NOT NULL AND c.expira_en > ?))
          ORDER BY c.creado_en`,
       )
-      .all(corte) as { cobroId: string; peyId: string; estado: EstadoCobro; medio: "link" | "qr" | "pn" }[];
+      .all(corte) as { cobroId: string; peyId: string; estado: EstadoCobro; medio: "link" | "qr" | "push_notification" }[];
   }
 
   // ---------- operaciones ----------
