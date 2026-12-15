@@ -1,4 +1,4 @@
-// Panel del restaurante (#36). Contrato: docs/api.md (v1.9) y docs/restaurante.md. Diseño: diseno/README.md.
+// Panel del restaurante (#36). Contrato: docs/api.md (v1.10) y docs/restaurante.md. Diseño: diseno/README.md.
 // Todo lo que viene del servidor entra al DOM con textContent o atributos, nunca con HTML armado a mano.
 // El token vive solo en sessionStorage y en la cabecera X-Restaurante-Token. La API key de Pey no pasa por esta interfaz.
 import {

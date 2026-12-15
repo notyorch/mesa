@@ -19,6 +19,7 @@ Abre:
 
 - Comensal: <http://127.0.0.1:3000/m/demo> (por omisión muestra a Ana; prueba `?c=beto` o `?c=carla`)
 - Mesero: <http://127.0.0.1:3000/panel>
+- Restaurante: <http://127.0.0.1:3000/restaurante> (necesita `RESTAURANTE_TOKEN`; ver [`docs/restaurante.md`](docs/restaurante.md))
 - Datos de la mesa con la cuenta calculada: <http://127.0.0.1:3000/api/mesas/demo>
 
 Un solo servicio sirve todo. El diseño se carga desde `diseno/` en la ruta `/diseno/` sin copiarse. La mesa `demo` (Ana, Beto y Carla, caso de AGENTS.md §3.4) se siembra al arrancar en el archivo SQLite de `DB_PATH` (por omisión `data/mesa.db`). El contrato del API está en [`docs/api.md`](docs/api.md).
@@ -76,6 +77,7 @@ Variables (copia `.env.example` a `.env`; `npm run dev` lo carga solo; con `npm 
 | `src/pey/` | Cliente real de Pey, doble de desarrollo, webhook firmado y reloj de expiración |
 | `app/comensal/` | Web móvil del comensal (Bella) |
 | `app/panel/` | Panel del mesero (David) |
+| `app/restaurante/` | Panel del restaurante (`/restaurante`, fuera de la demo) |
 | `diseno/` | Sistema de diseño compartido |
 | `docs/terceros.md` | Lista de componentes de terceros |
 

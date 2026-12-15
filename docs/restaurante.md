@@ -1,0 +1,152 @@
+# Panel del restaurante
+
+Tercer panel de Mesa, aparte de la app del comensal (`/m/:mesa`) y del panel del mesero (`/panel`). Es para el dueño o el gerente del restaurante. Vive en `app/restaurante/` (ruta `/restaurante`) y su backend en `src/restaurante/`. El contrato de las rutas está en [`api.md`](api.md) (sección "Panel del restaurante y API para POS", v1.9).
+
+**Alcance.** Esto **no** entra a la demo del hackatón: es la base de un producto para restaurantes (AGENTS.md §4.2 deja fuera integración con cajas y reportes). Mesa sigue sin ser un POS.
+
+## 1. Acceso
+
+`RESTAURANTE_TOKEN` (variable de entorno, sin valor en el repo). Es distinto de `PANEL_TOKEN`: el del mesero no abre nada del restaurante y al revés.
+
+| Situación | Respuesta |
+|---|---|
+| El servidor no tiene `RESTAURANTE_TOKEN` | `503 restaurante_sin_configurar` |
+| Falta la cabecera o no coincide | `401 token_invalido` |
+
+Se manda en `X-Restaurante-Token: <valor>` o en `Authorization: Bearer <valor>` (cómodo para un POS). La comparación es en tiempo constante (hash SHA-256 y `timingSafeEqual`), igual que `PANEL_TOKEN`. La vista lo guarda solo en `sessionStorage`.
+
+shortcut: no hay límite de intentos ni rotación de token; con un restaurante real conviene agregar ambos.
+
+## 2. Analíticas de adopción
+
+`GET /api/restaurante/resumen?desde=AAAA-MM-DD&hasta=AAAA-MM-DD` (sin parámetros: hoy). La vista ofrece Hoy, 7 días y 30 días.
+
+- **Qué mesas entran:** las abiertas (creadas) dentro del rango. El día de calendario es el de CDMX y Yucatán (UTC-6).
+- **De dónde salen las cifras:** solo de la base (`mesas`, `comensales`, `cobros`, `coberturas`). Nada se estima.
+- **Qué cuenta como cobrado** (igual que la regla R6): cobros `pagado` sin reembolso pendiente más los faltantes cobrados de forma tradicional por el mesero.
+- **Desglose por medio:** CoDi push, CoDi enlace, CoDi QR, cubierto por otro comensal (R7), efectivo y tarjeta. Un cobro viejo sin `medio` se clasifica como enlace si tiene `enlace`, y si no como QR.
+- **Adopción de CoDi** = (lo cobrado por CoDi, incluido lo cubierto por otro comensal) / (todo lo cobrado), en puntos base (`adopcionCodiBps`: 9160 = 91.6 %). El enlace de pago de Pey puede ofrecer tarjeta (docs/pey.md §3.3); Mesa lo cuenta como CoDi porque el cobro pasó por Pey, así que la cifra es "cobrado por Pey" y no se afirma que todo haya sido CoDi estricto.
+- **Ticket promedio, propina promedio y tiempo de apertura a cierre:** solo de mesas **cerradas** en el rango. Propina promedio es por mesa y también como % del consumo.
+- **Cobros vencidos:** cobros en estado `expirado` (R7). **Reembolsos pendientes:** pagos tardíos con `requiereReembolso` que el mesero aún no marcó como devueltos.
+- **Sin datos:** si no hay mesas en el rango, `sinDatos: true` y cada cifra va en `null`; la vista muestra "Sin datos", no cero. Con mesas pero sin cobros, las razones (adopción, ticket) también son `null`.
+- **Datos de desarrollo:** la mesa `demo` que siembra `SEMBRAR_PRUEBA` cuenta como una mesa más. En producción se usa `SEMBRAR_PRUEBA=0`.
+
+Gráficas: barras apiladas por día (CoDi y tradicional) y barras por medio, en SVG propio, sin librerías ni CDN. Cada una tiene su tabla o lista con los números (no depende solo del color).
+
+shortcut: el resumen lee cada mesa del rango (7 consultas por mesa). Sirve para cientos de mesas por rango; con miles hay que agregar en SQL.
+
+## 3. Menú predefinido
+
+Tabla `menu` (migración 6): platillo, `precio_centavos`, categoría, `activo` e `id_externo`. Los artículos de la mesa guardan `menu_id` (opcional, `null` en la captura libre) para las analíticas.
+
+Tres maneras de alimentarlo:
+
+1. **A mano:** CRUD en la pestaña Menú (`/api/restaurante/menu`). Borrar un platillo que ya se usó en alguna mesa solo lo desactiva, para no perder el historial.
+2. **CSV:** en la pestaña Menú. Columnas `nombre,precio,categoria,activo` (precio en pesos con punto decimal, hasta 2 decimales; `activo` sí/no, 1/0 o true/false; UTF-8; con o sin encabezado). Descarga la plantilla `menu-ejemplo.csv` (`/app/restaurante/menu-ejemplo.csv`). Primero se hace una **vista previa** con la validación fila por fila ("Se agrega", "Se actualiza" o el error de esa fila) y solo se guarda si no hay errores. Un nombre que ya existe (sin distinguir mayúsculas) se **actualiza**, no se duplica. Límites: 256 KB y 1000 filas. El parser es propio (comillas dobles, `""` escapadas, comas y saltos de línea dentro de comillas); sin dependencias nuevas.
+3. **Desde tu POS:** `POST /api/pos/v1/menu` (token del restaurante) con el mismo esquema y un `idExterno` opcional. Empareja primero por `idExterno` y luego por nombre, así que se puede repetir la sincronización sin duplicar. Si una fila trae error no se guarda nada (422 con el detalle por fila).
+
+En el panel del **mesero**, al capturar artículos aparece "Del menú" (solo si hay platillos activos): al elegir uno se agrega el artículo con el nombre y el precio del menú. El servidor toma el precio del menú aunque el cliente mande otro. La captura libre sigue igual. Los artículos ya capturados no cambian si después se edita el platillo.
+
+### Adaptador opcional para Odoo Community
+
+Odoo Community es un POS de código abierto que se puede autohospedar. `npm run importar:odoo` lee el menú de Odoo y lo manda a `POST /api/pos/v1/menu`.
+
+Variables de entorno (sin valores en el repo):
+
+| Variable | Qué es |
+|---|---|
+| `ODOO_URL` | URL base de Odoo (`https://…`; `http` solo para `localhost`) |
+| `ODOO_DB` | Nombre de la base de datos de Odoo |
+| `ODOO_USUARIO` | Usuario de Odoo (se recomienda uno de solo lectura) |
+| `ODOO_CLAVE` | Contraseña o API key de ese usuario |
+| `MESA_URL` | URL de Mesa (por omisión `http://127.0.0.1:3000`) |
+| `RESTAURANTE_TOKEN` | El mismo token del restaurante |
+
+Qué hace: autentica en `/xmlrpc/2/common`, consulta `/xmlrpc/2/object` (`execute_kw`) en el modelo `product.product` con `available_in_pos = True` y los campos `name`, `list_price` y la categoría. Si el modelo tiene `pos_categ_ids` lo lee junto con `pos.category`; si no, usa `pos_categ_id`. Cada producto va con `idExterno` = `odoo:<id>`. Solo lee de Odoo. XML-RPC está implementado a mano en `src/restaurante/xmlrpc.ts` (unas 100 líneas, sin dependencias).
+
+**Estado de la prueba: solo contra un servidor XML-RPC FALSO** (`src/restaurante/odoo.test.ts`, que imita las dos formas de categoría). **Falta probarlo contra un Odoo real.** Para eso:
+
+```bash
+# Odoo Community con Docker (imagen oficial). Cambia las contraseñas.
+docker network create odoo-red
+docker run -d --name odoo-pg --network odoo-red -e POSTGRES_USER=odoo -e POSTGRES_PASSWORD=cambiame -e POSTGRES_DB=postgres postgres:16
+docker run -d --name odoo --network odoo-red -p 127.0.0.1:8069:8069 -e HOST=odoo-pg -e USER=odoo -e PASSWORD=cambiame odoo:18
+```
+
+Abre `http://127.0.0.1:8069`, crea una base, instala la app "Punto de venta", marca algunos productos como "Disponible en PdV" y exporta `ODOO_URL=http://127.0.0.1:8069` con los demás valores. Pendiente verificar contra esa instalación: los nombres de campo de cada versión, la autenticación con API key y el tamaño de las respuestas.
+
+## 4. Platillos más pedidos
+
+`GET /api/restaurante/platillos?desde&hasta`: por cada platillo **del menú** (los artículos de captura libre no cuentan), cuántas veces se agregó a una mesa del rango, su ingreso (suma de los precios de los artículos, sin propina) y el cambio contra el **periodo anterior de la misma duración** (`sube`, `baja`, `igual` o `nuevo`, con `variacionBps`). Orden: veces, luego ingreso.
+
+Esto es un conteo y una comparación. **No es machine learning ni una predicción**, y la interfaz no lo llama así.
+
+Limitaciones: cada artículo cuenta como una unidad (Mesa no guarda cantidades); el ingreso es lo capturado, no lo cobrado.
+
+### Trabajo futuro: qué haría falta para una predicción real
+
+Nada de esto existe hoy.
+
+- **Volumen mínimo.** Para estimar demanda por platillo y día hace falta historial de al menos 8 a 12 semanas por restaurante (para ver al menos dos ciclos de la semana completos) y varias decenas de pedidos por platillo en ese tiempo. Con menos, el ruido supera a la señal y es más honesto mostrar el conteo.
+- **Datos que hoy faltan.** Cantidad por artículo (hoy es 1 por fila), hora del pedido (hoy solo la de la mesa), tamaño del grupo (sí existe: comensales), disponibilidad real del platillo (agotados), precios históricos, y que el menú esté bien capturado: una parte del consumo entra por captura libre y no se puede atribuir a un platillo.
+- **Variables.** Día de la semana, hora, quincena o fecha de pago, festivos, clima y eventos locales (cualquiera de los últimos dos requiere una fuente externa), promociones y precio.
+- **Modelo simple propuesto.** Empezar con una línea base: promedio móvil por platillo y día de la semana, con intervalo de error medido en datos reservados (validación con el último periodo). Solo si esa base se mide y deja margen, probar una regresión de Poisson con las variables anteriores. Un modelo más complejo no se justifica con los volúmenes de un restaurante.
+- **Cómo medirlo.** Comparar contra la base ingenua ("lo mismo que la semana pasada") con error absoluto medio, y publicar el error junto con la predicción.
+- **Privacidad.** Los datos son del restaurante; no mezclar restaurantes sin su consentimiento.
+
+## 5. API de salida para un POS (lectura)
+
+Genérica y versionada (`/api/pos/v1`). **No es una integración con ningún POS en particular.** En particular, **no hay integración con Soft Restaurant**: hacerla requiere su documentación o licencia de integración, que no tenemos (por verificar con el proveedor). Lo que hay es un contrato JSON estable que un POS, o un adaptador que alguien escriba, puede consumir.
+
+- `GET /api/pos/v1/mesas?desde&hasta&estado&limite&pagina`: mesas con paginación (`limite` 1 a 100, 50 por omisión; `pagina` desde 1), orden estable por creación e id. Trae `total` y `hayMas`.
+- `GET /api/pos/v1/mesas/:id`: una mesa.
+- Cada mesa trae `folio` (hoy es el mismo `id` de la mesa; Mesa no tiene numeración consecutiva y no se inventa una), artículos (con `menuId` y quién los reclamó), comensales con su consumo, propina, total y sus **pagos** (medio, monto, quién pagó, cuándo) y `totales`. Los medios son `codi_push`, `codi_enlace`, `codi_qr`, `cubierto_por_comensal`, `efectivo` y `tarjeta`.
+- El campo `pagadoEn` de un cobro tradicional es `null`: Mesa no guarda en qué momento lo registró el mesero.
+- Los campos nuevos se agregarán sin quitar ni renombrar los existentes; un cambio incompatible sería `/api/pos/v2`.
+- `POST /api/pos/v1/menu`: ver la sección 3.
+
+### Webhook saliente (opcional)
+
+Si el servidor tiene `POS_WEBHOOK_URL` (https) y `POS_WEBHOOK_SECRETO`, al cerrarse una mesa Mesa hace un `POST` con el evento `mesa_cerrada`:
+
+```json
+{ "version": "v1", "evento": "mesa_cerrada", "eventoId": "mesa_cerrada:<mesa>:<cerradaEn>", "mesa": { "…": "el mismo JSON de GET /api/pos/v1/mesas/:id" } }
+```
+
+Cabeceras: `X-Mesa-Evento-Id`, `X-Mesa-Marca-De-Tiempo` (segundos Unix) y `X-Mesa-Firma: sha256=<hex>`, donde `<hex>` es el HMAC-SHA256 de `"<marca>.<cuerpo>"` con `POS_WEBHOOK_SECRETO`. Para verificarlo: recalcula el HMAC sobre el cuerpo exacto que recibes, compáralo en tiempo constante y rechaza marcas de tiempo viejas (por ejemplo, de más de 5 minutos).
+
+- **No bloquea el cierre:** se envía después de confirmar la transacción y sin esperarla. Si falla, la mesa cierra igual.
+- **Reintentos simples:** 3 reintentos tras 1 s, 5 s y 30 s si no hay respuesta 2xx. No sigue redirecciones; timeout de 10 s por intento. El `eventoId` es el mismo en cada reintento: el receptor debe ser idempotente.
+- shortcut: los reintentos viven en memoria. Si el servidor se reinicia a medias, el aviso se pierde; el POS puede ponerse al día con `GET /api/pos/v1/mesas?estado=cerrada&desde=…`. Cuando haga falta entrega garantizada, hay que guardar una cola en la base.
+- La URL y el secreto no se muestran en la interfaz (solo el host).
+
+## 6. Estado de Pey
+
+La pestaña Conexiones (`GET /api/restaurante/pey`) muestra: si Pey está configurado, el modo (`real` o `doble`), el medio (`pn`, `link` o `qr`), si hay API key (sí/no), si hay secreto del webhook (sí/no) y la URL del webhook a registrar en Pey (`<MESA_URL_PUBLICA>/webhooks/pey`).
+
+**La API key de Pey no se captura ni se ve desde la interfaz.** Los secretos se quedan en variables de entorno del servidor: quien lo administra corre `npm run configurar`, que los pide en la terminal sin mostrarlos y los guarda en `.env` con permiso 600. Las credenciales de Pey son de un integrante mayor de edad y no se comparten (AGENTS.md §2.3).
+
+## 7. Datos y migración
+
+Migración **6** (aditiva): crea `menu` y agrega `articulos.menu_id` (nullable). Conserva todos los datos. `src/restaurante/restaurante.test.ts` la prueba sobre una copia de una base v5 con datos. Las bases nuevas ya traen el esquema final.
+
+## 8. Variables de entorno nuevas
+
+| Variable | Para qué |
+|---|---|
+| `RESTAURANTE_TOKEN` | Acceso al panel del restaurante y a `/api/pos/v1` |
+| `POS_WEBHOOK_URL` | Opcional. URL https que recibe `mesa_cerrada` |
+| `POS_WEBHOOK_SECRETO` | Opcional. Secreto del HMAC; sin él el webhook queda apagado |
+| `ODOO_URL`, `ODOO_DB`, `ODOO_USUARIO`, `ODOO_CLAVE`, `MESA_URL` | Solo para `npm run importar:odoo` |
+
+## 9. Qué no hay
+
+- Cuentas de usuario ni roles dentro del restaurante: hay un solo token.
+- Varios restaurantes o sucursales: hoy una base es un restaurante.
+- Integración con Soft Restaurant o con cualquier POS específico.
+- Facturación, reportes exportables y cantidades por artículo.
+- Predicción (ver el trabajo futuro de la sección 4).
+
+## Componentes de terceros
+
+Ninguno nuevo. XML-RPC, CSV, HMAC (`node:crypto`) y las gráficas SVG son código propio. Odoo (opcional, autohospedado) es un servicio externo que el restaurante instala por su cuenta.

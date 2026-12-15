@@ -1,4 +1,4 @@
-# API de Mesa · contrato congelado v1 (con cambios aditivos hasta v1.9)
+# API de Mesa · contrato congelado v1 (con cambios aditivos hasta v1.10)
 
 Contrato entre el backend (`src/api/`), las dos interfaces (`app/comensal/`, `app/panel/`) y el cliente de Pey (`src/pey/`). Reglas de negocio: `AGENTS.md` §3. Los cambios se anotan en el [registro de cambios](#registro-de-cambios) del final; no se cambia nada sin anotarlo.
 
@@ -267,6 +267,33 @@ POST   …/comensales/carla/listo → 201 cobro 14300 (13000 + 1300)
 
 Si el cobro de Carla vence a los 10 min: `cobro_expirado`; Ana llama `POST …/cobros/<cobroCarla>/cubrir {"comensalId":"ana"}` (cobro de 14300 con `cubreCobroId`); al pagarse, la mesa cierra. Si nadie cubre, el mesero cobra y llama `POST …/cobros/<cobroCarla>/tradicional {"metodo":"efectivo"}`.
 
+## Panel del restaurante y API para POS (v1.10)
+
+Rutas bajo `/api` para el dueño o gerente (`app/restaurante/`, `/restaurante`). Explicación y límites en [`restaurante.md`](restaurante.md). Todas exigen `X-Restaurante-Token: <RESTAURANTE_TOKEN>` (o `Authorization: Bearer …`): `503 restaurante_sin_configurar` si el servidor no lo tiene, `401 token_invalido` si falta o no coincide. El token del mesero no sirve aquí ni al revés. Errores como siempre: `{ "error", "codigo" }`.
+
+Rangos: `desde` y `hasta` son `AAAA-MM-DD` (día de CDMX, `hasta` inclusivo) o un instante ISO 8601 con zona. Máximo 366 días. Inválido: `400 peticion_invalida`.
+
+| Ruta | Qué hace |
+|---|---|
+| `GET /api/restaurante/sesion` | `{ ok: true }` si el token vale |
+| `GET /api/restaurante/resumen?desde&hasta` | Analíticas de adopción (sin parámetros: hoy). `sinDatos: true` y cifras `null` si no hay mesas. Campos: `rango`, `mesas {total, abiertas, cerradas}`, `comensales`, `cobradoCentavos`, `codiCentavos`, `tradicionalCentavos`, `adopcionCodiBps`, `desglose[{medio, cobros, montoCentavos}]`, `ticketPromedioCentavos`, `propinaPromedioCentavos`, `propinaPromedioBps`, `tiempoPromedioCierreSeg`, `cobrosVencidos`, `reembolsosPendientes {cobros, montoCentavos}`, `porDia[{dia, mesas, codiCentavos, tradicionalCentavos}]` |
+| `GET /api/restaurante/platillos?desde&hasta` | Ranking de platillos del menú: `platillos[{menuId, nombre, veces, ingresoCentavos, vecesAnterior, ingresoAnteriorCentavos, variacionBps, tendencia}]`, `anterior` (el periodo de comparación) y `sinDatos` |
+| `GET /api/restaurante/menu` | Todos los platillos `{id, nombre, precioCentavos, categoria, activo, idExterno, creadoEn}` |
+| `POST /api/restaurante/menu` | Crea (`201 { platillo }`). Cuerpo: `nombre`, `precioCentavos`, `categoria?`, `activo?` |
+| `PATCH /api/restaurante/menu/:id` | Cambia uno o más de esos campos; `404` si no existe |
+| `DELETE /api/restaurante/menu/:id` | `{ ok, archivado }`: si ya hay artículos que lo usan solo lo desactiva (`archivado: true`) |
+| `POST /api/restaurante/menu/importar` | Cuerpo `{ csv, confirmar? }`. Sin `confirmar: true` solo valida y devuelve la vista previa. Respuesta `{ filas[{fila, accion: "crear"\|"actualizar"\|null, platillo, error}], validas, errores, guardado, creados, actualizados }`. Con errores y `confirmar: true`: `422 csv_con_errores` y no se guarda nada |
+| `GET /api/restaurante/pey` | Estado de Pey: `configurado`, `modo`, `medio`, `apiKey` (sí/no), `secretoWebhook` (sí/no), `urlWebhook`, `webhookPos {configurado, host}`. Nunca devuelve secretos |
+| `GET /api/pos/v1/mesas?desde&hasta&estado&limite&pagina` | Mesas para un POS. `estado`: `abierta`, `pagando` o `cerrada`. `{ version: "v1", pagina, limite, total, hayMas, mesas[] }` |
+| `GET /api/pos/v1/mesas/:id` | `{ version: "v1", mesa }` |
+| `POST /api/pos/v1/menu` | Cuerpo `{ platillos: [{ idExterno?, nombre, precio, categoria?, activo? }] }` (`precio` en pesos con punto decimal; máximo 1000). Sincroniza sin duplicar. `422 menu_con_errores` con el detalle por fila si alguna falla (no se guarda nada) |
+
+**Mesa para POS** (`mesa`): `folio`, `id`, `nombre`, `estado`, `creadaEn`, `cerradaEn`, `articulos[{id, nombre, montoCentavos, paraTodaLaMesa, menuId, reclamadoPor[]}]`, `comensales[{id, nombre, consumoCentavos, propinaCentavos, totalCentavos, pagos[{cobroId, medio, montoCentavos, pagadoPorComensalId, pagadoEn}]}]`, `totales {consumoCentavos, propinaCentavos, totalCentavos, cobradoCentavos, codiCentavos, tradicionalCentavos, pendienteCentavos}`. `medio`: `codi_push`, `codi_enlace`, `codi_qr`, `cubierto_por_comensal`, `efectivo`, `tarjeta`. En un cobro tradicional `cobroId` y `pagadoEn` son `null`.
+
+**Menú en el panel del mesero 🔒:** `GET /api/menu` (con `X-Panel-Token`) devuelve los platillos activos `{id, nombre, precioCentavos, categoria}`. `POST /api/mesas` (en cada artículo) y `POST /api/mesas/:mesa/articulos` aceptan `{ "menuId": "<id>" }` en lugar de `nombre` y `montoCentavos`: el nombre y el precio salen del menú (`404` si el platillo no existe o está inactivo). La captura libre no cambia.
+
+**Webhook saliente** (opcional, `POS_WEBHOOK_URL` y `POS_WEBHOOK_SECRETO`): `POST` con `{ version, evento: "mesa_cerrada", eventoId, mesa }` y las cabeceras `X-Mesa-Evento-Id`, `X-Mesa-Marca-De-Tiempo`, `X-Mesa-Firma: sha256=<HMAC-SHA256 de "<marca>.<cuerpo>">`. Detalles y reintentos en `restaurante.md` §5.
+
 ## Registro de cambios
 
 | Versión | Fecha | Cambio |
@@ -281,3 +308,4 @@ Si el cobro de Carla vence a los 10 min: `cobro_expirado`; Ana llama `POST …/c
 | v1.7 | 2026-12-15 | Cobro por link de pago de Pey (`POST /payment-link/create`) como medio por omisión (`PEY_MEDIO=link\|qr`, `MESA_URL_PUBLICA`). `CobroPropio.enlace` trae la URL https de pago y `qr` es null; un cobro usa un solo medio. El webhook `payment_link.status_updated` con `status: PAID` llama a `registrarPago` con `tx:<transactionId>` (PROCESSING y PARTIAL se ignoran); la conciliación consulta `GET /payment-link/{id}` para cobros con `enlace`. Nuevo: error `502 pey_no_disponible` con el mensaje "Falta configurar la URL pública de Mesa…" si falta `MESA_URL_PUBLICA`. El link no expira ni se cancela en Pey: R7 sigue por el reloj de Mesa y el pago posterior es pago tardío. Sin cambios de esquema (sigue `user_version` 3). |
 | v1.8 | 2026-12-15 | Cobro por push CoDi de Pey (`POST /codi/pn`) como medio por omisión (`PEY_MEDIO=pn\|link\|qr`; `MESA_URL_PUBLICA` ya no es obligatoria con `pn`). Nuevo: `celular` en `listo`, `cubrir` y la ruta `reenviar`; `GET /api/mesas/:mesa` trae `requiereCelular`; `CobroPropio.medio` y `celularFinal` (solo últimos 4 dígitos; el número completo no se guarda ni se registra); `Cobro.comisionCentavos` (comisión de Pey en enlaces, solo informativa). Errores nuevos: `celular_requerido` (400), `celular_rechazado` (422), `cobro_vigente` (409). El webhook `codi.pn.payment_received` ubica el cobro por `metadata.externalMetadata.cobroId` o por `transactionId` = `pey_id`; la conciliación consulta `GET /transaction/{id}`. Esquema: `user_version` 4 (aditiva: `medio`, `codi_id`, `celular_final`, `comision_centavos`; conserva los datos y los cobros por enlace existentes se siguen conciliando). |
 | v1.9 | 2026-12-15 | Recibos simbólicos (no fiscales). Rutas: `GET …/comensales/:comensal/recibo` (sin token) y `GET /api/mesas/:mesa/recibo` 🔒; error `409 recibo_no_disponible`. **Datos de Pey que se guardan al registrar un pago** (webhook o consulta; null si no vienen): `metadata.trackingKey` (clave de rastreo), `metadata.bankCode` (banco del pagador), `transactionId`, `datePaid` (segundos Unix → ISO) y `paymentMethod`. Esquema: `user_version` 5 (aditiva: `rastreo`, `banco_pagador`, `pey_transaccion_id`, `metodo_pago`, `pagado_pey_en`; conserva los datos). Esos campos no salen en `GET /api/mesas/:mesa` ni en la vista del comensal. **Solo se confirma con un pago real:** que `trackingKey` llegue en el webhook de cada medio (el OpenAPI de Pey lo documenta en `GET /transaction/{id}` y `GET /transaction/codi/qr/{id}`, y `docs/pey.md` §6 en el webhook; no en `GET /payment-link/{id}`, donde se lee solo si viene) y que un pago por enlace traiga `paymentMethod`. Interfaces: la app del comensal muestra la palomita y el recibo saliendo de la ranura una sola vez por pago (`sessionStorage`; sin animación con `prefers-reduced-motion`) y el botón "Ver mi recibo"; el panel, "Recibo de la mesa" y uno por comensal en una mesa cerrada. Vista compartida: `app/recibo/` (imprime con `window.print()` y `@media print`). |
+| v1.10 | 2026-12-15 | Aditivo, sin romper v1. Panel del restaurante (`/restaurante`) con su `RESTAURANTE_TOKEN`: `GET /api/restaurante/{sesion,resumen,platillos,menu,pey}`, CRUD de menú, `POST /api/restaurante/menu/importar` (CSV), API de lectura para POS `GET /api/pos/v1/mesas[/:id]`, `POST /api/pos/v1/menu` y webhook saliente `mesa_cerrada`. Panel del mesero: `GET /api/menu` y `menuId` en artículos. Esquema: `user_version` 6 (aditiva: tabla `menu`, `articulos.menu_id`). |
