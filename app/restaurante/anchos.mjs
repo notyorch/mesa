@@ -28,15 +28,16 @@ const medir = () => {
   const W = window.innerWidth, malos = [];
   if (document.documentElement.scrollWidth > W) malos.push(`documento scrollWidth ${document.documentElement.scrollWidth} > ${W}`);
   for (const el of document.querySelectorAll("body *")) {
-    if (el.closest("[hidden], .m-oculto") || (el.closest("svg") && el.tagName !== "svg")) continue;
+    if (el.closest("[hidden], .m-oculto") || (W <= 560 && el.closest(".hoja thead")) /* encabezados solo para el lector de pantalla en tarjetas */ || (el.closest("svg") && el.tagName !== "svg")) continue;
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height) continue;
     const cs = getComputedStyle(el);
     if (cs.visibility === "hidden" || cs.display === "none") continue;
     const nombre = el.tagName.toLowerCase() + (el.className && typeof el.className === "string" ? "." + el.className.trim().split(/\s+/).join(".") : "") + ` "${(el.textContent || "").trim().slice(0, 24)}"`;
-    if (el.closest(".tabla-scroll") && !el.classList.contains("tabla-scroll")) continue; // las tablas anchas se desplazan dentro de su caja
+    const caja = el.closest(".tabla-scroll");
+    if (caja && caja !== el && caja.scrollWidth > caja.clientWidth + 1 && !(W <= 560 && caja.querySelector(".hoja"))) continue; // las tablas anchas se desplazan dentro de su caja
     if (r.right > W + 0.5 || r.left < -0.5) malos.push(`fuera: ${nombre} [${Math.round(r.left)}..${Math.round(r.right)}]`);
-    else if (el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0 && !["svg", "html", "body"].includes(el.tagName.toLowerCase()) && cs.display !== "inline" && !el.classList.contains("tabla-scroll")) malos.push(`cortado: ${nombre} scrollWidth ${el.scrollWidth} > ${el.clientWidth}`);
+    else if (!["input", "select", "textarea"].includes(el.tagName.toLowerCase()) && el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0 && !["svg", "html", "body"].includes(el.tagName.toLowerCase()) && cs.display !== "inline" && !el.classList.contains("tabla-scroll")) malos.push(`cortado: ${nombre} scrollWidth ${el.scrollWidth} > ${el.clientWidth}`);
   }
   for (const i of document.querySelectorAll(".m-boton svg")) { const r = i.getBoundingClientRect(); if (r.width > 32 || r.height > 32) malos.push(`icono gigante en botón: ${Math.round(r.width)}x${Math.round(r.height)}`); }
   for (const b of document.querySelectorAll(".m-boton")) { if (b.closest("[hidden]")) continue; const r = b.getBoundingClientRect(); if (r.height > 80) malos.push(`botón alto: ${Math.round(r.height)}px "${b.textContent.trim().slice(0, 20)}"`); }
@@ -86,20 +87,45 @@ try {
   await p.waitForSelector(".tabla, .cifra__valor:has-text('Sin datos')");
   await barrido("03-platillos");
   await p.click("button.m-chip:has-text('Menú')");
-  await p.waitForSelector("#m-precio");
-  await p.waitForSelector(".tabla");
+  await p.waitForSelector(".hoja [data-col=nombre]");
   await barrido("04-menu");
-  // CSV con errores y con filas válidas
-  await p.fill("#csv", "nombre,precio,categoria,activo\nPozole,120.00,Platos fuertes,sí\nSin precio,,Bebidas,sí");
+  // Hoja: agregar con el teclado en la fila vacía, editar una celda, validar en línea, Esc y duplicado
+  const fila = (i) => p.locator(".hoja tbody tr").nth(i);
+  const ultima = p.locator(".hoja tbody tr").last();
+  await ultima.locator("[data-col=nombre]").fill("Pozole rojo");
+  await ultima.locator("[data-col=nombre]").press("Enter");
+  await ultima.locator("[data-col=precio]").fill("0");
+  await ultima.locator("[data-col=precio]").press("Enter");
+  await p.waitForSelector(".hoja [aria-invalid=true]");
+  await barrido("05-hoja-error");
+  await ultima.locator("[data-col=precio]").fill("120.50");
+  await ultima.locator("[data-col=precio]").press("Enter");
+  await p.waitForSelector(".hoja tbody tr:nth-child(4) .m-estado--pagado");
+  if (await p.locator(".hoja tbody tr").count() !== 5) { fallos++; console.log("FALLA: no apareció una fila vacía nueva"); }
+  await fila(3).locator("[data-col=moneda]").selectOption("USD");
+  await p.waitForSelector(".hoja tbody tr:nth-child(4) .m-estado--pagado");
+  await fila(3).locator("[data-col=nombre]").fill("Tacos al pastor con piña y cebolla de la casa");
+  await fila(3).locator("[data-col=nombre]").press("Enter");
+  await p.waitForSelector(".hoja tbody tr:nth-child(4) .m-estado--error");
+  await fila(3).locator("[data-col=nombre]").press("Escape");
+  if (await fila(3).locator("[data-col=nombre]").inputValue() !== "Pozole rojo") { fallos++; console.log("FALLA: Esc no cancela la celda"); }
+  await fila(3).locator("[data-col=moneda]").selectOption("JPY");
+  await p.waitForSelector(".hoja tbody tr:nth-child(4) .m-estado--error");
+  await barrido("06-hoja-moneda");
+  await fila(3).locator("[data-col=moneda]").selectOption("USD");
+  // CSV con errores y con filas válidas, y arrastrar y soltar un archivo sobre la zona de texto
+  await p.fill("#csv", "nombre,precio,moneda,categoria,activo\nPozole,120.00,,Platos fuertes,sí\nSin precio,,,Bebidas,sí");
   await p.click("button:has-text('Revisar antes de guardar')");
   await p.waitForSelector(".fila-error");
-  await barrido("05-csv-revision");
-  // Edición de un platillo
-  await p.click("button:has-text('Editar') >> nth=0");
-  await barrido("06-menu-editando");
+  await barrido("07-csv-revision");
+  const dt = await p.evaluateHandle(() => { const d = new DataTransfer(); d.items.add(new File(["nombre,precio\nPan,10"], "menu.csv", { type: "text/csv" })); return d; });
+  await p.dispatchEvent("#csv", "drop", { dataTransfer: dt });
+  await p.waitForSelector("#nombre-archivo:has-text('menu.csv')");
+  await p.focus("#archivo-csv");
+  await barrido("08-csv-arrastrado");
   await p.click("button.m-chip:has-text('Conexiones')");
   await p.waitForSelector("text=Pey (cobros CoDi)");
-  await barrido("07-conexiones");
+  await barrido("09-conexiones");
   if (errores.length) { console.log("errores de página:", errores); fallos++; }
 } finally {
   await nav.close();

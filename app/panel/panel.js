@@ -508,13 +508,15 @@ function crearVista(opciones = {}) {
   const btnGuardar = boton("Agregar artículo", { type: "submit", nombreIcono: "mas" });
   const btnCancelarEdicion = boton("Cancelar", { variante: "fantasma", hidden: true, onclick: () => terminarEdicion() });
   // "Del menú" (#36): agrega el platillo con el precio del menú del restaurante. La captura libre de abajo sigue igual.
-  const selMenu = h("select", { class: "m-campo__entrada m-campo__entrada--texto", id: "art-menu" }, h("option", { value: "" }, "Elige un platillo…"));
+  const selMenu = h("select", { class: "m-campo__entrada m-campo__entrada--texto", id: "art-menu", "aria-describedby": "art-menu-nota" }, h("option", { value: "" }, "Elige un platillo…"));
   const campoMenu = h("label", { class: "m-campo", for: "art-menu", hidden: true },
-    h("span", { class: "m-campo__etiqueta" }, "Del menú"), h("span", { class: "m-campo__caja" }, selMenu));
+    h("span", { class: "m-campo__etiqueta" }, "Del menú"), h("span", { class: "m-campo__caja" }, selMenu),
+    h("span", { class: "m-ayuda", id: "art-menu-nota", hidden: true }, "Solo se pueden cobrar platillos en pesos (CoDi cobra en MXN)."));
   api("GET", "/menu").then((r) => {
     const porId = new Map(r.platillos.map((x) => [x.id, x]));
     for (const x of r.platillos) selMenu.append(h("option", { value: x.id }, `${x.categoria ? `${x.categoria} · ` : ""}${x.nombre} · ${pesos(x.precioCentavos)}`));
-    campoMenu.hidden = r.platillos.length === 0;
+    campoMenu.hidden = r.platillos.length === 0 && !r.omitidos; // `omitidos`: platillos activos en otra moneda, que no se pueden cobrar
+    campoMenu.lastChild.hidden = !r.omitidos;
     selMenu.addEventListener("change", async () => {
       const x = porId.get(selMenu.value);
       if (!x) return;

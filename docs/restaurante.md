@@ -41,11 +41,17 @@ Tabla `menu` (migración 6): platillo, `precio_centavos`, categoría, `activo` e
 
 Tres maneras de alimentarlo:
 
-1. **A mano:** CRUD en la pestaña Menú (`/api/restaurante/menu`). Borrar un platillo que ya se usó en alguna mesa solo lo desactiva, para no perder el historial.
-2. **CSV:** en la pestaña Menú. Columnas `nombre,precio,categoria,activo` (precio en pesos con punto decimal, hasta 2 decimales; `activo` sí/no, 1/0 o true/false; UTF-8; con o sin encabezado). Descarga la plantilla `menu-ejemplo.csv` (`/app/restaurante/menu-ejemplo.csv`). Primero se hace una **vista previa** con la validación fila por fila ("Se agrega", "Se actualiza" o el error de esa fila) y solo se guarda si no hay errores. Un nombre que ya existe (sin distinguir mayúsculas) se **actualiza**, no se duplica. Límites: 256 KB y 1000 filas. El parser es propio (comillas dobles, `""` escapadas, comas y saltos de línea dentro de comillas); sin dependencias nuevas.
+1. **A mano:** en la pestaña Menú el menú es una **tabla editable** (como una hoja de cálculo): columnas Platillo, Precio, Moneda, Categoría, Activo y Borrar, con una fila vacía al final para agregar. Cada celda es un campo con su etiqueta para el lector de pantalla; Tab pasa de celda en celda, Enter guarda y pasa a la siguiente, Esc deshace la celda. Cada fila se guarda sola al salir de una celda (`POST` o `PATCH /api/restaurante/menu`) y muestra "Guardando…", "Guardado" o "Error: …" con icono y palabra. Validación en línea: nombre obligatorio y sin repetir, precio mayor que 0 con hasta 2 decimales (enteros en JPY). En celular (≤ 560 px) cada fila se muestra como una tarjeta editable. Borrar un platillo que ya se usó en alguna mesa solo lo desactiva, para no perder el historial.
+2. **CSV:** en la pestaña Menú, con el botón "Elegir archivo CSV", arrastrando el archivo sobre el cuadro de texto o pegando el contenido. Columnas `nombre,precio,categoria,activo` (con encabezado se puede agregar `moneda`; por omisión MXN) (precio en pesos con punto decimal, hasta 2 decimales; `activo` sí/no, 1/0 o true/false; UTF-8; con o sin encabezado). Descarga la plantilla `menu-ejemplo.csv` (`/app/restaurante/menu-ejemplo.csv`). Primero se hace una **vista previa** con la validación fila por fila ("Se agrega", "Se actualiza" o el error de esa fila) y solo se guarda si no hay errores. Un nombre que ya existe (sin distinguir mayúsculas) se **actualiza**, no se duplica. Límites: 256 KB y 1000 filas. El parser es propio (comillas dobles, `""` escapadas, comas y saltos de línea dentro de comillas); sin dependencias nuevas.
 3. **Desde tu POS:** `POST /api/pos/v1/menu` (token del restaurante) con el mismo esquema y un `idExterno` opcional. Empareja primero por `idExterno` y luego por nombre, así que se puede repetir la sincronización sin duplicar. Si una fila trae error no se guarda nada (422 con el detalle por fila).
 
 En el panel del **mesero**, al capturar artículos aparece "Del menú" (solo si hay platillos activos): al elegir uno se agrega el artículo con el nombre y el precio del menú. El servidor toma el precio del menú aunque el cliente mande otro. La captura libre sigue igual. Los artículos ya capturados no cambian si después se edita el platillo.
+
+### Moneda por platillo
+
+Cada platillo guarda su moneda como código ISO 4217 (migración 7): MXN (por omisión), USD, EUR, JPY, GBP, CNY, AUD, CAD, CHF, HKD y SGD. El precio se muestra con `Intl.NumberFormat('es-MX', { style: 'currency', currency })` y los decimales de cada moneda (JPY sin decimales).
+
+**Límite honesto:** CoDi y Pey cobran solo en pesos mexicanos (`docs/pey.md`: el `amount` de los cobros es "Monto en MXN") y Mesa no tiene tipo de cambio. Por eso un platillo en otra moneda se puede guardar, importar, exportar al POS y ver en este panel, pero **no se puede cobrar**: el selector "Del menú" del panel del mesero solo ofrece platillos en MXN y muestra la nota "Solo se pueden cobrar platillos en pesos (CoDi cobra en MXN).", y el API rechaza agregarlo a una mesa (`400 moneda_no_cobrable`). Mesa no convierte ni inventa tipos de cambio. Las analíticas no mezclan monedas: los cobros y el ranking de platillos son de artículos ya cobrados, que siempre están en MXN, y el menú cuenta los platillos por moneda sin sumar precios de monedas distintas.
 
 ### Adaptador opcional para Odoo Community
 
@@ -128,7 +134,7 @@ La pestaña Conexiones (`GET /api/restaurante/pey`) muestra: si Pey está config
 
 ## 7. Datos y migración
 
-Migración **6** (aditiva): crea `menu` y agrega `articulos.menu_id` (nullable). Conserva todos los datos. `src/restaurante/restaurante.test.ts` la prueba sobre una copia de una base v5 con datos. Las bases nuevas ya traen el esquema final.
+Migración **6** (aditiva): crea `menu` y agrega `articulos.menu_id` (nullable). Conserva todos los datos. `src/restaurante/restaurante.test.ts` la prueba sobre una copia de una base v5 con datos. Migración **7** (aditiva): agrega `menu.moneda` con `MXN` en todos los platillos existentes; `src/restaurante/monedas.test.ts` la prueba sobre una copia de una base v6 con datos. Las bases nuevas ya traen el esquema final.
 
 ## 8. Variables de entorno nuevas
 

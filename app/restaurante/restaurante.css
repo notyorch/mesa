@@ -32,18 +32,38 @@
 .m-campo--ancho { width: 100%; }
 @media (max-width: 1024px) { .rest { padding: var(--espacio-4); } }
 
-/* Formulario de platillo: apilado en celular; en pantallas anchas, Platillo ocupa la fila y Precio, Categoría y botón comparten la siguiente */
-.rest__form { grid-template-columns: minmax(0, 1fr); align-items: start; }
-.rest__form > h3, .rest__form > .rest__nombre, .rest__form > .rest__acciones { grid-column: 1 / -1; }
-@media (min-width: 720px) {
-  .rest__form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .rest__form > .rest__acciones { grid-column: 1 / -1; }
+/* Hoja del menú: tabla editable. Cada celda es un campo; en celular (<= 560 px) cada fila pasa a una tarjeta apilada. */
+.tabla-scroll > .tabla.hoja { min-width: 62rem; table-layout: fixed; }
+.hoja th:nth-child(2) { width: 8rem; } .hoja th:nth-child(3) { width: 7rem; } .hoja th:nth-child(4) { width: 12rem; } .hoja th:nth-child(5) { width: 5rem; } .hoja th:nth-child(6) { width: 13rem; }
+.hoja td, .hoja th { vertical-align: middle; overflow-wrap: normal; }
+.hoja__entrada { width: 100%; box-sizing: border-box; min-height: var(--tactil-minimo); font: inherit; font-size: 16px; line-height: 24px; color: var(--tinta); background: var(--superficie);
+  border: 2px solid var(--linea); border-radius: var(--radio-s); padding: 0 var(--espacio-3); }
+.hoja__entrada--num { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
+.hoja__entrada:hover { border-color: var(--linea-control); }
+.hoja__entrada:focus { border-color: var(--linea-control); outline: 3px solid var(--foco); outline-offset: 2px; }
+.hoja__entrada[aria-invalid="true"] { border-color: var(--error); background: var(--error-fondo); }
+.hoja__casilla { width: 24px; height: 24px; accent-color: var(--primario); }
+.hoja__casilla:focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
+.hoja__estado { display: block; margin-bottom: var(--espacio-2); min-height: 1px; }
+.hoja__estado .m-estado { white-space: normal; }
+.hoja .m-boton { padding: 0 var(--espacio-4); min-height: var(--tactil-minimo); }
+@media (max-width: 560px) {
+  .tabla-scroll > .tabla.hoja { min-width: 0; }
+  .hoja, .hoja tbody, .hoja tr, .hoja td { display: block; }
+  .hoja thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .hoja tr { border: 2px solid var(--linea-control); border-radius: var(--radio-m); padding: var(--espacio-3); margin-bottom: var(--espacio-4); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--espacio-3); }
+  .hoja td, .hoja td.num { min-width: 0; border: 0; padding: 0; display: grid; gap: var(--espacio-1); text-align: left; }
+  .hoja td::before { content: attr(data-label); font-size: 14px; line-height: 20px; font-weight: 800; }
+  .hoja td[data-label="Activo"] { grid-template-columns: auto 1fr; align-items: center; }
+  .hoja__entrada--num { text-align: left; }
 }
 /* Archivo CSV: el input real sigue en el árbol y con foco; el foco se ve en su botón */
 .rest__archivo:focus-visible + .m-boton { outline: 3px solid var(--foco); outline-offset: 2px; }
 .rest textarea.rest__soltar { border-style: dashed; border-color: var(--primario); background: var(--primario-suave); }
-.rest__celda-acciones .m-boton { padding: 0 var(--espacio-4); min-height: var(--tactil-minimo); }
 /* Tablas anchas: en celular conservan un ancho legible y se desplazan dentro de su caja (no parten las palabras letra por letra) */
 .tabla-scroll > .tabla { min-width: 36rem; }
 .tabla-scroll .tabla th, .tabla-scroll .tabla td { overflow-wrap: normal; }
 .tabla-scroll .tabla td:first-child, .tabla-scroll .tabla td:nth-child(2) { overflow-wrap: anywhere; }
+
+/* Las pistas de las rejillas no crecen con su contenido (si no, una tabla ancha estira toda la página en celular) */
+.rest, .grafica, .rest__cuerpo { grid-template-columns: minmax(0, 1fr); min-width: 0; }
