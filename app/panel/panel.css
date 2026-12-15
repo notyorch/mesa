@@ -2,7 +2,7 @@
 [hidden] { display: none !important; }
 
 body { margin: 0; background: var(--fondo); color: var(--tinta); font-family: var(--font-ui); }
-.panel { min-height: 100vh; display: grid; align-content: start; }
+.panel { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; } /* minmax(0,…): la pista no crece con su contenido */
 .panel > .tarjeta { margin: var(--espacio-7) auto; }
 .panel:focus { outline: none; } /* contenedor de la pantalla; el foco visible está en cada control */
 
@@ -21,7 +21,7 @@ body { margin: 0; background: var(--fondo); color: var(--tinta); font-family: va
 
 /* Cuerpo: lista a la izquierda, cuenta a la derecha; con poco ancho la cuenta baja debajo de la lista */
 .panel__cuerpo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 24rem); gap: var(--espacio-6); padding: var(--espacio-6); align-items: start; max-width: var(--ancho-mesero); width: 100%; margin: 0 auto; box-sizing: border-box; }
-.panel__col { display: grid; gap: var(--espacio-5); min-width: 0; }
+.panel__col { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--espacio-5); min-width: 0; }
 @media (max-width: 1024px) { .panel__cuerpo { grid-template-columns: minmax(0, 1fr); padding: var(--espacio-4); } }
 
 /* "Falta $X" siempre visible arriba */
@@ -32,12 +32,12 @@ body { margin: 0; background: var(--fondo); color: var(--tinta); font-family: va
 .grupo-chips .m-chip { display: inline-flex; align-items: center; gap: var(--espacio-2); min-height: var(--tactil-mesero); }
 
 /* La cuenta */
-.cuenta { background: var(--superficie); border: 2px solid var(--linea-control); box-shadow: var(--sombra-2); border-radius: var(--radio-l); padding: var(--espacio-5); display: grid; gap: var(--espacio-3); }
+.cuenta { min-width: 0; grid-template-columns: minmax(0, 1fr); background: var(--superficie); border: 2px solid var(--linea-control); box-shadow: var(--sombra-2); border-radius: var(--radio-l); padding: var(--espacio-5); display: grid; gap: var(--espacio-3); }
 .cuenta h2 { margin: 0; font-family: var(--font-display); font-size: 26px; line-height: 30px; font-weight: 800; }
 .cuenta__subtitulo { margin: 0; font-family: var(--font-display); font-size: 20px; line-height: 26px; font-weight: 800; }
 .cuenta__lista { display: grid; gap: var(--espacio-3); }
 .cuenta__articulo { display: grid; gap: var(--espacio-2); padding-bottom: var(--espacio-3); border-bottom: 2px solid var(--linea); }
-.cuenta__fila { display: grid; grid-template-columns: 1fr auto auto; gap: var(--espacio-3); align-items: center; font-size: 18px; line-height: 26px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.cuenta__fila { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--espacio-3); align-items: center; font-size: 18px; line-height: 26px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .cuenta__fila > :last-child { font-weight: 700; text-align: right; min-width: 6ch; }
 .cuenta__acciones { display: flex; flex-wrap: wrap; gap: var(--espacio-2); }
 .cuenta__acciones .m-boton { padding: 0 var(--espacio-4); }
@@ -62,3 +62,22 @@ body { margin: 0; background: var(--fondo); color: var(--tinta); font-family: va
 
 /* Recibos de una mesa cerrada */
 .recibos-mesa { display: grid; gap: var(--espacio-3); }
+
+/* Poco ancho: las pistas de las listas y alertas no crecen con su contenido; las filas de comensal pasan el estado y el monto a una segunda línea */
+.m-campo, .formulario, .m-lista, .panel__avisos, .recibos-mesa, .recientes { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.m-fila { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+.m-fila > * { min-width: 0; overflow-wrap: anywhere; }
+.m-alerta { grid-template-columns: auto minmax(0, 1fr); }
+.m-alerta > * { min-width: 0; overflow-wrap: anywhere; }
+.m-alerta > .m-boton { grid-column: 2; justify-self: start; max-width: 100%; } /* botón directo de la alerta: bajo el texto, no en la columna del icono */
+.m-progreso__falta { overflow-wrap: anywhere; }
+.recientes { display: grid; gap: var(--espacio-4); }
+@media (max-width: 560px) {
+  .tarjeta, .dialogo-qr { padding: var(--espacio-4); }
+  .panel__barra { padding: var(--espacio-3) var(--espacio-4); }
+  .panel > .tarjeta { margin-block: var(--espacio-4); }
+  .m-fila { grid-template-columns: auto minmax(0, 1fr); row-gap: var(--espacio-2); }
+  .m-fila > :nth-child(n+3) { grid-column: 2; justify-self: start; text-align: left; }
+  .m-progreso--mesero .m-progreso__falta { font-size: 44px; line-height: 48px; }
+  .m-avisos { left: var(--espacio-3); right: var(--espacio-3); max-width: none; }
+}
