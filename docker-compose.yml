@@ -1,15 +1,24 @@
 services:
   mesa:
     build: .
+    restart: unless-stopped
+    # Solo en loopback: el proxy TLS del servidor (Caddy, nginx, ALB) es quien recibe el 443 y reenvía aquí. Nunca publiques el 3000 a internet.
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     env_file:
       - path: .env
         required: false
     environment:
       DB_PATH: /datos/mesa.db
+      TRUST_PROXY: "1"
     volumes:
       - mesa-datos:/datos
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
 
 volumes:
   mesa-datos:

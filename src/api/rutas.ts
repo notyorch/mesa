@@ -59,6 +59,7 @@ export async function rutasApi(
   panelToken: string | undefined,
   limite: LimitePeticiones = { ...LIMITE_POR_OMISION, ahora: Date.now },
   meseros?: Meseros,
+  seg: { maxSsePorIp?: number } = {},
 ): Promise<void> {
   // shortcut: contador en memoria de un solo proceso; con varias instancias hay que moverlo a un almacén compartido.
   const cuentas = new Map<string, { desde: number; n: number }>();
@@ -161,7 +162,7 @@ export async function rutasApi(
     return servicio.pagadaTradicional(p(req).mesa!, metodo);
   });
 
-  app.get("/mesas/:mesa/recibo", panel, async (req) => servicio.reciboMesa(p(req).mesa!));
+  app.get("/mesas/:mesa/recibo", panelTurno, async (req) => servicio.reciboMesa(p(req).mesa!));
 
   app.delete("/mesas/:mesa", panelTurno, async (req) => servicio.eliminar(p(req).mesa!));
 
@@ -209,6 +210,8 @@ export async function rutasApi(
 
   // ----- tiempo real (SSE) -----
   const abiertos = new Set<() => void>();
+  const sseIp = new Map<string, number>(); // conexiones abiertas por IP: cada una retiene un socket y un temporizador
+  const maxSse = seg.maxSsePorIp ?? 40;
   app.addHook("onClose", async () => {
     for (const cerrar of [...abiertos]) cerrar();
   });
@@ -216,6 +219,9 @@ export async function rutasApi(
   app.get("/mesas/:mesa/eventos", async (req, res) => {
     const mesaId = p(req).mesa!;
     if (!servicio.existeMesa(mesaId)) throw noEncontrado("esta mesa");
+    const ip = req.ip;
+    if ((sseIp.get(ip) ?? 0) >= maxSse) throw new ErrorApi(429, "demasiadas_conexiones", "Demasiadas conexiones abiertas desde tu red. Cierra otras pestañas e intenta de nuevo.");
+    sseIp.set(ip, (sseIp.get(ip) ?? 0) + 1);
     res.hijack();
     const raw = res.raw;
     raw.writeHead(200, {
@@ -229,7 +235,13 @@ export async function rutasApi(
     enviar("conectado", { mesaId, en: new Date().toISOString() });
     const baja = servicio.bus.suscribir(mesaId, (e) => enviar(e.nombre, e.datos, e.id));
     const latido = setInterval(() => raw.write(": ping\n\n"), 25_000);
+    let liberada = false;
     const limpiar = () => {
+      if (!liberada) {
+        liberada = true;
+        const n = (sseIp.get(ip) ?? 1) - 1;
+        if (n <= 0) sseIp.delete(ip); else sseIp.set(ip, n);
+      }
       clearInterval(latido);
       baja();
       abiertos.delete(cerrar);

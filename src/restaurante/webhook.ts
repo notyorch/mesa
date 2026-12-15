@@ -3,10 +3,13 @@
 // - Autenticación: firma ML-DSA-65 de `id.timestamp.cuerpo` en `Mesa-Firma`. HMAC-SHA256 (`X-Mesa-Firma`) solo si el restaurante guardó un secreto HMAC, por compatibilidad.
 // - Tránsito: https con TLS 1.3 como mínimo y el grupo híbrido X25519MLKEM768 preferido (cae a X25519 si el POS no lo soporta). Se reporta el grupo negociado.
 // shortcut: los reintentos viven en memoria; si el proceso se reinicia entre intentos, el aviso se pierde y el POS puede consultar GET /api/pos/v1/mesas.
-// shortcut: solo se bloquean destinos con IP literal interna; un nombre que resuelva a una IP interna no se detecta (hay que filtrar en la red de salida).
+// SSRF (docs/seguridad.md §3): una IP literal interna se rechaza al guardar la URL; un nombre se resuelve al conectar y se rechaza si ALGUNA de sus
+// direcciones es interna (servicio de metadatos de la nube, loopback, privadas, CGNAT…), y la conexión usa justo la dirección validada (sin DNS rebinding).
+// Es la misma lista que la descarga del favicon (`ipBloqueada`). No se siguen redirecciones. Aun así conviene un firewall de salida (docs/seguridad.md).
 import { createHmac } from "node:crypto";
 import { request as pedirHttp } from "node:http";
 import { Agent, request as pedirHttps } from "node:https";
+import { lookup as dnsLookup } from "node:dns";
 import { isIP } from "node:net";
 import type { TLSSocket } from "node:tls";
 import type { DatabaseSync } from "node:sqlite";
@@ -15,6 +18,7 @@ import { firmarMensaje, mensajeAviso } from "../seguridad/firmas.ts";
 import { eventoMesaCerrada, opcionesDe, type EventoMesaCerrada, type OpcionesContrato } from "./contrato.ts";
 import { leerConfigPos, llaveMesa, secretosPos } from "./posConfig.ts";
 import { leerMesa } from "../db.ts";
+import { ipBloqueada } from "../marca/favicon.ts";
 
 export const GRUPOS_TLS = "X25519MLKEM768:X25519";
 
@@ -27,14 +31,18 @@ const ESPERAS_POR_OMISION = [1_000, 5_000, 30_000];
 
 function esInterna(host: string): boolean {
   const h = host.replace(/^\[|\]$/g, "").toLowerCase();
-  if (h === "localhost" || h.endsWith(".localhost")) return true;
-  const v = isIP(h);
-  if (v === 4) {
-    const [a, b] = h.split(".").map(Number) as [number, number];
-    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
-  }
-  if (v === 6) return h === "::1" || h === "::" || /^f[cd]/.test(h) || /^fe[89ab]/.test(h) || h.startsWith("::ffff:");
-  return false;
+  if (h === "localhost" || h.endsWith(".localhost") || h.endsWith(".internal") || h.endsWith(".local") || h.endsWith(".localdomain")) return true;
+  return isIP(h) !== 0 && ipBloqueada(h);
+}
+
+/** `lookup` de la conexión saliente: resuelve, rechaza si alguna dirección es interna y conecta a la primera, ya validada. */
+export function lookupSeguro(host: string, opciones: { all?: boolean }, cb: (...a: unknown[]) => void): void {
+  dnsLookup(host, { all: true }, (err, dirs) => {
+    if (err) return cb(err);
+    if (dirs.length === 0 || dirs.some((d) => ipBloqueada(d.address))) return cb(Object.assign(new Error("destino no permitido: resuelve a una dirección interna"), { code: "EDESTINO" }));
+    const d = dirs[0]!;
+    return opciones?.all ? cb(null, [{ address: d.address, family: d.family }]) : cb(null, d.address, d.family);
+  });
 }
 
 /** URL https (o http solo a localhost/127.0.0.1 cuando `permitirHttpLocal`, para pruebas). Sin permitirHttpLocal tampoco se aceptan IP internas. Null si no vale. */
@@ -85,7 +93,7 @@ export function enviarEvento(dest: Destino, evento: EventoMesaCerrada, ahoraMs: 
   return new Promise((resolver) => {
     let tls: ResultadoEnvio["tls"] = null;
     const fin = (r: Omit<ResultadoEnvio, "ms" | "tls">) => resolver({ ...r, ms: Math.round(performance.now() - inicio), tls });
-    const agente = https ? new Agent({ ecdhCurve: GRUPOS_TLS, minVersion: "TLSv1.3", ...(dest.opciones.ca && { ca: dest.opciones.ca }) }) : undefined;
+    const agente = https ? new Agent({ ecdhCurve: GRUPOS_TLS, minVersion: "TLSv1.3", ...(dest.opciones.ca && { ca: dest.opciones.ca }), ...(!dest.opciones.permitirHttpLocal && { lookup: lookupSeguro as never }) }) : undefined;
     const req = (https ? pedirHttps : pedirHttp)(dest.url, { method: "POST", headers: cab, agent: agente, timeout: dest.opciones.timeoutMs ?? 10_000 }, (res) => {
       res.resume(); // no seguimos redirecciones ni leemos la respuesta
       res.on("end", () => { agente?.destroy(); fin({ ok: (res.statusCode ?? 0) >= 200 && (res.statusCode ?? 0) < 300, status: res.statusCode ?? null, error: null }); });

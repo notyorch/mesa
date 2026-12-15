@@ -22,7 +22,7 @@ function montar() {
     async cancelarCobro() {},
   };
   const db = abrirDb(":memory:");
-  const app = crearApp(db, { puerto, panelToken: PANEL, restaurante: { token: REST }, reloj: () => new Date(reloj.t) });
+  const app = crearApp(db, { puerto, panelToken: PANEL, restaurante: { token: REST }, reloj: () => new Date(reloj.t), seguridad: { maxFallosAuth: 1000 } });
   const llamar = async (metodo: string, url: string, cuerpo?: unknown, cabeceras: Record<string, string> = {}) => {
     const r = await app.inject({ method: metodo as "GET", url, payload: cuerpo as object | undefined, headers: cabeceras });
     return { status: r.statusCode, json: r.body && r.headers["content-type"]?.toString().includes("json") ? r.json() : null, res: r };

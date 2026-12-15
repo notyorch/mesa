@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import Fastify, { type FastifyInstance } from "fastify";
+import Fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
 import fastifyStatic from "@fastify/static";
 import type { DatabaseSync } from "node:sqlite";
 import { ErrorApi } from "./api/errores.ts";
@@ -17,6 +17,8 @@ import { rellenarHtml, rutasMarca, type MarcaViva } from "./marca/rutas.ts";
 import { marcaPublicada, rutasPersonalizacion } from "./marca/personalizacion.ts";
 import { crearMeseros } from "./meseros/meseros.ts";
 import type { OpcionesFavicon } from "./marca/favicon.ts";
+import { registrarCabeceras, type OpcionesCabeceras } from "./seguridad/cabeceras.ts";
+import { registrarLimites } from "./seguridad/limites.ts";
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), "..");
 const html = (ruta: string) => readFileSync(join(raiz, ruta), "utf8");
@@ -42,12 +44,29 @@ export type OpcionesApp = {
   /** Panel del restaurante (#36): `token` es RESTAURANTE_TOKEN (sin él, 503). `pey` solo lleva sí/no de los secretos. `webhookPos` activa el aviso saliente al cerrar mesas. */
   restaurante?: { token?: string; pey?: EstadoPey; webhookPos?: ConfigWebhookPos; llaveMaestra?: LlaveMaestra | null; envio?: OpcionesEnvio;
     /** Solo pruebas: permite que la descarga del favicon hable con un servidor falso local (ver marca/favicon.ts). */ favicon?: OpcionesFavicon };
+  /** Endurecimiento para internet (docs/seguridad.md). Todo es opcional; los valores por omisión sirven detrás de un proxy TLS. */
+  seguridad?: OpcionesCabeceras & {
+    /** Saltos de proxy de confianza para leer la IP real de X-Forwarded-For (0 = ninguno: la cabecera se ignora y no se puede falsificar). */
+    trustProxy?: number;
+    /** Peticiones por minuto y por IP a /api y /webhooks. 1200 por omisión. */
+    limiteApiPorMinuto?: number;
+    /** 401 por IP en 5 minutos antes de bloquearla. 10 por omisión. */
+    maxFallosAuth?: number;
+    /** Conexiones SSE abiertas por IP. 40 por omisión. */
+    maxSsePorIp?: number;
+  };
   /** Rutas extra (p. ej. el webhook de Pey). Se registran encapsuladas, cada una con su propio parser. */
   extensiones?: ((app: FastifyInstance, servicio: Servicio) => void | Promise<void>)[];
 };
 
 export function crearApp(db: DatabaseSync, opciones: OpcionesApp = {}) {
-  const app = Fastify({ logger: false });
+  const seg = opciones.seguridad ?? {};
+  // Límites explícitos: cuerpo de 1 MiB (el logo en base64 y el CSV caben), cabeceras y cuerpo completos en 30 s, parámetros de ruta cortos.
+  const servidor: FastifyServerOptions = {
+    logger: false, trustProxy: seg.trustProxy ? (_dir: string, salto: number) => salto < seg.trustProxy! : false, bodyLimit: 1024 * 1024, routerOptions: { maxParamLength: 100 },
+    connectionTimeout: 60_000, requestTimeout: 30_000, keepAliveTimeout: 5_000,
+  };
+  const app = Fastify(servidor);
   const respaldo = opciones.marca ?? cargarMarca({});
   // La marca publicada desde el panel (Personalización) manda sobre el archivo; el archivo (MESA_MARCA o marca.json) es el respaldo.
   const viva: MarcaViva = { actual: marcaPublicada(db, respaldo.mostrarFuncionaConMesa) ?? respaldo };
@@ -61,6 +80,8 @@ export function crearApp(db: DatabaseSync, opciones: OpcionesApp = {}) {
     alCerrarMesa: (id) => void notificarPos(id),
   });
   app.decorate("servicio", servicio);
+  registrarCabeceras(app, { hsts: seg.hsts });
+  registrarLimites(app, { apiPorMinuto: seg.limiteApiPorMinuto, maxFallosAuth: seg.maxFallosAuth, ahora: ahoraMs });
 
   app.setErrorHandler((err, _req, res) => {
     if (err instanceof ErrorApi) return res.code(err.status).send({ ...err.extra, error: err.message, codigo: err.codigo });
@@ -88,7 +109,7 @@ export function crearApp(db: DatabaseSync, opciones: OpcionesApp = {}) {
   app.get("/restaurante/vista-previa", async (_req, res) => res.type("text/html").send(html("app/restaurante/vista-previa.html")));
   app.get("/salud", async () => ({ ok: true }));
 
-  app.register(async (api) => rutasApi(api, servicio, opciones.panelToken, { ...LIMITE_POR_OMISION, max: opciones.limitePorMinuto ?? LIMITE_POR_OMISION.max, ahora: opciones.reloj ? () => opciones.reloj!().getTime() : Date.now }, meseros), { prefix: "/api" });
+  app.register(async (api) => rutasApi(api, servicio, opciones.panelToken, { ...LIMITE_POR_OMISION, max: opciones.limitePorMinuto ?? LIMITE_POR_OMISION.max, ahora: opciones.reloj ? () => opciones.reloj!().getTime() : Date.now }, meseros, { maxSsePorIp: seg.maxSsePorIp }), { prefix: "/api" });
   app.register(async (api) => rutasRestaurante(api, db, {
     token: opciones.restaurante?.token, panelToken: opciones.panelToken, pey: opciones.restaurante?.pey,
     pos: depsPos, ahora: ahoraMs, meseros,

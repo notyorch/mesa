@@ -108,6 +108,9 @@ export function motivoSvgInseguro(texto: string): string | null {
     [/href\s*=\s*["']?\s*[^#"'\s]/i, "enlaza recursos externos"],
     [/url\(\s*["']?\s*[^#"'\s)]/i, "enlaza recursos externos"],
     [/@import/i, "trae @import"],
+    [/&#x?[0-9a-f]+;/i, "trae referencias numéricas (&#…;) que pueden esconder javascript:"],
+    [/<!DOCTYPE[^>]*\[/i, "trae un DOCTYPE con definiciones"],
+    [/<\s*(?:set|animate|animateTransform|animateMotion)\b/i, "trae animaciones que pueden cambiar atributos"],
   ];
   for (const [re, motivo] of reglas) if (re.test(texto)) return motivo;
   return null;

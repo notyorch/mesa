@@ -330,10 +330,22 @@ test("PEY_MODO: real por omisión; el doble no se permite en producción", () =>
 
 test("el servidor se niega a arrancar en producción con el doble", () => {
   const r = spawnSync(process.execPath, ["src/servidor.ts"], {
-    env: { PATH: process.env.PATH, NODE_ENV: "production", PEY_MODO: "doble", DB_PATH: ":memory:", PORT: "0", SEMBRAR_PRUEBA: "0" },
+    env: { PATH: process.env.PATH, NODE_ENV: "production", PEY_MODO: "doble", DB_PATH: ":memory:", PORT: "0", SEMBRAR_PRUEBA: "0", PANEL_TOKEN: "k3J9xQ2mZp7LwV4tR8nB5cYd", RESTAURANTE_TOKEN: "Hs6Fa1Ge0Uo8Ni3Xj9Tr2Wb7" },
     encoding: "utf8",
     timeout: 20_000,
   });
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /PEY_MODO debe ser real en producción/);
+});
+
+test("el servidor se niega a arrancar en producción sin tokens o con tokens débiles, y no imprime el valor", () => {
+  const r = spawnSync(process.execPath, ["src/servidor.ts"], {
+    env: { PATH: process.env.PATH, NODE_ENV: "production", PEY_MODO: "real", DB_PATH: ":memory:", PORT: "0", SEMBRAR_PRUEBA: "0", PANEL_TOKEN: "corto-secreto" },
+    encoding: "utf8",
+    timeout: 20_000,
+  });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /PANEL_TOKEN tiene menos de 24 caracteres/);
+  assert.match(r.stderr, /RESTAURANTE_TOKEN no está definido/);
+  assert.doesNotMatch(r.stderr + r.stdout, /corto-secreto/);
 });

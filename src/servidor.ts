@@ -8,6 +8,16 @@ import { iniciarConciliacion } from "./pey/conciliacion.ts";
 import { urlWebhookValida } from "./restaurante/webhook.ts";
 import { cargarMarca } from "./marca/marca.ts";
 import { leerLlaveMaestra } from "./seguridad/cifrado.ts";
+import { revisarSecretos } from "./seguridad/arranque.ts";
+
+// Antes de abrir nada: en producción un token ausente o débil impide arrancar (docs/seguridad.md §2).
+const revision = revisarSecretos(process.env);
+for (const a of revision.avisos) console.warn(`Seguridad: ${a}`);
+if (revision.errores.length > 0) {
+  for (const e of revision.errores) console.error(`Seguridad: ${e}`);
+  console.error("Mesa no arranca en producción con esta configuración. Corrige las variables y vuelve a intentar.");
+  process.exit(1);
+}
 
 const puerto = Number(process.env.PORT ?? 3000);
 const host = process.env.HOST ?? "127.0.0.1";
@@ -49,6 +59,12 @@ if (process.env.POS_WEBHOOK_URL) {
   else webhookPos = { url: process.env.POS_WEBHOOK_URL, secreto: process.env.POS_WEBHOOK_SECRETO, apiKey: process.env.POS_WEBHOOK_API_KEY || undefined };
 }
 const app = crearApp(db, {
+  seguridad: {
+    trustProxy: Number(process.env.TRUST_PROXY) || 0,
+    // MESA_HSTS: vacío = solo en peticiones https; 0 = apagado; un número = segundos de max-age.
+    hsts: process.env.MESA_HSTS === undefined || process.env.MESA_HSTS === "" ? undefined : Number(process.env.MESA_HSTS) > 0 ? Number(process.env.MESA_HSTS) : false,
+    limiteApiPorMinuto: Number(process.env.LIMITE_API_POR_MINUTO) || undefined,
+  },
   marca, panelToken, limitePorMinuto, puerto: pey.puerto, extensiones: pey.extensiones,
   restaurante: {
     token: restauranteToken, webhookPos, llaveMaestra: maestra.llave,

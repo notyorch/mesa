@@ -18,7 +18,7 @@ const AHORA = Date.parse("2026-12-15T18:00:00.000Z");
 
 function montar(extra: OpcionesApp = {}) {
   const db = abrirDb(":memory:");
-  const app = crearApp(db, { panelToken: PT, reloj: () => new Date(AHORA), restaurante: { token: RT }, ...extra });
+  const app = crearApp(db, { panelToken: PT, reloj: () => new Date(AHORA), restaurante: { token: RT }, seguridad: { maxFallosAuth: 1000 }, ...extra });
   const j = async (metodo: string, url: string, payload?: unknown, headers: Record<string, string> = rest) => {
     const r = await app.inject({ method: metodo as "GET", url, payload: payload as object | undefined, headers });
     return { status: r.statusCode, json: r.body ? r.json() : null, texto: r.body };

@@ -76,6 +76,10 @@ if ! grep -qE '^PANEL_TOKEN=.+' "$ARCHIVO"; then
   guardar PANEL_TOKEN "$(head -c 24 /dev/urandom | base64 | tr -d '/+=\n')"
   echo "  PANEL_TOKEN generado (léelo en $ARCHIVO; es la clave del panel del mesero)."
 fi
+if ! grep -qE '^RESTAURANTE_TOKEN=.+' "$ARCHIVO"; then
+  guardar RESTAURANTE_TOKEN "$(head -c 24 /dev/urandom | base64 | tr -d '/+=\n')"
+  echo "  RESTAURANTE_TOKEN generado (léelo en $ARCHIVO; es la clave del panel del restaurante; distinta de PANEL_TOKEN)."
+fi
 # Llave maestra de los secretos en reposo (AES-256-GCM, #44): 32 bytes aleatorios en base64. Se genera una sola vez y no se muestra.
 # Si se pierde o cambia, la API key del POS y la llave ML-DSA-65 de Mesa guardadas ya no se pueden descifrar (hay que capturarlas de nuevo).
 if ! grep -qE '^MESA_LLAVE_MAESTRA=.+' "$ARCHIVO"; then
