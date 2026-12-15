@@ -443,10 +443,10 @@ test("webhook saliente: solo https (http únicamente a localhost en pruebas)", (
 
 // ---------- migración ----------
 
-test("migración v4 → v5 sobre una copia de base con datos: conserva todo y agrega menú", () => {
+test("migración v5 → v6 sobre una copia de base con datos: conserva todo y agrega menú", () => {
   const dir = mkdtempSync(join(tmpdir(), "mesa-mig-"));
   const origen = join(dir, "v4.db");
-  // Base v4: el esquema de antes de #36 (sin menu ni articulos.menu_id), con datos.
+  // Base v5: el esquema de antes de #36 (sin menu ni articulos.menu_id), con datos.
   const v4 = new DatabaseSync(origen);
   v4.exec("PRAGMA foreign_keys = ON;");
   const nueva = abrirDb(":memory:");
@@ -455,12 +455,12 @@ test("migración v4 → v5 sobre una copia de base con datos: conserva todo y ag
   v4.exec(ddl);
   v4.exec(`INSERT INTO mesas (id, nombre, estado, creada_en) VALUES ('m1', 'Vieja', 'abierta', '2026-12-01T00:00:00.000Z');
            INSERT INTO articulos (id, mesa_id, nombre, monto_centavos, orden) VALUES ('a1', 'm1', 'Tacos', 8000, 1);
-           PRAGMA user_version = 4;`);
+           PRAGMA user_version = 5;`);
   v4.close();
   const copia = join(dir, "copia.db");
   copyFileSync(origen, copia);
   const db = abrirDb(copia);
-  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 5);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 6);
   assert.deepEqual(db.prepare("SELECT id, nombre, monto_centavos AS m, menu_id FROM articulos").all().map((x) => ({ ...x })), [{ id: "a1", nombre: "Tacos", m: 8000, menu_id: null }]);
   assert.equal((db.prepare("SELECT COUNT(*) AS n FROM mesas").get() as { n: number }).n, 1);
   db.prepare("INSERT INTO menu (id, nombre, precio_centavos, creado_en) VALUES ('p', 'Sopa', 5000, 'x')").run();

@@ -10,8 +10,9 @@
   "scripts": {
     "start": "node src/servidor.ts",
     "dev": "node --env-file-if-exists=.env --watch src/servidor.ts",
+    "importar:odoo": "node scripts/importar-odoo.ts",
     "configurar": "bash scripts/configurar-env.sh",
-    "test": "node --test \"src/**/*.test.ts\" \"app/panel/*.test.js\" \"app/comensal/**/*.test.js\"",
+    "test": "node --test \"src/**/*.test.ts\" \"app/panel/*.test.js\" \"app/restaurante/*.test.js\" \"app/comensal/**/*.test.js\"",
     "tipos": "tsc --noEmit"
   },
   "dependencies": {

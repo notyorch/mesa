@@ -507,7 +507,28 @@ function crearVista(opciones = {}) {
   const tituloForm = h("h3", { class: "cuenta__subtitulo" }, "Agregar artículo");
   const btnGuardar = boton("Agregar artículo", { type: "submit", nombreIcono: "mas" });
   const btnCancelarEdicion = boton("Cancelar", { variante: "fantasma", hidden: true, onclick: () => terminarEdicion() });
-  const formArticulo = h("form", { class: "formulario", novalidate: true }, tituloForm, fNombre.el, fMonto.el, h("div", { class: "fila-botones" }, btnGuardar, btnCancelarEdicion));
+  // "Del menú" (#36): agrega el platillo con el precio del menú del restaurante. La captura libre de abajo sigue igual.
+  const selMenu = h("select", { class: "m-campo__entrada m-campo__entrada--texto", id: "art-menu" }, h("option", { value: "" }, "Elige un platillo…"));
+  const campoMenu = h("label", { class: "m-campo", for: "art-menu", hidden: true },
+    h("span", { class: "m-campo__etiqueta" }, "Del menú"), h("span", { class: "m-campo__caja" }, selMenu));
+  api("GET", "/menu").then((r) => {
+    const porId = new Map(r.platillos.map((x) => [x.id, x]));
+    for (const x of r.platillos) selMenu.append(h("option", { value: x.id }, `${x.categoria ? `${x.categoria} · ` : ""}${x.nombre} · ${pesos(x.precioCentavos)}`));
+    campoMenu.hidden = r.platillos.length === 0;
+    selMenu.addEventListener("change", async () => {
+      const x = porId.get(selMenu.value);
+      if (!x) return;
+      try {
+        await ocupado(selMenu, () => api("POST", `/mesas/${encodeURIComponent(mesaId)}/articulos`, { menuId: x.id }));
+        aviso(`Agregaste ${x.nombre} · ${pesos(x.precioCentavos)}.`);
+        refrescar();
+      } catch (e) {
+        falloAccion(e, "No se agregó.");
+      }
+      selMenu.value = "";
+    });
+  }).catch(() => {}); // sin menú o sin red, el panel sigue con la captura libre
+  const formArticulo = h("form", { class: "formulario", novalidate: true }, tituloForm, campoMenu, fNombre.el, fMonto.el, h("div", { class: "fila-botones" }, btnGuardar, btnCancelarEdicion));
 
   function terminarEdicion() {
     editando = null;

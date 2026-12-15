@@ -1,1 +1,23 @@
-<!doctype html><title>Panel del restaurante</title>
+<!doctype html>
+<html lang="es-MX" data-theme="noche">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#130b24">
+  <meta name="referrer" content="no-referrer">
+  <title>Mesa · Panel del restaurante</title>
+  <link rel="stylesheet" href="/diseno/tokens.css">
+  <link rel="stylesheet" href="/diseno/bundle.css">
+  <link rel="stylesheet" href="/app/panel/panel.css">
+  <link rel="stylesheet" href="/app/restaurante/restaurante.css">
+  <script defer src="/diseno/bundle.js"></script>
+  <script defer type="module" src="/app/restaurante/restaurante.js"></script>
+</head>
+<body>
+  <main id="raiz" class="panel" tabindex="-1">
+    <p class="mesero-fila">Cargando el panel del restaurante…</p>
+  </main>
+  <div role="status" class="m-oculto" id="anuncios"></div>
+  <div class="m-avisos" id="avisos"></div>
+</body>
+</html>
