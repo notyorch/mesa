@@ -37,9 +37,9 @@ const llamar = async (c: Ctx, metodo: string, url: string, cuerpo?: unknown, cab
 };
 
 /** Mesa del caso §3.4 con Ana, Beto y Carla y sus reclamos. El postre queda sin reclamar. */
-async function mesaTrio(c: Ctx) {
+async function mesaTrio(c: Ctx, nombreMesa = "Mesa 4") {
   const lista: [string, number][] = [["tacos", 12000], ["hamburguesa", 15000], ["ensalada", 11000], ["nachos", 9000], ["postre", 6000]];
-  const r = await llamar(c, "POST", "/api/mesas", { nombre: "Mesa 4", articulos: lista.map(([nombre, montoCentavos]) => ({ nombre, montoCentavos })) }, mesero);
+  const r = await llamar(c, "POST", "/api/mesas", { nombre: nombreMesa, articulos: lista.map(([nombre, montoCentavos]) => ({ nombre, montoCentavos })) }, mesero);
   assert.equal(r.status, 201);
   const mesa: string = r.json.mesa.id;
   c.app.servicio.bus.suscribir(mesa, (e) => c.eventos.push(e));
@@ -691,7 +691,7 @@ test("eliminar mesa con un pago real de Pey: 409 mesa_con_pagos_reales; sin pago
   assert.equal((await m.estado()).cobros.length, 2);
 
   // Sin dinero de Pey (cobros vencidos y pagada de forma tradicional, con evento de webhook): se puede borrar y no queda nada.
-  const n = await mesaTrio(c);
+  const n = await mesaTrio(c, "Mesa 5");
   await n.listo("Beto");
   const beto = await n.cobroDe("Beto");
   c.reloj.t += 11 * 60_000;
@@ -706,4 +706,14 @@ test("eliminar mesa con un pago real de Pey: 409 mesa_con_pagos_reales; sin pago
     assert.equal((c.db.prepare(`SELECT count(*) AS n FROM ${t} WHERE ${t === "eventos_webhook" ? "cobro_id" : "mesa_id"} ${t === "eventos_webhook" ? "= ?" : "= ?"}`).get(t === "eventos_webhook" ? beto : n.mesa) as { n: number }).n, 0, t);
   }
   assert.equal((await llamar(c, "GET", `/api/mesas/${n.mesa}`)).status, 404);
+});
+
+test("abrir una mesa con el nombre de otra abierta: 409 mesa_duplicada con la mesa existente; las cerradas no cuentan", async () => {
+  const c = montar();
+  const a = await llamar(c, "POST", "/api/mesas", { nombre: "Mesa 7" }, mesero);
+  assert.equal(a.status, 201);
+  const r = await llamar(c, "POST", "/api/mesas", { nombre: "  mesa 7 " }, mesero);
+  assert.deepEqual([r.status, r.json.codigo, r.json.mesaId], [409, "mesa_duplicada", a.json.mesa.id]);
+  await llamar(c, "DELETE", `/api/mesas/${a.json.mesa.id}`, undefined, mesero);
+  assert.equal((await llamar(c, "POST", "/api/mesas", { nombre: "Mesa 7" }, mesero)).status, 201);
 });

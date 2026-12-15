@@ -84,7 +84,7 @@ test("Personalización: barra de pestañas fija, Opciones avanzadas cerrado por 
   assert.ok(fija && /position:\s*sticky/.test(fija.cuerpo) && /top:\s*0/.test(fija.cuerpo) && /z-index:\s*\d+/.test(fija.cuerpo) && /background:\s*var\(--superficie\)/.test(fija.cuerpo));
   assert.doesNotMatch(css, /\.pers__acciones\s*\{[^}]*sticky/); // Guardar va al final de la página, no pegado abajo
   const js = await texto("/app/restaurante/restaurante.js");
-  assert.match(js, /h\("header", \{ class: "panel__barra rest__fija" \}[^\n]*nav, salir/); // las pestañas viven en la barra fija de todas las vistas
+  assert.match(js, /h\("header", \{ class: "panel__barra rest__fija" \}[^\n]*nav, btnTema, salir/); // las pestañas viven en la barra fija de todas las vistas
   const pers = await texto("/app/restaurante/personalizacion.js");
   const det = pers.match(/h\("details", \{ class: "pers__avanzadas"[^)]*\)/)?.[0] ?? "";
   assert.ok(det && !/\bopen\b/.test(det.split("h(\"summary\"")[0]), "<details> sin atributo open");

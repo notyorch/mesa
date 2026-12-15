@@ -480,6 +480,9 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
     abrirMesa(p: { nombre: string; comensalesEsperados?: number | null; articulos?: ArticuloNuevo[]; meseroId?: string | null }) {
       const arts = (p.articulos ?? []).map(resolverArticulo);
       if (arts.length > MAX_ARTICULOS) throw new ErrorApi(409, "limite_alcanzado", `Máximo ${MAX_ARTICULOS} artículos por mesa.`);
+      // Dos mesas abiertas con el mismo nombre se confunden en "Mesas recientes" y entre meseros; las cerradas no cuentan.
+      const igual = db.prepare("SELECT id FROM mesas WHERE estado != 'cerrada' AND lower(trim(nombre)) = lower(trim(?)) ORDER BY creada_en DESC LIMIT 1").get(p.nombre) as { id: string } | undefined;
+      if (igual) throw new ErrorApi(409, "mesa_duplicada", `Ya hay una mesa abierta que se llama "${p.nombre.trim()}".`, { mesaId: igual.id });
       const id = nuevoId();
       ejecutar(() => {
         db.prepare("INSERT INTO mesas (id, nombre, estado, comensales_esperados, creada_en, mesero_id) VALUES (?, ?, 'abierta', ?, ?, ?)").run(id, p.nombre, p.comensalesEsperados ?? null, ahora(), p.meseroId ?? null);

@@ -217,10 +217,11 @@ function aviso(texto, tipo = "exito") {
 // ---------- API ----------
 
 class ErrorPanel extends Error {
-  constructor(status, codigo, mensaje) {
+  constructor(status, codigo, mensaje, mesaId) {
     super(mensaje);
     this.status = status;
     this.codigo = codigo;
+    this.mesaId = mesaId; // solo con `mesa_duplicada`: la mesa abierta que ya tiene ese nombre
   }
 }
 
@@ -239,7 +240,7 @@ async function api(metodo, ruta, cuerpo, conToken = true) {
   if (res.status === 403 && datos.codigo === "turno_inactivo") void sincronizarSesion(); // el servidor manda: se vuelve a leer el turno
   if (conToken && res.status === 401) throw new ErrorPanel(401, "token_invalido", "El token no es correcto. Revísalo e intenta otra vez.");
   if (conToken && res.status === 503) throw new ErrorPanel(503, "panel_sin_configurar", "El panel no está configurado en el servidor. Avisa a quien lo administra.");
-  throw new ErrorPanel(res.status, datos.codigo ?? "error", datos.error ?? "No se pudo completar. Intenta otra vez.");
+  throw new ErrorPanel(res.status, datos.codigo ?? "error", datos.error ?? "No se pudo completar. Intenta otra vez.", datos.mesaId);
 }
 
 /** Si el token deja de valer, vuelve al acceso; si no, muestra el aviso de error. Devuelve el mensaje. */
@@ -478,6 +479,8 @@ function pantallaAbrir(mensaje) {
   const esperados = campo({ id: "esperados", etiqueta: "¿Cuántos comensales esperas?", texto: true, inputmode: "numeric", placeholder: "3", maxlength: "2", autocomplete: "off" });
   const ayuda = h("p", { class: "m-ayuda" }, "Opcional. La mesa no se cierra sola hasta que se hayan unido todos.");
   const error = h("p", { class: "m-ayuda m-ayuda--error", role: "alert", hidden: !mensaje }, mensaje ?? "");
+  const irExistente = boton("Ir a la mesa que ya está abierta", { variante: "secundario", nombreIcono: "mesa" });
+  irExistente.hidden = true;
   const abrir = boton("Abrir mesa", { variante: "primario", type: "submit", nombreIcono: "mesa" });
   const volver = mesaId ? boton("Volver a la mesa", { variante: "fantasma", onclick: () => iniciar() }) : null;
   const salir = boton("Salir", { variante: "fantasma", onclick: () => cerrarSesion() });
@@ -486,7 +489,7 @@ function pantallaAbrir(mensaje) {
     ? h("div", { class: "grupo-chips", role: "group", "aria-label": "Mesas de tu turno" },
       ...sesion.turno.mesas.map((m) => h("button", { class: "m-chip", type: "button", onclick: () => { nombre.input.value = /^\d+$/.test(m) ? `Mesa ${m}` : m; nombre.input.focus(); } }, m)))
     : null;
-  const zona = h("fieldset", { class: "zona-turno" }, nombre.el, atajos, esperados.el, ayuda, error, h("div", { class: "fila-botones" }, abrir, volver));
+  const zona = h("fieldset", { class: "zona-turno" }, nombre.el, atajos, esperados.el, ayuda, error, irExistente, h("div", { class: "fila-botones" }, abrir, volver));
   const form = h("form", { class: "formulario", novalidate: true }, zona, h("div", { class: "fila-botones" }, salir));
   const franja = franjaTurno((activo) => { zona.disabled = !activo; });
   form.addEventListener("submit", async (ev) => {
@@ -494,6 +497,7 @@ function pantallaAbrir(mensaje) {
     nombre.error(null);
     esperados.error(null);
     error.hidden = true;
+    irExistente.hidden = true;
     const n = nombre.input.value.trim();
     if (!n) return nombre.error("Escribe el nombre o el número de la mesa.");
     let cuantos = null;
@@ -508,8 +512,16 @@ function pantallaAbrir(mensaje) {
       await iniciar({ mostrarQR: true });
     } catch (e) {
       if (e.codigo === "token_invalido") return cerrarSesion("Tu sesión ya no es válida. Escribe el token otra vez.");
-      setTexto(error, e.message);
+      setTexto(error, e.codigo === "mesa_duplicada" ? `${e.message} Entra a esa mesa o usa otro nombre.` : e.message);
       error.hidden = false;
+      if (e.codigo === "mesa_duplicada" && e.mesaId) {
+        irExistente.onclick = async () => {
+          mesaId = e.mesaId;
+          history.replaceState(null, "", `/panel?mesa=${encodeURIComponent(mesaId)}`);
+          await iniciar();
+        };
+        irExistente.hidden = false;
+      }
     }
   });
   mostrar(...(franja ? [franja.el] : []), tarjeta("Abrir una mesa", form, listaRecientes(), bloqueInstalar(h, instalarBoton)));
