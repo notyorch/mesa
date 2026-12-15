@@ -30,3 +30,7 @@ body { margin: 0; background: var(--fondo); color: var(--tinta); }
 .solo-lector { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .fila-recibo { display: grid; gap: var(--espacio-2); }
 .fila-recibo .m-boton { width: 100%; }
+
+/* Los avisos salen arriba y no atrapan toques: abajo tapaban la lista de quién ya pagó y la barra de acción (QA F-08). */
+.m-avisos { top: calc(var(--espacio-4) + env(safe-area-inset-top, 0px)); bottom: auto; pointer-events: none; }
+.m-avisos > * { pointer-events: auto; }

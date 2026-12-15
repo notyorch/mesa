@@ -23,8 +23,9 @@ function montar() {
   return { db, app, j };
 }
 
-async function mesaConDos(c: ReturnType<typeof montar>) {
-  const m = (await c.j("POST", "/api/mesas", { "x-panel-token": PT }, { nombre: "Mesa 1", articulos: [{ nombre: "Tacos", montoCentavos: 12000 }, { nombre: "Nachos", montoCentavos: 9000 }] })).json;
+/** Dos mesas abiertas no pueden llamarse igual (409 mesa_duplicada): quien necesite más de una pasa otro nombre. */
+async function mesaConDos(c: ReturnType<typeof montar>, nombreMesa = "Mesa 1") {
+  const m = (await c.j("POST", "/api/mesas", { "x-panel-token": PT }, { nombre: nombreMesa, articulos: [{ nombre: "Tacos", montoCentavos: 12000 }, { nombre: "Nachos", montoCentavos: 9000 }] })).json;
   const mesa = m.mesa.id as string, taco = m.articulos[0].id as string, nachos = m.articulos[1].id as string;
   const unir = async (nombre: string) => {
     const r = (await c.j("POST", `/api/mesas/${mesa}/comensales`, {}, { nombre })).json;
@@ -105,7 +106,7 @@ test("el panel (PANEL_TOKEN) y el mesero de su turno ven todo; un mesero fuera d
 test("un token de otra mesa no sirve aunque sea válido: va ligado a su comensal", async () => {
   const c = montar();
   const uno = await mesaConDos(c);
-  const dos = await mesaConDos(c);
+  const dos = await mesaConDos(c, "Mesa 2");
   assert.equal((await c.j("GET", `/api/mesas/${uno.mesa}/comensales/${uno.a.id}`, dos.a.h)).status, 403);
   assert.equal((await c.j("GET", `/api/mesas/${dos.mesa}/comensales/${uno.a.id}`, uno.a.h)).status, 403);
 });

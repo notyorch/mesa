@@ -326,10 +326,10 @@ function pEligiendo(d) {
   })));
   const candidatos = normales;
   cuerpo.push(h("div", { clase: "m-seccion" }, h("p", { clase: "m-seccion__titulo" }, icono("grupo"), "Para toda la mesa"),
-    deMesa.length ? null : h("p", { clase: "vacio" }, `Nada por ahora. Lo que compartieron todos se divide entre los ${d.comensales.length}.`),
+    deMesa.length ? null : h("p", { clase: "vacio" }, d.comensales.length === 1 ? "Nada por ahora. Eres el único en la mesa: todo es para ti." : `Nada por ahora. Lo que compartieron todos se divide entre los ${d.comensales.length}.`),
     deMesa.map(({ a, t }) => h("div", { clase: "m-platillo m-platillo--todos" },
       h("span", { clase: "m-platillo__nombre" }, icono("grupo"), t.nombre), h("span", { clase: "m-platillo__precio m-monto" }, $(t.montoCentavos)),
-      h("span", { clase: "m-platillo__detalle" }, `Lo compartieron todos · se divide entre los ${d.comensales.length}`, t.parteCentavos !== null ? h("span", { clase: "m-platillo__parte m-monto" }, `Tu parte ${$(t.parteCentavos)}`) : null),
+      h("span", { clase: "m-platillo__detalle" }, d.comensales.length === 1 ? "Lo compartieron todos · todo es para ti" : `Lo compartieron todos · se divide entre los ${d.comensales.length}`, t.parteCentavos !== null ? h("span", { clase: "m-platillo__parte m-monto" }, `Tu parte ${$(t.parteCentavos)}`) : null),
       boton("Quitar de toda la mesa", { clase: "m-boton m-boton--fantasma", "aria-busy": ocupado(`m-${a.id}`) || null, "data-k": `m-${a.id}`, onclick: () => alternarMesa(a, false) }))),
     candidatos.length ? h("details", { clase: "m-mas" }, h("summary", {}, "¿Lo compartieron todos?"),
       h("p", { clase: "m-nota" }, "Elige un platillo que compartió toda la mesa. Se reparte entre todos y nadie tiene que tocarlo."),
@@ -520,6 +520,12 @@ function pVencido(d, v) {
   };
 }
 
+/** El recibo de quien fue cubierto existe cuando la cobertura ya se pagó (o la cobró el mesero); con la de otro comensal aún pendiente el API responde 409. */
+function coberturaPagada(d, v) {
+  const c = d.faltantes.find((x) => x.cobroId === v.cobro.id)?.cobertura;
+  return c?.tipo === "tradicional" || d.cobros.find((x) => x.id === c?.cobroId)?.estado === "pagado";
+}
+
 function pCubierto(d, v) {
   const f = d.faltantes.find((x) => x.cobroId === v.cobro.id);
   const por = f.cobertura.tipo === "comensal" ? `${yoDe(d, f.cobertura.comensalId)?.nombre ?? "Alguien"} cubrió tu parte.` : `El mesero cobró tu parte en ${f.cobertura.metodo === "tarjeta" ? "tarjeta" : "efectivo"}.`;
@@ -565,9 +571,10 @@ function pintar() {
   window.Mesa?.pintarIconos(raiz); window.Mesa?.pintarIconos(accion);
   despues.forEach((f) => f());
   if (nombre !== st.pantallaPrev) {
-    if (st.pantallaPrev && (nombre === "pagado" || nombre === "cubierto")) anunciar("¡Listo, pagaste tu parte!");
+    if (st.pantallaPrev && nombre === "pagado") anunciar("¡Listo, pagaste tu parte!");
+    if (st.pantallaPrev && nombre === "cubierto") anunciar("Tu parte quedó cubierta. No tienes que pagar nada más.");
     // Solo si vimos el cambio en vivo (no al cargar una pantalla que ya estaba pagada) y el pago es real, no un pago tardío por devolver.
-    if (!["carga", "error", null].includes(st.pantallaPrev) && (nombre === "pagado" || nombre === "cubierto") && st.vista?.cobro && !st.vista.cobro.requiereReembolso) reciboAlPagar(st.vista.cobro.id);
+    if (!["carga", "error", null].includes(st.pantallaPrev) && (nombre === "pagado" || (nombre === "cubierto" && coberturaPagada(st.datos, st.vista))) && st.vista?.cobro && !st.vista.cobro.requiereReembolso) reciboAlPagar(st.vista.cobro.id);
     if (st.pantallaPrev && nombre === "vencido") anunciar("Tu cobro venció. No se te cobró nada.");
     st.pantallaPrev = nombre; window.scrollTo(0, 0);
     raiz.querySelector("h1, h2")?.focus({ preventScroll: true });
