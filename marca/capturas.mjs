@@ -77,6 +77,15 @@ try {
       await foto(`${etiqueta}-comensal-total-${tam}`);
       await toca("Listo, generar mi cobro"); await espera(1200);
       await foto(`${etiqueta}-comensal-cobro-${tam}`);
+      if (movil) {
+        // Pago simulado del doble -> recibo del comensal con la marca.
+        const d = await http("GET", `/api/mesas/${mesa}`);
+        const cobro = (d.cobros ?? []).find((c) => c.comensalId === ana && c.estado === "pendiente");
+        if (cobro) {
+          app.servicio.registrarPago(cobro.id, `ev-${cobro.id}`, { montoCentavos: cobro.montoCentavos, pago: { transaccionId: "TXFALSO", rastreo: "RASTREOFALSO", banco: "40012", pagadoEnSeg: Math.floor(Date.now() / 1000), metodo: "CODI" } });
+          try { await hay("Recibo", 6000); await espera(3200); await foto(`${etiqueta}-comensal-recibo-${tam}`); } catch (e) { console.warn(`sin recibo: ${e.message}`); }
+        } else console.warn("sin recibo: no encontré el cobro pendiente de Ana");
+      }
       await ir(`${base}/panel`);
       await js(`sessionStorage.setItem("mesa.panel.token", ${JSON.stringify(TOKEN)})`);
       await ir(`${base}/panel?mesa=${mesa}`);
