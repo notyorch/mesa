@@ -164,3 +164,27 @@ Cortos, en pasado, sin acción obligatoria; desaparecen solos a los 4 segundos, 
 | Error: Pey no pudo enviar al número | "No pudimos enviar la solicitud" / "No se te cobró nada. Revisa que sea el celular donde tienes CoDi activo, o prueba con otro número." |
 | Error: reenviar con la solicitud vigente | "Tu solicitud sigue vigente" / "Ábrela en la app de tu banco. Si vence, podrás reenviarla." |
 | Panel, nota de una fila pagada por enlace con comisión | "Pey cobró $X de comisión al pagador" |
+
+## Recibos simbólicos (API v1.9)
+
+| Dónde | Texto |
+|---|---|
+| Comensal, botón cuando su parte está pagada o cubierta | "Ver mi recibo" |
+| Comensal, botón mientras se abre | "Abriendo tu recibo…" |
+| Recibo, título (comensal) / (mesa, panel) | "Recibo de Mesa" / "Recibo de la mesa" |
+| Recibo, aviso obligatorio | "Recibo de Mesa. No es un comprobante fiscal." |
+| Recibo, botones (comensal) | "Guardar en PDF" / "Cerrar" |
+| Recibo, botones (panel) | "Guardar o imprimir" / "Cerrar" |
+| Recibo, con clave de rastreo de un pago CoDi | "El comprobante oficial de tu transferencia es el CEP de Banxico: consúltalo en https://www.banxico.org.mx/cep/ con la clave de rastreo." |
+| Recibo, pago de Pey sin clave de rastreo | "El comprobante de tu transferencia está en la app de tu banco." |
+| Recibo, pago de Pey con tarjeta y sin clave | "Tu banco emite el comprobante de tu pago con tarjeta." |
+| Recibo, secciones | "Lo que consumiste", "Cómo se pagó", "Devoluciones", "Cobrado por medio" |
+| Recibo, etiquetas de parte | "Solo tuyo" / "Compartido entre N" / "Para toda la mesa" / "Sin reclamar, entre N" |
+| Recibo, medio de un enlace | "Enlace de pago" (con "pagado con CoDi" o "pagado con tarjeta" solo si Pey lo informa) |
+| Recibo, parte cubierta | "Ana cubrió tu parte." / "El mesero cobró tu parte en efectivo." / "El mesero cobró tu parte en tarjeta." |
+| Recibo, parte de $0 | "Tu parte fue de $0.00. No hubo cobro." |
+| Recibo, devolución | "Pago repetido de $X. El mesero lo devuelve." / "Ya se devolvió." |
+| Error: recibo sin pagar (409) | "Tu recibo estará listo cuando tu parte esté pagada o cubierta." |
+| Error: recibo de mesa abierta (409) | "El recibo de la mesa estará listo cuando la mesa esté cerrada." |
+| Panel, botones en una mesa cerrada | "Recibo de la mesa" / "Recibo de Ana" |
+| Nombre sugerido del PDF | "Recibo Mesa <mesa> <nombre>" |

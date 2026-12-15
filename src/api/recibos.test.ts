@@ -104,7 +104,8 @@ test("recibo por cobertura de otro comensal y recibo de la mesa con CoDi, cobert
   assert.equal(rb.status, 200);
   assert.equal(rb.json.pago.tipo, "cubierto_por_comensal");
   assert.equal(rb.json.pago.cubiertoPor.nombre, "Ana");
-  assert.equal(rb.json.pago.pago.claveRastreo, "RASTREOFALSO2");
+  assert.equal(rb.json.pago.pago.claveRastreo, null); // la clave de rastreo de quien cubrió no se expone sin token
+  assert.equal(rb.json.pago.pago.medio, "codi_push");
   assert.equal(rb.json.folio, m.cobro.Beto);
   const ra = await m.recibo("Ana");
   assert.deepEqual(ra.json.cubrio.map((x: { nombre: string; montoCentavos: number }) => [x.nombre, x.montoCentavos]), [["Beto", 23650]]);
@@ -122,6 +123,7 @@ test("recibo por cobertura de otro comensal y recibo de la mesa con CoDi, cobert
   assert.equal(rm.json.cobradoCentavos, 58300);
   assert.equal(rm.json.propinaCentavos, 5300);
   assert.equal(rm.json.comensales.length, 3);
+  assert.equal(rm.json.comensales.find((x: { comensal: { nombre: string } }) => x.comensal.nombre === "Beto").pago.pago.claveRastreo, "RASTREOFALSO2");
   assert.deepEqual(rm.json.porMedio.slice().sort((a: { medio: string }, b: { medio: string }) => a.medio.localeCompare(b.medio)), [
     { medio: "codi_push", montoCentavos: 20350 + 23650, comensales: 2 },
     { medio: "efectivo", montoCentavos: 14300, comensales: 1 },
@@ -187,4 +189,24 @@ test("migración v4 → v5 conserva los datos y deja los datos de pago en null",
   const f = db.prepare("SELECT monto_centavos, estado, rastreo, banco_pagador, pey_transaccion_id, metodo_pago, pagado_pey_en FROM cobros WHERE id = 'k1'").get() as Record<string, unknown>;
   assert.deepEqual({ ...f }, { monto_centavos: 1100, estado: "pagado", rastreo: null, banco_pagador: null, pey_transaccion_id: null, metodo_pago: null, pagado_pey_en: null });
   assert.equal((db.prepare("SELECT nombre FROM mesas").get() as { nombre: string }).nombre, "Mesa vieja");
+});
+
+test("humo de las vistas del recibo: se sirven, traen los textos obligatorios, sin innerHTML ni CDN, y las dos apps las usan", async () => {
+  const c = montar();
+  const leer = async (ruta: string) => { const r = await c.app.inject({ method: "GET", url: ruta }); assert.equal(r.statusCode, 200, ruta); return r.body; };
+  const recibo = await leer("/app/recibo/recibo.js");
+  for (const t of ["Recibo de Mesa. No es un comprobante fiscal.", "El comprobante oficial de tu transferencia es el CEP de Banxico: consúltalo en https://www.banxico.org.mx/cep/ con la clave de rastreo.", "El comprobante de tu transferencia está en la app de tu banco.", "Guardar en PDF", "Guardar o imprimir", "window.print()", "prefers-reduced-motion", "sessionStorage", "Recibo Mesa"]) assert.ok(recibo.includes(t), t);
+  const css = await leer("/app/recibo/recibo.css");
+  for (const t of ["@media print", "prefers-reduced-motion", "var(--limon)"]) assert.ok(css.includes(t), t);
+  assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b|https?:\/\//i, "solo tokens, sin colores literales ni recursos remotos");
+  const comensal = await leer("/app/comensal/comensal.js");
+  const panel = await leer("/app/panel/panel.js");
+  for (const js of [recibo, comensal, panel]) assert.doesNotMatch(js.replace(/^\s*\/\/.*$/gm, ""), /innerHTML|outerHTML|insertAdjacentHTML/);
+  assert.ok(comensal.includes("Ver mi recibo") && comensal.includes("reciboAlPagar"));
+  assert.ok(panel.includes("Recibo de la mesa") && panel.includes("abrirRecibo"));
+  for (const ruta of ["/m/demo", "/panel"]) {
+    const html = await leer(ruta);
+    assert.ok(html.includes("/app/recibo/recibo.css"), ruta);
+    assert.doesNotMatch(html, /src="https?:|href="https?:/);
+  }
 });

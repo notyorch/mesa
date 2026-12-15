@@ -1,4 +1,4 @@
-# API de Mesa · contrato congelado v1 (con cambios aditivos hasta v1.8)
+# API de Mesa · contrato congelado v1 (con cambios aditivos hasta v1.9)
 
 Contrato entre el backend (`src/api/`), las dos interfaces (`app/comensal/`, `app/panel/`) y el cliente de Pey (`src/pey/`). Reglas de negocio: `AGENTS.md` §3. Los cambios se anotan en el [registro de cambios](#registro-de-cambios) del final; no se cambia nada sin anotarlo.
 
@@ -127,6 +127,9 @@ Query opcional `?limite=` (entero 1 a 100; por omisión 20; otro valor: `400 pet
 ### `POST /api/mesas/:mesa/cobros/:cobro/reembolsado` · marcar un pago tardío como devuelto (v1.3)
 Sin cuerpo. Solo para un cobro con `requiereReembolso: true`; si no: `409 reembolso_invalido`; cobro inexistente o de otra mesa: `404`. Pone `reembolsadoEn` (ISO) y responde `200`: `{ "cobro": Cobro }`. Idempotente: repetirlo devuelve el mismo `reembolsadoEn` y no emite otro evento. Funciona también con la mesa cerrada. No cambia R6 (el pago tardío nunca contó). Evento SSE `reembolso_resuelto`.
 
+### `GET /api/mesas/:mesa/recibo` · recibo simbólico de la mesa 🔒 (v1.9)
+Solo con la mesa cerrada; si no: `409 recibo_no_disponible`. `200`: `{ mesa: {id, nombre, creadaEn, cerradaEn}, comensales: Recibo[], consumoCentavos, propinaCentavos, totalCentavos, cobradoCentavos, porMedio: [{medio, montoCentavos, comensales}], alertas, generadoEn }`. `porMedio.medio` ∈ `codi_push`, `codi_qr`, `enlace`, `efectivo`, `tarjeta` (una parte cubierta por otro cuenta con el medio del cobro de quien la cubrió); la suma de `porMedio` es el total con propinas. Aquí cada `Recibo` lleva completos los datos de pago (incluida la clave de rastreo de quien cubrió). **No es un comprobante fiscal.**
+
 ### `POST /api/mesas/:mesa/cerrar` · cierre R6
 Sin cuerpo. Cierra solo si R6 se cumple (idempotente: si ya está cerrada responde `200`). `200`: `{ "mesa": {…}, "cerrada": true }`. Si no: `409 mesa_no_cubierta` con `faltaCentavos`. El cierre también ocurre solo cuando `registrarPago` o `tradicional` completan el 100 %.
 
@@ -156,6 +159,22 @@ Petición: `{ "nombre": "Ana" }`. `201`: `{ "comensal": { id, nombre, orden, lis
 
 ### `GET /api/mesas/:mesa/comensales/:comensal` · vista propia
 `200`: `{ "comensal": {…}, "cuenta": CuentaComensal, "cobro": CobroPropio | null, "cobros": [CobroPropio], "mesa": { "id", "estado", "cerrada" } }`. `cobro` es el vigente; `cobros` incluye los de cobertura que este comensal pagó. Aquí (y solo aquí) van `enlace` y `qr`.
+
+### `GET /api/mesas/:mesa/comensales/:comensal/recibo` · recibo simbólico del comensal (v1.9)
+Sin token, como el resto de las rutas del comensal. Solo existe cuando su parte está pagada o cubierta (o es de $0); si no: `409 recibo_no_disponible` ("Tu recibo estará listo cuando tu parte esté pagada o cubierta."). `200` (`Recibo`):
+```
+{ folio,                       // id del cobro de Mesa (null si no hubo cobro)
+  mesa: {id, nombre, creadaEn, cerradaEn}, comensal: {id, nombre},
+  partes: [{nombre, montoCentavos, origen: "reclamado"|"mesa"|"sin_reclamar", entre, compartido}],
+  consumoCentavos, propinaCentavos, totalCentavos,
+  pago: { tipo: "pey", medio: "codi_push"|"codi_qr"|"enlace", metodoPago, pagadoEn, claveRastreo, bancoPagador, transaccionPey, montoCentavos }
+      | { tipo: "cubierto_por_comensal", cubiertoPor: {comensalId, nombre}, pago: {…como pey…} }
+      | { tipo: "tradicional", metodo: "efectivo"|"tarjeta" } | { tipo: "sin_cobro" },
+  cubrio: [{comensalId, nombre, montoCentavos, pago}],   // partes de otros que este comensal pagó
+  alertas: [{tipo: "duplicado"|"monto_distinto"|"pago_tardio", montoCentavos, resuelta}],   // devoluciones
+  generadoEn }
+```
+Fechas en ISO UTC; las interfaces las muestran en hora de CDMX. `claveRastreo`, `bancoPagador`, `transaccionPey`, `metodoPago` y `pagadoEn` valen `null` si Pey no los mandó. `pagadoEn` es el `datePaid` de Pey cuando existe (si no, cuándo Mesa registró el pago). En `cubierto_por_comensal` esta ruta pública deja en `null` la clave de rastreo, el banco y la transacción de quien cubrió (son de otra persona). `medio: "enlace"` puede ser tarjeta: usa `metodoPago`, no lo des por CoDi. Nunca se guarda la CLABE ni el celular completo. **No es un comprobante fiscal.**
 
 ### `PUT /api/mesas/:mesa/comensales/:comensal/reclamos/:articulo` · reclamar
 Sin cuerpo; idempotente. `200`: `{ "reclamos": [{ comensalId, articuloId }] }` (los de la mesa). Errores: `seleccion_bloqueada`, `articulo_para_la_mesa`, `cobro_pagado_bloquea`, `mesa_cerrada`.
@@ -261,3 +280,4 @@ Si el cobro de Carla vence a los 10 min: `cobro_expirado`; Ana llama `POST …/c
 | v1.6 | 2026-12-15 | Rutas nuevas 🔒: `POST /api/mesas/:mesa/pagada-tradicional` (el mesero cobró todo lo que falta, con `metodo`) y `DELETE /api/mesas/:mesa` (solo sin pagos reales de Pey). Errores nuevos: `mesa_sin_comensales`, `mesa_con_pagos_reales`. Evento SSE `mesa_eliminada`. Sin cambios de esquema (sigue `user_version` 3). Panel: botones "Marcar mesa como pagada" y "Eliminar mesa"; app del comensal: "Esta mesa ya no existe". |
 | v1.7 | 2026-12-15 | Cobro por link de pago de Pey (`POST /payment-link/create`) como medio por omisión (`PEY_MEDIO=link\|qr`, `MESA_URL_PUBLICA`). `CobroPropio.enlace` trae la URL https de pago y `qr` es null; un cobro usa un solo medio. El webhook `payment_link.status_updated` con `status: PAID` llama a `registrarPago` con `tx:<transactionId>` (PROCESSING y PARTIAL se ignoran); la conciliación consulta `GET /payment-link/{id}` para cobros con `enlace`. Nuevo: error `502 pey_no_disponible` con el mensaje "Falta configurar la URL pública de Mesa…" si falta `MESA_URL_PUBLICA`. El link no expira ni se cancela en Pey: R7 sigue por el reloj de Mesa y el pago posterior es pago tardío. Sin cambios de esquema (sigue `user_version` 3). |
 | v1.8 | 2026-12-15 | Cobro por push CoDi de Pey (`POST /codi/pn`) como medio por omisión (`PEY_MEDIO=pn\|link\|qr`; `MESA_URL_PUBLICA` ya no es obligatoria con `pn`). Nuevo: `celular` en `listo`, `cubrir` y la ruta `reenviar`; `GET /api/mesas/:mesa` trae `requiereCelular`; `CobroPropio.medio` y `celularFinal` (solo últimos 4 dígitos; el número completo no se guarda ni se registra); `Cobro.comisionCentavos` (comisión de Pey en enlaces, solo informativa). Errores nuevos: `celular_requerido` (400), `celular_rechazado` (422), `cobro_vigente` (409). El webhook `codi.pn.payment_received` ubica el cobro por `metadata.externalMetadata.cobroId` o por `transactionId` = `pey_id`; la conciliación consulta `GET /transaction/{id}`. Esquema: `user_version` 4 (aditiva: `medio`, `codi_id`, `celular_final`, `comision_centavos`; conserva los datos y los cobros por enlace existentes se siguen conciliando). |
+| v1.9 | 2026-12-15 | Recibos simbólicos (no fiscales). Rutas: `GET …/comensales/:comensal/recibo` (sin token) y `GET /api/mesas/:mesa/recibo` 🔒; error `409 recibo_no_disponible`. **Datos de Pey que se guardan al registrar un pago** (webhook o consulta; null si no vienen): `metadata.trackingKey` (clave de rastreo), `metadata.bankCode` (banco del pagador), `transactionId`, `datePaid` (segundos Unix → ISO) y `paymentMethod`. Esquema: `user_version` 5 (aditiva: `rastreo`, `banco_pagador`, `pey_transaccion_id`, `metodo_pago`, `pagado_pey_en`; conserva los datos). Esos campos no salen en `GET /api/mesas/:mesa` ni en la vista del comensal. **Solo se confirma con un pago real:** que `trackingKey` llegue en el webhook de cada medio (el OpenAPI de Pey lo documenta en `GET /transaction/{id}` y `GET /transaction/codi/qr/{id}`, y `docs/pey.md` §6 en el webhook; no en `GET /payment-link/{id}`, donde se lee solo si viene) y que un pago por enlace traiga `paymentMethod`. Interfaces: la app del comensal muestra la palomita y el recibo saliendo de la ranura una sola vez por pago (`sessionStorage`; sin animación con `prefers-reduced-motion`) y el botón "Ver mi recibo"; el panel, "Recibo de la mesa" y uno por comensal en una mesa cerrada. Vista compartida: `app/recibo/` (imprime con `window.print()` y `@media print`). |

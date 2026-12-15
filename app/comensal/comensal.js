@@ -1,6 +1,7 @@
 // App web móvil del comensal (/m/<mesa>). Sin cuentas ni instalación: la identidad es el id que
 // devuelve el API al unirse, guardado en localStorage. El GET de la mesa es la verdad; los eventos SSE
 // solo avisan que hay que volver a pedirlo. Nada del servidor entra con innerHTML.
+import { abrirRecibo, reciboVisto } from "../recibo/recibo.js";
 import { qrMatriz, qrTrazo } from "./qr.js";
 import {
   PROPINAS_RAPIDAS_BPS, pesos, nombresEnLista, yoDe, miFila, cobrosPorPagar, pantalla, tarjetaPlatillo, tarjetasCubrir,
@@ -102,6 +103,29 @@ function conectarEventos() {
 }
 window.addEventListener("online", () => { st.ui.red = "reconectando"; pintarRed(); refrescar(); });
 window.addEventListener("offline", () => { st.ui.red = "sin"; pintarRed(); });
+
+// ---------- Recibo simbólico ----------
+/** Botón "Ver mi recibo": pide el recibo al API y abre la vista imprimible. Solo existe cuando la parte está pagada o cubierta. */
+function botonRecibo() {
+  const ver = () => hacer("recibo", async () => {
+    const datos = await api("GET", yoRuta("/recibo"));
+    abrirRecibo(datos, "comensal", () => document.querySelector('[data-k="ver-recibo"]')?.focus());
+  });
+  return h("div", { clase: "fila-recibo" },
+    boton(ocupado("recibo") ? "Abriendo tu recibo…" : "Ver mi recibo", { "data-k": "ver-recibo", "aria-busy": ocupado("recibo") || null, onclick: ver }, icono("copiar")),
+    hayError("recibo") ? errorEnLinea(hayError("recibo")) : null);
+}
+
+/** Al confirmarse el pago: palomita y recibo saliendo de la ranura, una sola vez por pago (sessionStorage). */
+const reciboAutoPedido = new Set();
+async function reciboAlPagar(folio) {
+  if (!folio || reciboAutoPedido.has(folio) || reciboVisto(folio)) return;
+  reciboAutoPedido.add(folio);
+  try {
+    const datos = await api("GET", yoRuta("/recibo"));
+    abrirRecibo(datos, "comensal", () => document.querySelector('[data-k="ver-recibo"]')?.focus(), { animar: true });
+  } catch { /* el botón "Ver mi recibo" sigue disponible */ }
+}
 
 // ---------- Avisos y red ----------
 function anunciar(texto) { const a = document.getElementById("anuncio"); a.textContent = ""; setTimeout(() => { a.textContent = texto; }, 50); }
@@ -457,7 +481,7 @@ function pPagado(d, v) {
     : c ? resultado("pagado", "check", "¡Listo, pagaste tu parte!", `Pagaste `, h("strong", { clase: "m-monto" }, $(c.montoCentavos)), falta > 0 ? `. A la mesa le faltan ${$(falta)} para cerrarse.` : ".")
       : resultado("pagado", "check", "Tu parte es $0.00", "No tienes nada que pagar. La mesa se cierra cuando todos terminen.");
   void fila;
-  return { cuerpo: [principal, progresoVista(d), quienLista(d), ...tarjetasDeCubrir(d), h("p", { clase: "m-nota" }, "Ya puedes guardar tu celular. La mesa se cierra cuando todos paguen.")] };
+  return { cuerpo: [principal, reembolso ? null : botonRecibo(), progresoVista(d), quienLista(d), ...tarjetasDeCubrir(d), h("p", { clase: "m-nota" }, "Ya puedes guardar tu celular. La mesa se cierra cuando todos paguen.")] };
 }
 
 function pVencido(d, v) {
@@ -481,7 +505,7 @@ function pVencido(d, v) {
 function pCubierto(d, v) {
   const f = d.faltantes.find((x) => x.cobroId === v.cobro.id);
   const por = f.cobertura.tipo === "comensal" ? `${yoDe(d, f.cobertura.comensalId)?.nombre ?? "Alguien"} cubrió tu parte.` : `El mesero cobró tu parte en ${f.cobertura.metodo === "tarjeta" ? "tarjeta" : "efectivo"}.`;
-  return { cuerpo: [resultado("pagado", "check", "Tu parte está cubierta", por, " No tienes que pagar nada más."), progresoVista(d), quienLista(d), ...tarjetasDeCubrir(d)] };
+  return { cuerpo: [resultado("pagado", "check", "Tu parte está cubierta", por, " No tienes que pagar nada más."), botonRecibo(), progresoVista(d), quienLista(d), ...tarjetasDeCubrir(d)] };
 }
 
 function pSinCobro(d) {
@@ -492,7 +516,7 @@ function pSinCobro(d) {
 }
 
 function pCerrada(d) {
-  return { cuerpo: [resultado("pagado", "check", "La mesa está cerrada", "Ya se pagó la cuenta completa. Gracias por comer en grupo."), progresoVista(d), quienLista(d)] };
+  return { cuerpo: [resultado("pagado", "check", "La mesa está cerrada", "Ya se pagó la cuenta completa. Gracias por comer en grupo."), botonRecibo(), progresoVista(d), quienLista(d)] };
 }
 
 // ---------- Render ----------
@@ -524,6 +548,8 @@ function pintar() {
   despues.forEach((f) => f());
   if (nombre !== st.pantallaPrev) {
     if (st.pantallaPrev && (nombre === "pagado" || nombre === "cubierto")) anunciar("¡Listo, pagaste tu parte!");
+    // Solo si vimos el cambio en vivo (no al cargar una pantalla que ya estaba pagada) y el pago es real, no un pago tardío por devolver.
+    if (!["carga", "error", null].includes(st.pantallaPrev) && (nombre === "pagado" || nombre === "cubierto") && st.vista?.cobro && !st.vista.cobro.requiereReembolso) reciboAlPagar(st.vista.cobro.id);
     if (st.pantallaPrev && nombre === "vencido") anunciar("Tu cobro venció. No se te cobró nada.");
     st.pantallaPrev = nombre; window.scrollTo(0, 0);
     raiz.querySelector("h1, h2")?.focus({ preventScroll: true });

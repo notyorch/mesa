@@ -376,6 +376,8 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
       const cuenta = cuentaDe(d);
       const r = reciboComensalDe(d, cuenta, cierreDe(d, cuenta), comensalId);
       if (!r) throw new ErrorApi(409, "recibo_no_disponible", "Tu recibo estará listo cuando tu parte esté pagada o cubierta.");
+      // Sin token: el pago de quien cubrió no muestra su clave de rastreo, su banco ni su transacción (son de otra persona). El recibo de la mesa sí los lleva.
+      if (r.pago.tipo === "cubierto_por_comensal") r.pago = { ...r.pago, pago: { ...r.pago.pago, claveRastreo: null, bancoPagador: null, transaccionPey: null } };
       return r;
     },
 

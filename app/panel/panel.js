@@ -1,6 +1,7 @@
 // Panel del mesero (#16, #17). Contrato: docs/api.md. Diseño: diseno/README.md y diseno/componentes/PanelMesero.md.
 // Todo lo que viene del servidor entra al DOM con textContent o atributos, nunca con HTML armado a mano.
 // El token del mesero vive solo en sessionStorage y en la cabecera X-Panel-Token; no se imprime ni va en la URL.
+import { abrirRecibo } from "../recibo/recibo.js";
 import {
   EVENTOS, alertasFaltante, anuncios, estadoFila, filaMesaReciente, hora, instantanea, pesos, pesosACentavos, reembolsos, resumen, alertasPago,
 } from "./vista.js";
@@ -462,6 +463,28 @@ function crearVista(opciones = {}) {
   const cerradaTitulo = h("p", { class: "m-alerta__titulo m-monto" });
   const cerradaBanner = h("section", { class: "m-alerta", "data-estado": "resuelto", role: "status", hidden: true },
     icono("pagado"), cerradaTitulo, cerradaTexto);
+  // Recibos simbólicos (v1.9): solo con la mesa cerrada. El de la mesa lleva token; los de cada comensal no.
+  const zonaRecibos = h("section", { class: "recibos-mesa", "aria-label": "Recibos", hidden: true });
+  let clavesRecibos = "";
+  async function verRecibo(ruta, tipo, btn) {
+    try {
+      const datos = await api("GET", ruta);
+      abrirRecibo(datos, tipo, () => btn.focus());
+    } catch (e) { falloAccion(e); }
+  }
+  function pintarRecibos(d, cerrada) {
+    zonaRecibos.hidden = !cerrada;
+    const clave = cerrada ? d.comensales.map((c) => `${c.id}:${c.nombre}`).join("|") : "";
+    if (!cerrada || clave === clavesRecibos) return;
+    clavesRecibos = clave;
+    const id = encodeURIComponent(d.mesa.id);
+    const principal = boton("Recibo de la mesa", { variante: "primario", nombreIcono: "copiar", onclick: () => verRecibo(`/mesas/${id}/recibo`, "mesa", principal) });
+    zonaRecibos.replaceChildren(principal, h("p", { class: "m-ayuda" }, "Recibo de Mesa. No es un comprobante fiscal."),
+      h("div", { class: "fila-botones" }, d.comensales.map((c) => {
+        const b = boton(`Recibo de ${c.nombre}`, { variante: "secundario", "aria-label": `Recibo de ${c.nombre}`, onclick: () => verRecibo(`/mesas/${id}/comensales/${encodeURIComponent(c.id)}/recibo`, "comensal", b) });
+        return b;
+      })));
+  }
   const zonaAlertas = h("div", { class: "panel__avisos" });
   const zonaReembolsos = h("div", { class: "panel__avisos" });
 
@@ -561,7 +584,7 @@ function crearVista(opciones = {}) {
     h("h2", { id: "titulo-cuenta" }, "La cuenta"), listaArticulos, sinArticulos, sumas, formArticulo, ayudaCierre, btnCerrar, ayudaPagada, btnPagada, btnEliminar);
 
   const cuerpo = h("div", { class: "panel__cuerpo" },
-    h("div", { class: "panel__col" }, bloqueProgreso, cerradaBanner, zonaAlertas, zonaReembolsos,
+    h("div", { class: "panel__col" }, bloqueProgreso, cerradaBanner, zonaRecibos, zonaAlertas, zonaReembolsos,
       h("h2", { class: "titulo-lista" }, "Comensales"), listaComensales, sinComensales),
     h("div", { class: "panel__col" }, cuenta));
 
@@ -787,6 +810,8 @@ function crearVista(opciones = {}) {
     cerradaBanner.hidden = !r.cerrada;
     if (r.cerrada) setTexto(cerradaTexto, r.falta === 0 ? "¡Todo pagado! La cuenta quedó cubierta al 100%." : "La mesa ya está cerrada.");
     if (r.cerrada) setTexto(cerradaTitulo, `Mesa cerrada · ${pesos(r.pagado)} pagados${d.mesa.cerradaEn ? ` · ${hora(d.mesa.cerradaEn)}` : ""}`);
+
+    pintarRecibos(d, r.cerrada);
 
     // comensales (orden de llegada, estable)
     const vivos = new Set();

@@ -59,3 +59,6 @@ body { margin: 0; background: var(--fondo); color: var(--tinta); font-family: va
 /* Mesas recientes (pantalla de abrir mesa) */
 .reciente { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--espacio-3); }
 .reciente > div { flex: 1 1 12rem; min-width: 0; }
+
+/* Recibos de una mesa cerrada */
+.recibos-mesa { display: grid; gap: var(--espacio-3); }
