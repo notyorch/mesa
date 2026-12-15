@@ -10,7 +10,8 @@ import { LIMITE_POR_OMISION, rutasApi } from "./api/rutas.ts";
 import { crearServicio, type Servicio } from "./api/servicio.ts";
 import { ErrorRegla } from "./reglas/pagos.ts";
 import { rutasRestaurante, type EstadoPey } from "./restaurante/rutas.ts";
-import { crearNotificadorPos, urlWebhookValida, type ConfigWebhookPos } from "./restaurante/webhook.ts";
+import { crearNotificadorPos, type ConfigWebhookPos, type DepsNotificador, type OpcionesEnvio } from "./restaurante/webhook.ts";
+import type { LlaveMaestra } from "./seguridad/cifrado.ts";
 import { cargarMarca, type Marca } from "./marca/marca.ts";
 import { rellenarHtml, rutasMarca } from "./marca/rutas.ts";
 
@@ -36,7 +37,7 @@ export type OpcionesApp = {
   /** Peticiones por minuto, por mesa + IP, para listo, desbloquear y cubrir (llaman a Pey). Por omisión 30. */
   limitePorMinuto?: number;
   /** Panel del restaurante (#36): `token` es RESTAURANTE_TOKEN (sin él, 503). `pey` solo lleva sí/no de los secretos. `webhookPos` activa el aviso saliente al cerrar mesas. */
-  restaurante?: { token?: string; pey?: EstadoPey; webhookPos?: ConfigWebhookPos };
+  restaurante?: { token?: string; pey?: EstadoPey; webhookPos?: ConfigWebhookPos; llaveMaestra?: LlaveMaestra | null; envio?: OpcionesEnvio };
   /** Rutas extra (p. ej. el webhook de Pey). Se registran encapsuladas, cada una con su propio parser. */
   extensiones?: ((app: FastifyInstance, servicio: Servicio) => void | Promise<void>)[];
 };
@@ -44,11 +45,13 @@ export type OpcionesApp = {
 export function crearApp(db: DatabaseSync, opciones: OpcionesApp = {}) {
   const app = Fastify({ logger: false });
   const marca = opciones.marca ?? cargarMarca({});
-  const cfgPos = opciones.restaurante?.webhookPos;
-  const notificarPos = cfgPos ? crearNotificadorPos(db, cfgPos, opciones.reloj ? () => opciones.reloj!().getTime() : Date.now) : null;
+  const ahoraMs = opciones.reloj ? () => opciones.reloj!().getTime() : Date.now;
+  // Aviso al POS (#44): la configuración se lee de la base en cada cierre; `webhookPos` (entorno) es solo el respaldo.
+  const depsPos: DepsNotificador = { maestra: opciones.restaurante?.llaveMaestra ?? null, entorno: opciones.restaurante?.webhookPos, opciones: opciones.restaurante?.envio, ahoraMs };
+  const notificarPos = crearNotificadorPos(db, depsPos);
   const servicio = crearServicio(db, {
     puerto: opciones.puerto ?? puertoSinPey, reloj: opciones.reloj, plazoCobroMs: opciones.plazoCobroMs,
-    alCerrarMesa: notificarPos ? (id) => void notificarPos(id) : undefined,
+    alCerrarMesa: (id) => void notificarPos(id),
   });
   app.decorate("servicio", servicio);
 
@@ -76,8 +79,7 @@ export function crearApp(db: DatabaseSync, opciones: OpcionesApp = {}) {
   app.register(async (api) => rutasApi(api, servicio, opciones.panelToken, { ...LIMITE_POR_OMISION, max: opciones.limitePorMinuto ?? LIMITE_POR_OMISION.max, ahora: opciones.reloj ? () => opciones.reloj!().getTime() : Date.now }), { prefix: "/api" });
   app.register(async (api) => rutasRestaurante(api, db, {
     token: opciones.restaurante?.token, panelToken: opciones.panelToken, pey: opciones.restaurante?.pey,
-    webhookPos: cfgPos ? { host: urlWebhookValida(cfgPos.url, cfgPos.permitirHttpLocal)!.host } : null,
-    ahora: opciones.reloj ? () => opciones.reloj!().getTime() : Date.now,
+    pos: depsPos, ahora: ahoraMs,
   }), { prefix: "/api" });
   for (const ext of opciones.extensiones ?? []) app.register(async (inst) => ext(inst, servicio));
 
