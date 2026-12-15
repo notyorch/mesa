@@ -1,5 +1,5 @@
 // SQLite con node:sqlite (incluido en Node 24, sin dependencias). Dinero en centavos enteros.
-// Migraciones por user_version (1 = esquema inicial, 2 = reembolsado_en y propina_fija_centavos, 3 = alertas_pago, 4 = medio, codi_id, celular_final y comision_centavos, 5 = datos del pago para el recibo). Este archivo es el único dueño del esquema: quien necesite
+// Migraciones por user_version (1 = esquema inicial, 2 = reembolsado_en y propina_fija_centavos, 3 = alertas_pago, 4 = medio, codi_id, celular_final y comision_centavos, 5 = datos del pago para el recibo, 6 = menu y articulos.menu_id). Este archivo es el único dueño del esquema: quien necesite
 // otra columna u otra tabla la pide en el issue #6 en vez de crear su propia migración.
 import { DatabaseSync } from "node:sqlite";
 import type { AlertaPago, Articulo, CobroPropio, ComensalApi, Mesa, Reclamo } from "./tipos.ts";
@@ -7,7 +7,7 @@ import type { CoberturaRegla } from "./reglas/pagos.ts";
 import { calcularCuenta } from "./reglas/cuenta.ts";
 import { articulosPrueba, comensalesPrueba, mesaPrueba, reclamosPrueba } from "./datos/prueba.ts";
 
-const VERSION = 5;
+const VERSION = 6;
 
 /** v1 → v2 (aditiva): bases creadas con el esquema inicial. Las nuevas ya traen estas columnas en ESQUEMA. */
 const MIGRACION_2 = `
@@ -48,7 +48,32 @@ const MIGRACION_3 = `
   CREATE INDEX alertas_pago_mesa ON alertas_pago(mesa_id);
 `;
 
+/** v5 → v6 (aditiva): menú predefinido del restaurante (#36) y referencia opcional del artículo a su platillo. Las bases nuevas ya la traen en ESQUEMA. */
+const MIGRACION_6 = `
+  CREATE TABLE menu (
+    id TEXT PRIMARY KEY,
+    nombre TEXT NOT NULL,
+    precio_centavos INTEGER NOT NULL CHECK (precio_centavos >= 0),
+    categoria TEXT NOT NULL DEFAULT '',
+    activo INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0,1)),
+    id_externo TEXT,                      -- id del platillo en el POS de origen, para sincronizar sin duplicar
+    creado_en TEXT NOT NULL
+  );
+  CREATE UNIQUE INDEX menu_id_externo ON menu(id_externo) WHERE id_externo IS NOT NULL;
+  ALTER TABLE articulos ADD COLUMN menu_id TEXT REFERENCES menu(id);
+`;
+
 const ESQUEMA = `
+  CREATE TABLE menu (                     -- menú predefinido del restaurante (#36)
+    id TEXT PRIMARY KEY,
+    nombre TEXT NOT NULL,
+    precio_centavos INTEGER NOT NULL CHECK (precio_centavos >= 0),
+    categoria TEXT NOT NULL DEFAULT '',
+    activo INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0,1)),
+    id_externo TEXT,                      -- id del platillo en el POS de origen, para sincronizar sin duplicar
+    creado_en TEXT NOT NULL
+  );
+  CREATE UNIQUE INDEX menu_id_externo ON menu(id_externo) WHERE id_externo IS NOT NULL;
   CREATE TABLE mesas (
     id TEXT PRIMARY KEY,
     nombre TEXT NOT NULL,
@@ -63,7 +88,8 @@ const ESQUEMA = `
     nombre TEXT NOT NULL,
     monto_centavos INTEGER NOT NULL CHECK (monto_centavos >= 0),
     para_toda_la_mesa INTEGER NOT NULL DEFAULT 0 CHECK (para_toda_la_mesa IN (0,1)), -- R2
-    orden INTEGER NOT NULL
+    orden INTEGER NOT NULL,
+    menu_id TEXT REFERENCES menu(id) -- platillo del menú del restaurante del que salió (null = captura libre)
   );
   CREATE INDEX articulos_mesa ON articulos(mesa_id, orden);
   CREATE TABLE comensales (
@@ -168,7 +194,8 @@ export function abrirDb(ruta: string): DatabaseSync {
         if (actual <= 1) db.exec(MIGRACION_2);
         if (actual <= 2) db.exec(MIGRACION_3);
         if (actual <= 3) db.exec(MIGRACION_4);
-        db.exec(MIGRACION_5);
+        if (actual <= 4) db.exec(MIGRACION_5);
+        db.exec(MIGRACION_6);
       }
       db.exec(`PRAGMA user_version = ${VERSION}`);
       db.exec("COMMIT");

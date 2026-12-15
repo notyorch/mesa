@@ -9,6 +9,8 @@ import { puertoSinPey, type PuertoCobros } from "./api/puertos.ts";
 import { LIMITE_POR_OMISION, rutasApi } from "./api/rutas.ts";
 import { crearServicio, type Servicio } from "./api/servicio.ts";
 import { ErrorRegla } from "./reglas/pagos.ts";
+import { rutasRestaurante, type EstadoPey } from "./restaurante/rutas.ts";
+import { crearNotificadorPos, urlWebhookValida, type ConfigWebhookPos } from "./restaurante/webhook.ts";
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), "..");
 const html = (ruta: string) => readFileSync(join(raiz, ruta), "utf8");
@@ -29,13 +31,20 @@ export type OpcionesApp = {
   plazoCobroMs?: number;
   /** Peticiones por minuto, por mesa + IP, para listo, desbloquear y cubrir (llaman a Pey). Por omisión 30. */
   limitePorMinuto?: number;
+  /** Panel del restaurante (#36): `token` es RESTAURANTE_TOKEN (sin él, 503). `pey` solo lleva sí/no de los secretos. `webhookPos` activa el aviso saliente al cerrar mesas. */
+  restaurante?: { token?: string; pey?: EstadoPey; webhookPos?: ConfigWebhookPos };
   /** Rutas extra (p. ej. el webhook de Pey). Se registran encapsuladas, cada una con su propio parser. */
   extensiones?: ((app: FastifyInstance, servicio: Servicio) => void | Promise<void>)[];
 };
 
 export function crearApp(db: DatabaseSync, opciones: OpcionesApp = {}) {
   const app = Fastify({ logger: false });
-  const servicio = crearServicio(db, { puerto: opciones.puerto ?? puertoSinPey, reloj: opciones.reloj, plazoCobroMs: opciones.plazoCobroMs });
+  const cfgPos = opciones.restaurante?.webhookPos;
+  const notificarPos = cfgPos ? crearNotificadorPos(db, cfgPos, opciones.reloj ? () => opciones.reloj!().getTime() : Date.now) : null;
+  const servicio = crearServicio(db, {
+    puerto: opciones.puerto ?? puertoSinPey, reloj: opciones.reloj, plazoCobroMs: opciones.plazoCobroMs,
+    alCerrarMesa: notificarPos ? (id) => void notificarPos(id) : undefined,
+  });
   app.decorate("servicio", servicio);
 
   app.setErrorHandler((err, _req, res) => {
@@ -55,9 +64,15 @@ export function crearApp(db: DatabaseSync, opciones: OpcionesApp = {}) {
 
   app.get("/m/:mesa", async (_req, res) => res.type("text/html").send(html("app/comensal/index.html")));
   app.get("/panel", async (_req, res) => res.type("text/html").send(html("app/panel/index.html")));
+  app.get("/restaurante", async (_req, res) => res.type("text/html").send(html("app/restaurante/index.html")));
   app.get("/salud", async () => ({ ok: true }));
 
   app.register(async (api) => rutasApi(api, servicio, opciones.panelToken, { ...LIMITE_POR_OMISION, max: opciones.limitePorMinuto ?? LIMITE_POR_OMISION.max, ahora: opciones.reloj ? () => opciones.reloj!().getTime() : Date.now }), { prefix: "/api" });
+  app.register(async (api) => rutasRestaurante(api, db, {
+    token: opciones.restaurante?.token, panelToken: opciones.panelToken, pey: opciones.restaurante?.pey,
+    webhookPos: cfgPos ? { host: urlWebhookValida(cfgPos.url, cfgPos.permitirHttpLocal)!.host } : null,
+    ahora: opciones.reloj ? () => opciones.reloj!().getTime() : Date.now,
+  }), { prefix: "/api" });
   for (const ext of opciones.extensiones ?? []) app.register(async (inst) => ext(inst, servicio));
 
   return app;

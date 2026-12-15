@@ -2,7 +2,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { ErrorApi, noEncontrado, peticionInvalida } from "./errores.ts";
-import type { Servicio } from "./servicio.ts";
+import type { ArticuloNuevo, Servicio } from "./servicio.ts";
 
 type Params = Record<string, string>;
 type Cuerpo = Record<string, unknown>;
@@ -37,12 +37,13 @@ function celular(v: unknown): string | undefined {
 const MAX_MONTO_CENTAVOS = 10_000_000;
 const monto = (v: unknown) => entero(v, "montoCentavos", 0, MAX_MONTO_CENTAVOS);
 
-function articuloNuevo(v: unknown): { nombre: string; montoCentavos: number } {
+function articuloNuevo(v: unknown): ArticuloNuevo {
   const o = objeto(v);
+  if (o.menuId !== undefined) return { menuId: texto(o.menuId, "menuId", 40) }; // #36: nombre y precio salen del menú
   return { nombre: texto(o.nombre, "nombre", 80), montoCentavos: monto(o.montoCentavos) };
 }
 
-function mismoToken(esperado: string, recibido: unknown): boolean {
+export function mismoToken(esperado: string, recibido: unknown): boolean {
   if (typeof recibido !== "string") return false;
   const h = (x: string) => createHash("sha256").update(x).digest();
   return timingSafeEqual(h(esperado), h(recibido));

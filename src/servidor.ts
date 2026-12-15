@@ -5,6 +5,7 @@ import { crearApp } from "./app.ts";
 import { configurarPey } from "./pey/config.ts";
 import { iniciarRelojExpiracion } from "./pey/reloj.ts";
 import { iniciarConciliacion } from "./pey/conciliacion.ts";
+import { urlWebhookValida } from "./restaurante/webhook.ts";
 
 const puerto = Number(process.env.PORT ?? 3000);
 const host = process.env.HOST ?? "127.0.0.1";
@@ -27,7 +28,22 @@ for (const a of pey.advertencias) console.warn(a);
 console.log(`Pey: modo ${pey.modo}, medio ${pey.medio}.`);
 
 const limitePorMinuto = Number(process.env.LIMITE_PETICIONES_POR_MINUTO) || undefined;
-const app = crearApp(db, { panelToken, limitePorMinuto, puerto: pey.puerto, extensiones: pey.extensiones });
+// Panel del restaurante (#36): RESTAURANTE_TOKEN propio; POS_WEBHOOK_URL (https) y POS_WEBHOOK_SECRETO activan el aviso saliente al cerrar mesas.
+const restauranteToken = process.env.RESTAURANTE_TOKEN || undefined;
+if (!restauranteToken) console.warn("RESTAURANTE_TOKEN no está definido: /api/restaurante y /api/pos responderán 503.");
+let webhookPos: { url: string; secreto: string } | undefined;
+if (process.env.POS_WEBHOOK_URL) {
+  if (!urlWebhookValida(process.env.POS_WEBHOOK_URL)) console.warn("POS_WEBHOOK_URL debe ser una URL https: el webhook saliente al POS queda apagado.");
+  else if (!process.env.POS_WEBHOOK_SECRETO) console.warn("POS_WEBHOOK_SECRETO no está definido: el webhook saliente al POS queda apagado.");
+  else webhookPos = { url: process.env.POS_WEBHOOK_URL, secreto: process.env.POS_WEBHOOK_SECRETO };
+}
+const app = crearApp(db, {
+  panelToken, limitePorMinuto, puerto: pey.puerto, extensiones: pey.extensiones,
+  restaurante: {
+    token: restauranteToken, webhookPos,
+    pey: { modo: pey.modo, medio: pey.medio, apiKey: Boolean(process.env.PEY_API_KEY), secretoWebhook: Boolean(process.env.PEY_WEBHOOK_SECRET), urlPublica: process.env.MESA_URL_PUBLICA?.trim() || null },
+  },
+});
 // R7: al arrancar y cada 30 s vence lo que lleva más de 10 minutos pendiente.
 iniciarRelojExpiracion(app.servicio);
 // Respaldo del webhook: consulta a Pey los cobros pendientes cada PEY_CONSULTA_CADA_SEG (15 por omisión; 0 la apaga).
@@ -37,4 +53,4 @@ if (pey.conciliacion) {
 }
 
 await app.listen({ port: puerto, host });
-console.log(`Mesa lista en http://${host}:${puerto}  (comensal: /m/demo · mesero: /panel)`);
+console.log(`Mesa lista en http://${host}:${puerto}  (comensal: /m/demo · mesero: /panel · restaurante: /restaurante)`);

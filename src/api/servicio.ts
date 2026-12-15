@@ -20,10 +20,15 @@ export type OpcionesServicio = {
   bus?: BusEventos;
   reloj?: () => Date;
   plazoCobroMs?: number;
+  /** Se llama (sin esperar, sin que un fallo afecte al cierre) cuando una mesa se cierra, ya confirmada la transacción. Lo usa el webhook saliente al POS (#36). */
+  alCerrarMesa?: (mesaId: string) => void;
 };
 
 /** Datos del pago que Pey reporta (todos opcionales). Se guardan solo si vienen; nunca la CLABE. */
 export type DatosPago = { transaccionId?: string | null; rastreo?: string | null; banco?: string | null; pagadoEnSeg?: number | null; metodo?: string | null };
+
+/** Artículo nuevo. Con `menuId` el nombre y el precio salen del platillo del menú (#36); si no, captura libre. */
+export type ArticuloNuevo = { nombre?: string; montoCentavos?: number; menuId?: string };
 
 export type ResultadoWebhook = {
   resultado: "aplicado" | "repetido" | "duplicado" | "no_encontrado" | "monto_distinto" | "sin_cambio";
@@ -48,9 +53,26 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
 
   // ---------- utilidades ----------
 
+  /** Resuelve el nombre y el precio de un artículo nuevo; con `menuId` los toma del platillo activo del menú. */
+  function resolverArticulo(a: ArticuloNuevo): { nombre: string; montoCentavos: number; menuId: string | null } {
+    if (a.menuId === undefined) return { nombre: a.nombre!, montoCentavos: a.montoCentavos!, menuId: null };
+    const f = db.prepare("SELECT nombre, precio_centavos AS precio FROM menu WHERE id = ? AND activo = 1").get(a.menuId) as { nombre: string; precio: number } | undefined;
+    if (!f) throw noEncontrado("este platillo del menú");
+    return { nombre: f.nombre, montoCentavos: f.precio, menuId: a.menuId };
+  }
+
   function volcar(s: Salidas): void {
     const en = ahora();
-    for (const e of s.eventos) bus.emitir(e.mesaId, e.nombre, e.datos, en);
+    for (const e of s.eventos) {
+      bus.emitir(e.mesaId, e.nombre, e.datos, en);
+      if (e.nombre === "mesa_cerrada" && opciones.alCerrarMesa) {
+        try {
+          opciones.alCerrarMesa(e.mesaId);
+        } catch (err) {
+          console.error("alCerrarMesa falló:", err instanceof Error ? err.message : err);
+        }
+      }
+    }
     for (const c of s.cancelar) {
       Promise.resolve()
         .then(() => puerto.cancelarCobro(c))
@@ -452,14 +474,14 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
       });
     },
 
-    abrirMesa(p: { nombre: string; comensalesEsperados?: number | null; articulos?: { nombre: string; montoCentavos: number }[] }) {
-      const arts = p.articulos ?? [];
+    abrirMesa(p: { nombre: string; comensalesEsperados?: number | null; articulos?: ArticuloNuevo[] }) {
+      const arts = (p.articulos ?? []).map(resolverArticulo);
       if (arts.length > MAX_ARTICULOS) throw new ErrorApi(409, "limite_alcanzado", `Máximo ${MAX_ARTICULOS} artículos por mesa.`);
       const id = nuevoId();
       ejecutar(() => {
         db.prepare("INSERT INTO mesas (id, nombre, estado, comensales_esperados, creada_en) VALUES (?, ?, 'abierta', ?, ?)").run(id, p.nombre, p.comensalesEsperados ?? null, ahora());
         arts.forEach((a, i) =>
-          db.prepare("INSERT INTO articulos (id, mesa_id, nombre, monto_centavos, orden) VALUES (?, ?, ?, ?, ?)").run(nuevoId(), id, a.nombre, a.montoCentavos, i + 1));
+          db.prepare("INSERT INTO articulos (id, mesa_id, nombre, monto_centavos, orden, menu_id) VALUES (?, ?, ?, ?, ?, ?)").run(nuevoId(), id, a.nombre, a.montoCentavos, i + 1, a.menuId));
       });
       const d = cargar(id);
       return { mesa: d.mesa, articulos: d.articulos, rutaComensal: `/m/${id}` };
@@ -488,12 +510,13 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
       return { comensal: comensalApi(comensalDe(cargar(mesaId), id)) };
     },
 
-    crearArticulo(mesaId: string, p: { nombre: string; montoCentavos: number }) {
+    crearArticulo(mesaId: string, entrada: ArticuloNuevo) {
       const id = nuevoId();
+      const p = resolverArticulo(entrada);
       ejecutar((s) =>
         cambiarCuenta(mesaId, s, (d) => {
           if (d.articulos.length >= MAX_ARTICULOS) throw new ErrorApi(409, "limite_alcanzado", `Máximo ${MAX_ARTICULOS} artículos por mesa.`);
-          db.prepare("INSERT INTO articulos (id, mesa_id, nombre, monto_centavos, orden) VALUES (?, ?, ?, ?, ?)").run(id, mesaId, p.nombre, p.montoCentavos, d.articulos.length + 1);
+          db.prepare("INSERT INTO articulos (id, mesa_id, nombre, monto_centavos, orden, menu_id) VALUES (?, ?, ?, ?, ?, ?)").run(id, mesaId, p.nombre, p.montoCentavos, d.articulos.length + 1, p.menuId);
           emitir(s, mesaId, "articulo_cambiado", { articuloId: id, accion: "creado" });
         }),
       );
