@@ -179,13 +179,14 @@ test("migración v4 → v5 conserva los datos y deja los datos de pago en null",
   const raw = new DatabaseSync(v4);
   raw.exec("PRAGMA journal_mode = DELETE");
   for (const col of ["rastreo", "banco_pagador", "pey_transaccion_id", "metodo_pago", "pagado_pey_en"]) raw.exec(`ALTER TABLE cobros DROP COLUMN ${col}`);
+  raw.exec("ALTER TABLE articulos DROP COLUMN menu_id; DROP TABLE menu"); // lo agrega la migración 6 (menú del restaurante)
   raw.exec("INSERT INTO mesas (id, nombre, estado, creada_en) VALUES ('m1','Mesa vieja','pagando','2026-12-12T00:00:00Z')");
   raw.exec("INSERT INTO comensales (id, mesa_id, nombre, orden, creado_en) VALUES ('c1','m1','Ana',1,'2026-12-12T00:00:00Z')");
   raw.exec("INSERT INTO cobros (id, mesa_id, comensal_id, monto_centavos, consumo_centavos, propina_centavos, partes_json, estado, creado_en) VALUES ('k1','m1','c1',1100,1000,100,'[]','pagado','2026-12-12T00:00:00Z')");
   raw.exec("PRAGMA user_version = 4");
   raw.close();
   const db = abrirDb(v4);
-  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 5);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 6);
   const f = db.prepare("SELECT monto_centavos, estado, rastreo, banco_pagador, pey_transaccion_id, metodo_pago, pagado_pey_en FROM cobros WHERE id = 'k1'").get() as Record<string, unknown>;
   assert.deepEqual({ ...f }, { monto_centavos: 1100, estado: "pagado", rastreo: null, banco_pagador: null, pey_transaccion_id: null, metodo_pago: null, pagado_pey_en: null });
   assert.equal((db.prepare("SELECT nombre FROM mesas").get() as { nombre: string }).nombre, "Mesa vieja");
