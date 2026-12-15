@@ -94,6 +94,10 @@ Cada error dice **qué pasó, si se cobró dinero y qué hacer**, en ese orden. 
 | Selección bloqueada tras "Listo" | "Tu selección está bloqueada" | "Ya generaste tu cobro. Si necesitas cambiar algo, cancela tu cobro y genera otro." | "Cancelar mi cobro y editar" (R9, **propuesto**) |
 | Otro celular cambió algo que mueve tu total (antes de "Listo") | — | "Tu total cambió porque alguien más cambió su selección." | — |
 | La mesa cambió después de "Listo": el cobro ya no coincide | — | "Tu parte cambió porque la mesa cambió. Cancela tu cobro y genera uno nuevo." | "Cancelar mi cobro y editar" |
+| Pagado, mientras la mesa no se completa | "¡Listo, pagaste tu parte!" | "Pagaste $275.00. A la mesa le faltan $280.00 para cerrarse." · "Ya puedes guardar tu celular. La mesa se cierra cuando todos paguen." | — |
+| Pagado, mesa completa | "¡Listo, pagaste tu parte!" | "Pagaste $275.00. ¡La mesa quedó pagada! Gracias." | — |
+| Enlace de pago, no se pudo copiar | — | "No se pudo copiar. Mantén presionado el botón de pagar y copia el enlace." | — |
+| Cobro simulado (sin Pey todavía) | — | "Modo de prueba: todavía no hay enlace de pago real. Llega cuando se conecte con Pey." (**provisional**: se quita al integrar Pey, #8) | — |
 | No se guardó un platillo | — | "No se guardó. Toca para intentar de nuevo." | Tocar la tarjeta |
 | Monto inválido | — | "Escribe un monto válido, por ejemplo 25.50." | — |
 | Propina negativa | — | "La propina no puede ser menor a $0.00." | — |

@@ -112,6 +112,12 @@
     cancelarCobro: function (idMesa, yo) {
       return llamar("DELETE", rutaMesa(idMesa) + "/cobros/" + encodeURIComponent(yo.id));
     },
+    /* Avance de la mesa: cuánto está pagado, en espera y sin cobro, y el estado de cada persona. */
+    obtenerPanel: function (idMesa) { return llamar("GET", rutaMesa(idMesa) + "/panel"); },
+    /* Solo pruebas (?dev=1): hace de cuenta que llegó el pago o que pasaron 10 minutos. */
+    simular: function (idMesa, yo, accion) {
+      return llamar("POST", rutaMesa(idMesa) + "/cobros/" + encodeURIComponent(yo.id) + "/" + accion, {});
+    },
     obtenerCobro: function (idMesa, yo) {
       return llamar("GET", rutaMesa(idMesa) + "/cobros/" + encodeURIComponent(yo.id)).catch(function (e) {
         return e.tipo === "sin-cobro" ? null : Promise.reject(e);
@@ -173,8 +179,11 @@
     return p;
   }
 
+  var detenerCuenta = null;
+
   function limpiar() {
     detenerRevision();
+    if (detenerCuenta) { detenerCuenta(); detenerCuenta = null; }
     vista.textContent = "";
     accion.textContent = "";
     accion.classList.add("oculto");
@@ -778,9 +787,7 @@
         boton.disabled = true;
         textoBoton("Generando tu cobro…", true);
         api.generarCobro(idMesa, yo, propina).then(function (cobro) {
-          pantallaTotal(idMesa, yo, cobro);
-          /* #15 (pago CoDi) toma el relevo desde este evento. */
-          document.dispatchEvent(new CustomEvent("mesa:cobro-generado", { detail: { idMesa: idMesa, yo: yo, cobro: cobro } }));
+          pantallaPago(idMesa, yo, cobro);
         }, function () {
           boton.removeAttribute("aria-busy");
           boton.disabled = false;
@@ -795,6 +802,312 @@
     actualizar();
     /* Varios celulares: se vuelve a pedir el total para ver si otros movieron algo compartido. */
     iniciarRevision(function () { if (propina) actualizar(true); });
+  }
+
+  /* ---------- #15: pagar con CoDi y confirmación (pantallas 4 y 5) ---------- */
+  /* Con ?dev=1 aparecen botones para simular el pago y el vencimiento. Son solo para pruebas. */
+  var DEV = new URLSearchParams(window.location.search).get("dev") === "1";
+
+  var CHIP_ESTADO = {
+    pagado:    { clase: "m-estado--pagado",    icono: "pagado",    texto: "Pagado" },
+    pendiente: { clase: "m-estado--pendiente", icono: "reloj",     texto: "Esperando pago" },
+    vencido:   { clase: "m-estado--faltante",  icono: "alerta",    texto: "Vencido" },
+    eligiendo: { clase: "m-estado--neutro",    icono: "persona",   texto: "Eligiendo" },
+    cancelado: { clase: "m-estado--cancelado", icono: "cancelado", texto: "Cancelado" }
+  };
+
+  function chipEstado(estado) {
+    var d = CHIP_ESTADO[estado] || CHIP_ESTADO.eligiendo;
+    var c = el("span", "m-estado " + d.clase);
+    c.appendChild(icono(d.icono));
+    c.appendChild(document.createTextNode(d.texto));
+    return c;
+  }
+
+  /* El enlace de pago lo devuelve Pey. Solo se acepta https para no abrir nada raro. */
+  function enlaceSeguro(texto) {
+    return typeof texto === "string" && /^https:\/\/[^\s]+$/.test(texto) ? texto : null;
+  }
+
+  function pantallaPago(idMesa, yo, cobroInicial) {
+    app.setAttribute("aria-busy", "false");
+    limpiar();
+
+    var cobro = cobroInicial;
+    var panel = null;
+    var firmaPintada = "";
+    var desfase = false;
+    var secuencia = 0;
+    var ocupado = false;
+    var cuerpo = el("div", "m-seccion");
+    vista.appendChild(cuerpo);
+
+    function miFila() {
+      if (!panel) return null;
+      return panel.comensales.filter(function (c) { return c.id === yo.id; })[0] || null;
+    }
+
+    function estadoActual() {
+      var f = miFila();
+      if (f) return f.estado === "pagado" ? "pagado" : (f.estado === "vencido" ? "vencido" : "esperando");
+      return cobro.pagadoEn ? "pagado" : "esperando";
+    }
+
+    function boton(clase, texto) {
+      var b = el("button", "m-boton " + clase, texto);
+      b.type = "button";
+      return b;
+    }
+
+    function cancelarYEditar() {
+      var b = this;
+      b.setAttribute("aria-busy", "true");
+      b.disabled = true;
+      api.cancelarCobro(idMesa, yo).then(function () { pantallaReclamar(idMesa, yo); }, function () {
+        b.removeAttribute("aria-busy");
+        b.disabled = false;
+      });
+    }
+
+    /* Pantalla 4: esperando el pago */
+    function pintarEsperando() {
+      var cab = el("div", "app__cab");
+      cab.appendChild(el("h1", "movil-titulo", "Paga tu parte"));
+      cuerpo.appendChild(cab);
+
+      var sec = el("section", "m-cobro");
+      sec.appendChild(el("p", "m-nota", "Tu cobro" + (panel ? " · Mesa " + panel.numero : "")));
+      var monto = el("p", "m-cobro__monto m-monto", Mesa.dineroDeCentavos(cobro.totalCentavos) + " ");
+      monto.appendChild(el("span", "movil-etiqueta", "MXN"));
+      sec.appendChild(monto);
+
+      var cuenta = el("div", "m-cuenta");
+      var f1 = el("div", "m-cuenta__fila");
+      f1.appendChild(icono("reloj"));
+      f1.appendChild(document.createTextNode("Esperando tu pago"));
+      cuenta.appendChild(f1);
+      var f2 = el("div", "m-cuenta__fila");
+      f2.appendChild(el("span", "m-cuenta__vence", "Vence en"));
+      var tiempo = el("span", "m-cuenta__tiempo");
+      tiempo.setAttribute("role", "timer");
+      f2.appendChild(tiempo);
+      cuenta.appendChild(f2);
+      var pista = el("div", "m-cuenta__pista");
+      var avance = el("div", "m-cuenta__avance");
+      pista.appendChild(avance);
+      cuenta.appendChild(pista);
+      sec.appendChild(cuenta);
+
+      var acciones = el("div", "m-cobro__acciones");
+      var enlace = enlaceSeguro(cobro.enlace);
+      if (enlace) {
+        var pagar = el("a", "m-boton m-boton--primario m-boton--grande");
+        pagar.href = enlace;
+        pagar.appendChild(icono("banco"));
+        pagar.appendChild(document.createTextNode("Pagar con mi banco"));
+        acciones.appendChild(pagar);
+        var copiar = boton("m-boton--secundario", "Copiar enlace de pago");
+        var avisoCopia = el("p", "m-nota oculto");
+        avisoCopia.setAttribute("role", "status");
+        copiar.addEventListener("click", function () {
+          var intento = navigator.clipboard ? navigator.clipboard.writeText(enlace) : Promise.reject();
+          intento.then(function () { avisoCopia.textContent = "Enlace copiado."; avisoCopia.classList.remove("oculto"); },
+            function () { avisoCopia.textContent = "No se pudo copiar. Mantén presionado el botón de pagar y copia el enlace."; avisoCopia.classList.remove("oculto"); });
+        });
+        acciones.appendChild(copiar);
+        acciones.appendChild(avisoCopia);
+      } else {
+        /* Sin Pey no hay enlace ni QR: no se inventa ninguno (#3, #8). */
+        acciones.appendChild(el("p", "m-nota", "Modo de prueba: todavía no hay enlace de pago real. Llega cuando se conecte con Pey."));
+      }
+      sec.appendChild(acciones);
+      sec.appendChild(el("p", "m-nota", "Paga con CoDi desde la app de tu banco. Si no pagas a tiempo, no se te cobra nada."));
+      cuerpo.appendChild(sec);
+
+      if (desfase) {
+        var aviso = el("p", "m-ayuda m-ayuda--error");
+        aviso.setAttribute("role", "alert");
+        aviso.appendChild(icono("error"));
+        aviso.appendChild(document.createTextNode("Tu parte cambió porque la mesa cambió. Cancela tu cobro y genera uno nuevo."));
+        cuerpo.appendChild(aviso);
+      }
+
+      if (DEV) {
+        var dev = el("div", "m-seccion");
+        dev.appendChild(el("p", "m-nota", "Solo para pruebas"));
+        [["Simular pago", "simular-pago"], ["Vencer cobro", "vencer"]].forEach(function (par) {
+          var b = boton("m-boton--secundario", par[0]);
+          b.addEventListener("click", function () { api.simular(idMesa, yo, par[1]).then(refrescar, function () {}); });
+          dev.appendChild(b);
+        });
+        cuerpo.appendChild(dev);
+      }
+
+      var cancelar = boton("m-boton--secundario m-boton--grande", "Cancelar mi cobro y editar");
+      cancelar.addEventListener("click", cancelarYEditar);
+      accion.appendChild(cancelar);
+      accion.classList.remove("oculto");
+
+      detenerCuenta = Mesa.cuentaRegresiva(tiempo, cobro.venceEn, {
+        total: Math.max(1, cobro.venceEn - (cobro.creadoEn || cobro.venceEn - 600000)),
+        barra: avance, contenedor: cuenta, alVencer: refrescar
+      });
+    }
+
+    /* El cobro venció sin pago (R7) */
+    function pintarVencido() {
+      var r = el("section", "m-resultado m-resultado--vencido");
+      r.setAttribute("role", "alert");
+      var ic = el("span", "m-resultado__icono");
+      ic.appendChild(icono("alerta"));
+      r.appendChild(ic);
+      r.appendChild(el("h2", "m-resultado__titulo", "Tu cobro venció"));
+      r.appendChild(el("p", "m-resultado__texto", "No se te cobró nada. Genera uno nuevo para pagar tu parte."));
+      cuerpo.appendChild(r);
+
+      var error = el("p", "m-ayuda m-ayuda--error oculto");
+      error.setAttribute("role", "alert");
+      cuerpo.appendChild(error);
+
+      var nuevo = boton("m-boton--primario m-boton--grande", "Generar un cobro nuevo");
+      nuevo.addEventListener("click", function () {
+        nuevo.setAttribute("aria-busy", "true");
+        nuevo.disabled = true;
+        ocupado = true;
+        api.cancelarCobro(idMesa, yo).then(function () {
+          return api.generarCobro(idMesa, yo, cobro.propina);
+        }).then(function (c) {
+          ocupado = false;
+          pantallaPago(idMesa, yo, c);
+        }, function () {
+          ocupado = false;
+          nuevo.removeAttribute("aria-busy");
+          nuevo.disabled = false;
+          nuevo.textContent = "Reintentar";
+          error.textContent = "";
+          error.appendChild(icono("error"));
+          error.appendChild(document.createTextNode("No pudimos generar tu cobro. No se te cobró nada."));
+          error.classList.remove("oculto");
+          Mesa.pintarIconos(error);
+        });
+      });
+      accion.appendChild(nuevo);
+      accion.classList.remove("oculto");
+    }
+
+    /* Pantalla 5: pagado, con el avance de la mesa */
+    function pintarPagado() {
+      var falta = panel ? panel.faltaCentavos : null;
+      var completa = panel && panel.metaCentavos > 0 && falta === 0;
+
+      var r = el("section", "m-resultado m-resultado--pagado");
+      r.setAttribute("role", "status");
+      var ic = el("span", "m-resultado__icono");
+      ic.appendChild(icono("check"));
+      r.appendChild(ic);
+      r.appendChild(el("h2", "m-resultado__titulo", "¡Listo, pagaste tu parte!"));
+      var texto = el("p", "m-resultado__texto");
+      var fuerte = el("strong", "m-monto", Mesa.dineroDeCentavos(cobro.totalCentavos));
+      texto.appendChild(document.createTextNode("Pagaste "));
+      texto.appendChild(fuerte);
+      if (completa) texto.appendChild(document.createTextNode(". ¡La mesa quedó pagada! Gracias."));
+      else if (falta !== null) texto.appendChild(document.createTextNode(". A la mesa le faltan " + Mesa.dineroDeCentavos(falta) + " para cerrarse."));
+      else texto.appendChild(document.createTextNode("."));
+      r.appendChild(texto);
+      cuerpo.appendChild(r);
+      if (!panel) return;
+
+      var meta = panel.metaCentavos || 1;
+      var pctPagado = 100 * panel.pagadoCentavos / meta;
+      var pctEspera = 100 * panel.enEsperaCentavos / meta;
+      var prog = el("div", "m-progreso");
+      if (completa) prog.setAttribute("data-estado", "completo");
+      var cabP = el("div", "m-progreso__cabeza");
+      cabP.appendChild(el("p", "m-progreso__falta m-monto", "Falta " + Mesa.dineroDeCentavos(falta)));
+      cabP.appendChild(el("span", "m-nota m-monto",
+        "Pagado " + Mesa.dineroDeCentavos(panel.pagadoCentavos) + " de " + Mesa.dineroDeCentavos(panel.metaCentavos) + " · " + Math.round(pctPagado) + "%"));
+      prog.appendChild(cabP);
+      var pistaP = el("div", "m-progreso__pista");
+      pistaP.setAttribute("role", "progressbar");
+      pistaP.setAttribute("aria-label", "Pago de la mesa");
+      pistaP.setAttribute("aria-valuemin", "0");
+      pistaP.setAttribute("aria-valuemax", String(panel.metaCentavos));
+      pistaP.setAttribute("aria-valuenow", String(panel.pagadoCentavos));
+      pistaP.setAttribute("aria-valuetext", "Pagado " + Mesa.dineroDeCentavos(panel.pagadoCentavos) + " de " +
+        Mesa.dineroDeCentavos(panel.metaCentavos) + ". Falta " + Mesa.dineroDeCentavos(falta) + ".");
+      var sPagado = el("span", "m-progreso__pagado");
+      sPagado.style.width = pctPagado + "%";
+      var sEspera = el("span", "m-progreso__espera");
+      sEspera.style.width = pctEspera + "%";
+      pistaP.appendChild(sPagado);
+      pistaP.appendChild(sEspera);
+      prog.appendChild(pistaP);
+      var ley = el("ul", "m-progreso__leyenda");
+      [["m-muestra--pagado", "Pagado " + Mesa.dineroDeCentavos(panel.pagadoCentavos)],
+       ["m-muestra--espera", "En espera " + Mesa.dineroDeCentavos(panel.enEsperaCentavos)],
+       ["m-muestra--falta", "Sin cobro " + Mesa.dineroDeCentavos(panel.sinCobroCentavos)]].forEach(function (par) {
+        var li = el("li");
+        li.appendChild(el("span", "m-muestra " + par[0]));
+        li.appendChild(document.createTextNode(par[1]));
+        ley.appendChild(li);
+      });
+      prog.appendChild(ley);
+      cuerpo.appendChild(prog);
+
+      var lista = el("ul", "lista-pago");
+      lista.setAttribute("aria-label", "Quién ya pagó");
+      panel.comensales.forEach(function (c) {
+        var li = el("li");
+        li.appendChild(avatar(c.nombre, c.orden, true));
+        li.appendChild(document.createTextNode(c.nombre + (c.id === yo.id ? " (tú)" : "")));
+        li.appendChild(chipEstado(c.estado));
+        lista.appendChild(li);
+      });
+      cuerpo.appendChild(lista);
+      if (!completa) cuerpo.appendChild(el("p", "m-nota", "Ya puedes guardar tu celular. La mesa se cierra cuando todos paguen."));
+    }
+
+    function pintar() {
+      var estado = estadoActual();
+      var firma = [estado, desfase, cobro.totalCentavos, cobro.enlace || "",
+        panel ? [panel.numero, panel.estado, panel.pagadoCentavos, panel.enEsperaCentavos, panel.faltaCentavos,
+          panel.comensales.map(function (c) { return c.id + ":" + c.estado; }).join(",")].join("|") : ""].join("#");
+      if (firma === firmaPintada) return;
+      firmaPintada = firma;
+      if (detenerCuenta) { detenerCuenta(); detenerCuenta = null; }
+      cuerpo.textContent = "";
+      accion.textContent = "";
+      accion.classList.add("oculto");
+      if (estado === "pagado") pintarPagado();
+      else if (estado === "vencido") pintarVencido();
+      else pintarEsperando();
+      Mesa.pintarIconos(vista);
+    }
+
+    /* R9: si la mesa cambió después de "Listo", el cobro ya no coincide con tu parte. */
+    function revisarDesfase() {
+      api.obtenerTotal(idMesa, yo, cobro.propina).then(function (t) {
+        var d = t.totalCentavos !== cobro.totalCentavos;
+        if (d !== desfase) { desfase = d; pintar(); }
+      }, function () { /* se reintenta en la siguiente revisión */ });
+    }
+
+    function refrescar() {
+      if (ocupado) return Promise.resolve();
+      var mia = ++secuencia;
+      return Promise.all([api.obtenerCobro(idMesa, yo), api.obtenerPanel(idMesa)]).then(function (r) {
+        if (mia !== secuencia || ocupado) return;
+        if (!r[0]) { pantallaReclamar(idMesa, yo); return; }
+        cobro = r[0];
+        panel = r[1];
+        pintar();
+        if (estadoActual() === "esperando") revisarDesfase();
+      }, function () { /* sin conexión: la barra de red ya avisa; se reintenta */ });
+    }
+
+    pintar();
+    refrescar();
+    iniciarRevision(refrescar);
   }
 
   /* ---------- Conexión ---------- */
@@ -818,7 +1131,7 @@
       if (!guardado || !guardado.nombre || !guardado.id) { pantallaUnirse(idMesa, mesa); return; }
       /* Quien vuelve a abrir la página sigue donde estaba (con su cobro, si ya lo generó). */
       api.obtenerCobro(idMesa, guardado).then(function (cobro) {
-        if (cobro) pantallaTotal(idMesa, guardado, cobro);
+        if (cobro) pantallaPago(idMesa, guardado, cobro);
         else pantallaReclamar(idMesa, guardado);
       }, function () { pantallaReclamar(idMesa, guardado); });
     }).catch(function (e) {

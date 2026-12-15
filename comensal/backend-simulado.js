@@ -193,7 +193,9 @@
           var cobro = {
             id: "cobro-simulado-" + ahora + "-" + yoG.id, consumoCentavos: tg.consumoCentavos,
             propinaCentavos: tg.propinaCentavos, totalCentavos: tg.totalCentavos,
-            propina: cuerpo.propina, creadoEn: ahora, venceEn: ahora + 10 * 60 * 1000
+            propina: cuerpo.propina, creadoEn: ahora, venceEn: ahora + 10 * 60 * 1000,
+            /* El enlace de pago real lo devolverá Pey (#3, #8). Mientras tanto no hay enlace ni QR. */
+            enlace: null, simulado: true
           };
           e.cobros[yoG.id] = cobro;
           almacen.guardar(idMesa, e);

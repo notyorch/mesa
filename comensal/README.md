@@ -1,6 +1,6 @@
 # Web del comensal
 
-Pantallas 1 a 3 del flujo del comensal: abrir la mesa desde el QR y unirse con un nombre (#12), reclamar platillos (#13), y revisar el total con propina y botón "Listo" (#14). HTML, CSS y JavaScript sin dependencias. Carga `diseno/` sin copiarlo.
+Pantallas 1 a 5 del flujo del comensal: abrir la mesa desde el QR y unirse con un nombre (#12), reclamar platillos (#13), revisar el total con propina y botón "Listo" (#14), y pagar con CoDi y ver el pago confirmado (#15, con cobro simulado). HTML, CSS y JavaScript sin dependencias. Carga `diseno/` sin copiarlo.
 
 ## Probar en el emulador de Android (sin instalar nada)
 
@@ -41,7 +41,9 @@ Abre `http://127.0.0.1:8080/comensal/index.html?mesa=7` (también sirve `/comens
 
 ## Pendiente
 
-- Pantalla de pago CoDi y confirmación (#15). Al tocar "Listo", la app lanza el evento `mesa:cobro-generado` con el cobro (monto, vencimiento) para que #15 tome el relevo. Mientras tanto, la pantalla queda bloqueada con "Cancelar mi cobro y editar".
+- **Pago real con Pey (#8, #9, #3).** Hoy el cobro es simulado y no trae enlace de pago ni QR. La pantalla ya muestra "Pagar con mi banco" y "Copiar enlace de pago" cuando el cobro trae un `enlace` https. El QR para otro celular falta hasta saber qué devuelve Pey. No se usa `Mesa.maquetaQR()`, porque no se puede escanear.
+- El avance de la mesa y el estado de cada persona se leen de `GET /api/mesas/:mesa/panel` (rutas del panel del mesero). El backend real debería dar al comensal solo lo que necesita.
+- Para ver las pantallas de pago sin Pey, abre la página con `&dev=1`: aparecen "Simular pago" y "Vencer cobro". Solo para pruebas.
 - Para ver el error al generar el cobro, abre la página con `?fallo=cobro`.
 - "Para toda la mesa" (R2) muestra artículos con `paraToda: true`, pero sigue sin definirse quién mueve un platillo a esa sección.
 - Ruta final `/m/<mesa>`: hoy se lee `?mesa=` o el último tramo de `/m/<mesa>`.
