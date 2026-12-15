@@ -1,0 +1,67 @@
+/* Vista imprimible del recibo. Solo tokens del brandbook. La hoja usa siempre el tema Día (data-theme="dia") para que el papel salga legible. */
+.recibo-capa { position: fixed; inset: 0; z-index: 50; overflow: auto; background: var(--superficie-hundida); padding: var(--espacio-4); display: grid; gap: var(--espacio-4); align-content: start; justify-items: center; }
+.recibo__acciones { display: flex; flex-wrap: wrap; gap: var(--espacio-3); width: min(100%, 44rem); }
+.recibo__hoja { width: min(100%, 44rem); box-sizing: border-box; background: var(--superficie); color: var(--tinta); border: 2px solid var(--linea-control); border-radius: var(--radio-m); padding: var(--espacio-5); display: grid; gap: var(--espacio-4); font-family: var(--font-ui); }
+.recibo__titulo { margin: 0; }
+.recibo__titulo:focus { outline: none; }
+.recibo__aviso { font-weight: 800; color: var(--tinta); }
+.recibo__nota { overflow-wrap: anywhere; }
+.recibo__bloque { display: grid; gap: var(--espacio-2); }
+.recibo__bloque h2 { margin: 0; }
+.recibo__datos, .recibo__totales { display: grid; gap: var(--espacio-1); margin: 0; }
+.recibo__fila { display: flex; justify-content: space-between; gap: var(--espacio-4); border-bottom: 2px solid var(--linea); padding-block: var(--espacio-1); }
+.recibo__fila dt { color: var(--tinta-suave); }
+.recibo__fila dd { margin: 0; text-align: right; overflow-wrap: anywhere; font-weight: 700; }
+.recibo__total { font-family: var(--font-display); font-size: 22px; line-height: 28px; font-weight: 800; }
+.recibo__codigo { font-family: var(--font-ui); font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
+.recibo__lista { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--espacio-2); }
+.recibo__parte { display: flex; justify-content: space-between; gap: var(--espacio-3); border-bottom: 2px solid var(--linea); padding-block: var(--espacio-1); }
+.recibo__cubrio { display: grid; gap: var(--espacio-3); margin-top: var(--espacio-3); }
+.recibo__tabla { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; }
+.recibo__tabla th, .recibo__tabla td { text-align: left; vertical-align: top; padding: var(--espacio-2); border-bottom: 2px solid var(--linea); overflow-wrap: anywhere; }
+.recibo__tabla thead th { border-bottom: 2px solid var(--linea-control); }
+.recibo__num { text-align: right !important; white-space: nowrap; }
+.recibo__bloquefila { display: block; }
+
+/* Teléfono primero (320 a 430 px): nada se corta ni hace scroll horizontal */
+.recibo-capa { box-sizing: border-box; padding: var(--espacio-3); gap: 0; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.recibo__acciones { gap: var(--espacio-2); margin-bottom: var(--espacio-3); }
+.recibo__acciones .m-boton { flex: 1 1 8rem; }
+.recibo__hoja, .recibo__salida, .recibo__ranura { min-width: 0; max-width: 100%; }
+.recibo__fila { flex-wrap: wrap; }
+.recibo__parte > span { min-width: 0; overflow-wrap: anywhere; }
+.recibo__codigo { overflow-wrap: anywhere; word-break: break-all; }
+@media (max-width: 430px) { .recibo__hoja { padding: var(--espacio-4); } .recibo__tabla { font-size: 13px; } }
+
+/* Comensal: recibo tipo ticket, con la ranura arriba y el borde inferior dentado */
+.recibo__ranura { width: min(100%, 44rem); box-sizing: border-box; height: var(--espacio-3); background: var(--tinta); border-radius: var(--radio-m); position: relative; z-index: 2; }
+.recibo__salida { width: min(100%, 44rem); position: relative; clip-path: inset(0 -100vmax -100vmax -100vmax); }
+.recibo__hoja--ticket { border-bottom: none; border-radius: 0 0 var(--radio-s, 0) var(--radio-s, 0); margin-bottom: var(--espacio-4); box-shadow: var(--sombra-1); }
+.recibo__hoja--ticket::after { content: ""; position: absolute; left: -2px; right: -2px; top: 100%; height: var(--espacio-2); background: conic-gradient(from -45deg at bottom, var(--superficie) 90deg, transparent 0) 0 0 / var(--espacio-4) var(--espacio-2); }
+.recibo__palomita { display: none; }
+
+/* Animación de pago: palomita (limón) y papel que sale de la ranura. Solo con data-animar; dura menos de 3 s. */
+@media (prefers-reduced-motion: no-preference) {
+  .recibo-capa[data-animar="1"] .recibo__salida { clip-path: inset(0 -100vmax -100vmax -100vmax); }
+  .recibo-capa[data-animar="1"] .recibo__hoja { animation: recibo-sale 1.5s var(--curva-salida) 0.9s both; }
+  .recibo-capa[data-animar="1"] .recibo__palomita { display: grid; position: fixed; inset: 0; margin: auto; width: 7rem; height: 7rem; place-items: center; border-radius: 50%; background: var(--limon); color: var(--sobre-acento); border: 2px solid var(--linea-control); box-shadow: var(--sombra-2); z-index: 3; pointer-events: none; animation: recibo-pop 1.6s var(--curva-rebote) both; }
+  .recibo__palomita-svg { width: 4rem; height: 4rem; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  .recibo__palomita-svg path { stroke-dasharray: 100; stroke-dashoffset: 100; animation: recibo-trazo 0.6s var(--curva-salida) 0.25s forwards; }
+  @keyframes recibo-trazo { to { stroke-dashoffset: 0; } }
+  @keyframes recibo-pop { 0% { transform: scale(0.4); opacity: 0; } 20% { transform: scale(1); opacity: 1; } 75% { transform: scale(1); opacity: 1; } 100% { transform: scale(0.9); opacity: 0; } }
+  @keyframes recibo-sale { from { transform: translateY(-101%); } to { transform: translateY(0); } }
+}
+
+@media print {
+  @page { margin: 12mm; }
+  body[data-recibo="abierto"] > *:not(.recibo-capa) { display: none !important; }
+  .recibo-capa { position: static; overflow: visible; padding: 0; background: none; display: block; }
+  .no-imprimir { display: none !important; }
+  .recibo__ranura, .recibo__palomita, .recibo__hoja--ticket::after { display: none !important; }
+  .recibo__salida { clip-path: none; }
+  .recibo__hoja, .recibo__hoja * { animation: none !important; transform: none !important; background: none !important; box-shadow: none !important; }
+  .recibo__hoja { width: 100%; border: none; border-radius: 0; padding: 0; gap: var(--espacio-3); font-size: 13px; line-height: 18px; break-inside: avoid-page; }
+  .recibo__titulo { font-size: 28px; line-height: 32px; }
+  .recibo__tabla { break-inside: auto; }
+  .recibo__tabla tr { break-inside: avoid; }
+}

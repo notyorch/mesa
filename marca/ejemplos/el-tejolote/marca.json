@@ -1,0 +1,23 @@
+{
+  "$comentario": "Marca de ejemplo de un restaurante ficticio. Úsala con MESA_MARCA=marca/ejemplos/el-tejolote/marca.json",
+  "nombre": "El Tejolote",
+  "mostrarFuncionaConMesa": true,
+  "logo": "logo.svg",
+  "tipografia": { "combinacion": "bistro" },
+  "colores": {
+    "dia": {
+      "fondo": "#fbf3e6", "superficie": "#ffffff", "superficie-hundida": "#f1e4cd", "linea": "#e2d0b0",
+      "tinta": "#2a1a12", "tinta-suave": "#5e4a3d",
+      "primario": "#b23a1e", "primario-presionado": "#8f2d15", "sobre-primario": "#ffffff", "primario-suave": "#fbdccf",
+      "sobre-acento": "#140a05",
+      "sombra-1": "3px 3px 0 #2a1a12", "sombra-2": "6px 6px 0 #2a1a12"
+    },
+    "noche": {
+      "fondo": "#1f130d", "superficie": "#2c1c14", "superficie-hundida": "#160d08", "linea": "#4a3326",
+      "tinta": "#fbf3e6", "tinta-suave": "#d7c3ad",
+      "primario": "#f08a63", "primario-presionado": "#f6a483", "sobre-primario": "#2a1a12", "primario-suave": "#4a2418",
+      "sobre-acento": "#2a1a12",
+      "sombra-1": "3px 3px 0 #b23a1e", "sombra-2": "6px 6px 0 #b23a1e"
+    }
+  }
+}

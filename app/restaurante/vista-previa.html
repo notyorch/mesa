@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="es-MX" data-theme="dia">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Vista previa del pago</title>
+  <link rel="stylesheet" href="/diseno/tokens.css">
+  <link rel="stylesheet" href="/diseno/bundle.css">
+  <link rel="stylesheet" href="/diseno/marca.css">
+  <link rel="stylesheet" href="/app/comensal/comensal.css">
+  <!-- No carga /marca.css: la marca llega en borrador por postMessage y se escribe aquí. -->
+  <style id="borrador"></style>
+  <script defer src="/diseno/bundle.js"></script>
+  <script defer type="module" src="/app/restaurante/vista-previa.js"></script>
+</head>
+<body>
+  <div id="cabecera"></div>
+  <main class="pantalla" id="pantalla"></main>
+</body>
+</html>

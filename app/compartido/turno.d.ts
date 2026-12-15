@@ -1,0 +1,10 @@
+export const PASO_MINUTOS: number;
+export const MIN_MINUTOS: number;
+export const MAX_MINUTOS: number;
+export const POR_OMISION_MINUTOS: number;
+export function ajustarMinutos(total: number, delta: number): number;
+export function partesDeMinutos(total: number): { horas: number; minutos: number };
+export function formatoHHMM(total: number): string;
+export function restanteSeg(finIso: string, desfaseMs: number, ahoraLocalMs: number): number;
+export function contadores(seg: number): { horas: number; minutos: number; segundos: number; menosDeUnMinuto: boolean };
+export function claveMesa(nombre: string): string;

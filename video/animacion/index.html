@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mesa · animación del video</title>
+<link rel="stylesheet" href="../../diseno/tokens.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body { font-family: var(--font-ui); color: var(--tinta); }
+  #vista { position: fixed; inset: 0 0 72px 0; display: grid; place-items: center; background: #000; }
+  body.grabar #vista { inset: 0; }
+  #caja { position: relative; width: 1920px; height: 1080px; transform-origin: center center; flex: none; }
+  #lienzo, #capa { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+  #capa { pointer-events: none; overflow: hidden; }
+  .et { position: absolute; left: 0; top: 0; text-align: center; line-height: 1.1; white-space: nowrap; will-change: transform; }
+  .et.fila { display: flex; justify-content: space-between; gap: 20px; white-space: nowrap; }
+  .et.cap, .et.pieza, .et.rotulo { white-space: normal; }
+  .et mark { background: var(--mango); color: var(--tinta); padding: 0 .18em; border-radius: .22em; box-shadow: 0 0 0 4px var(--tinta); }
+  #controles { position: fixed; left: 0; right: 0; bottom: 0; height: 72px; box-sizing: border-box; padding: 0 16px; display: flex; gap: 8px; align-items: center; background: var(--fondo); border-top: 3px solid var(--tinta); }
+  body.grabar #controles { display: none; }
+  #controles button { font: 800 16px var(--font-ui); min-height: 44px; padding: 0 14px; border: 3px solid var(--tinta); border-radius: var(--radio-m); background: var(--superficie); color: var(--tinta); box-shadow: var(--sombra-1); cursor: pointer; }
+  #controles button[aria-pressed="true"] { background: var(--primario); color: var(--sobre-primario); }
+  #controles button:focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
+  #info { margin-left: auto; font: 600 15px var(--font-ui); text-align: right; }
+  #linea { flex: 1; min-width: 80px; accent-color: var(--primario); }
+</style>
+</head>
+<body>
+<div id="vista"><div id="caja"><canvas id="lienzo" width="1920" height="1080" aria-label="Animación del video de Mesa"></canvas><div id="capa"></div></div></div>
+<div id="controles" role="toolbar" aria-label="Controles de la animación">
+  <span id="botones"></span>
+  <button id="play" type="button">▶ Reproducir</button>
+  <button id="todo" type="button" aria-pressed="false">Todo seguido</button>
+  <input id="linea" type="range" min="0" max="1000" value="0" aria-label="Posición en la escena">
+  <button id="grabar" type="button">Modo grabar (G)</button>
+  <span id="info" role="status"></span>
+</div>
+<script type="module">
+import { crearMotor, ESCENAS, DURACION_TOTAL, setReducido } from './escenas.js';
+
+const q = new URLSearchParams(location.search);
+const $ = (id) => document.getElementById(id);
+const reducido = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let grabar = q.has('grabar');
+setReducido(reducido && !grabar); // en grabar siempre con el movimiento completo
+const motor = crearMotor({ lienzo: $('lienzo'), capa: $('capa'), mostrarRotulo: q.has('rotulo') });
+
+let i = clampEscena((Number(q.get('escena')) || 1) - 1);
+let t = Number(q.get('t')) || 0;
+let jugando = false, todo = q.has('todo'), previo = 0;
+function clampEscena(n) { return Math.min(ESCENAS.length - 1, Math.max(0, n)); }
+
+// Botones de escena 1 a 6
+const cont = $('botones');
+ESCENAS.forEach((e, k) => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = `${e.n} ${e.nombre.split(' (')[0]}`; b.dataset.i = k;
+  b.title = `Escena ${e.n} · ${e.dur} s${e.tipo === 'real' ? ' · placeholder de la demo real' : ''}`;
+  b.addEventListener('click', () => ir(k));
+  cont.appendChild(b);
+});
+
+function ir(k, jugar = true) { i = clampEscena(k); t = 0; jugando = jugar; previo = performance.now(); pintar(); }
+function alternar() { jugando = !jugando; previo = performance.now(); if (jugando && t >= ESCENAS[i].dur) t = 0; pintar(); }
+function ajustar() {
+  const v = $('vista').getBoundingClientRect();
+  const k = Math.min(v.width / 1920, v.height / 1080);
+  $('caja').style.transform = `scale(${k})`;
+  $('caja').style.margin = `${(1080 * k - 1080) / 2}px ${(1920 * k - 1920) / 2}px`;
+}
+addEventListener('resize', ajustar);
+
+function entrarGrabar(on) {
+  grabar = on; document.body.classList.toggle('grabar', on);
+  setReducido(reducido && !on);
+  if (on) { jugando = false; t = 0; document.documentElement.requestFullscreen?.().catch(() => {}); }
+  else if (document.fullscreenElement) document.exitFullscreen();
+  ajustar(); pintar();
+}
+$('grabar').addEventListener('click', () => entrarGrabar(true));
+$('play').addEventListener('click', alternar);
+$('todo').addEventListener('click', () => { todo = !todo; pintar(); });
+$('linea').addEventListener('input', (e) => { t = (e.target.value / 1000) * ESCENAS[i].dur; jugando = false; pintar(); });
+addEventListener('keydown', (e) => {
+  if (e.target.matches?.('input,button') && e.key === ' ') return; // el botón enfocado actúa solo
+  if (e.key >= '1' && e.key <= '6') ir(Number(e.key) - 1);
+  else if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); alternar(); }
+  else if (e.key === 'ArrowRight') { t = Math.min(ESCENAS[i].dur, t + 1); pintar(); }
+  else if (e.key === 'ArrowLeft') { t = Math.max(0, t - 1); pintar(); }
+  else if (e.key.toLowerCase() === 'g') entrarGrabar(!grabar);
+  else if (e.key === 'Escape' && grabar) entrarGrabar(false);
+});
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && grabar && !q.has('grabar')) entrarGrabar(false); ajustar(); });
+
+function pintar() {
+  motor.dibujar(i, t);
+  const e = ESCENAS[i];
+  document.querySelectorAll('#botones button').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.i) === i)));
+  $('todo').setAttribute('aria-pressed', String(todo));
+  $('play').textContent = jugando ? '⏸ Pausa' : '▶ Reproducir';
+  $('linea').value = Math.round((t / e.dur) * 1000);
+  const antes = ESCENAS.slice(0, i).reduce((s, x) => s + x.dur, 0) + t, f = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  $('info').textContent = `Escena ${e.n} · ${f(t)} / ${f(e.dur)} · Video ${f(antes)} / ${f(DURACION_TOTAL)}`;
+  window.__estado = { escena: e.n, t, jugando, grabar };
+}
+
+function cuadro(ahora) {
+  if (jugando) {
+    t += (ahora - previo) / 1000;
+    const d = ESCENAS[i].dur;
+    if (t >= d) {
+      if (todo && i < ESCENAS.length - 1) { i += 1; t = 0; }
+      else { t = d; jugando = false; }
+    }
+    pintar();
+  }
+  previo = ahora;
+  requestAnimationFrame(cuadro);
+}
+
+// Con movimiento reducido (vista normal) no arranca sola: muestra un cuadro fijo y espera al botón.
+document.body.classList.toggle('grabar', grabar);
+ajustar(); pintar();
+if (!q.has('t') && reducido && !grabar) { t = ESCENAS[i].dur * 0.85; pintar(); }
+requestAnimationFrame(cuadro);
+// Fuera de grabar, con movimiento normal, empieza reproduciendo la escena elegida; en grabar espera Espacio o Enter.
+if (!grabar && !reducido && !q.has('quieto')) jugando = true;
+if (grabar && q.has('auto')) jugando = true;
+</script>
+</body>
+</html>

@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mesa.ichkin.com/docs/contrato-pos.schema.json",
+  "title": "mesa.pos.v1 · evento mesa.cerrada",
+  "description": "Cuerpo JSON que Mesa envía al POS cuando una mesa se cierra. Montos en centavos enteros; moneda ISO 4217. Sin datos personales de comensales. La API key del POS NO va aquí: va en la cabecera Authorization.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "evento", "id", "fecha", "restaurante", "mesa", "personas", "lineas", "subtotalCentavos", "propinas", "totalCentavos", "moneda", "pagos", "folio"],
+  "properties": {
+    "version": { "const": "mesa.pos.v1" },
+    "evento": { "const": "mesa.cerrada" },
+    "id": { "type": "string", "minLength": 1, "maxLength": 120, "pattern": "^[A-Za-z0-9_:-]+$", "description": "Identificador estable del evento. Es el mismo en cada reintento: el POS lo usa para ser idempotente." },
+    "fecha": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$", "description": "Cierre de la mesa, ISO 8601 en UTC." },
+    "prueba": { "const": true, "description": "Solo en el aviso de prueba del panel: el POS debe descartarlo." },
+    "restaurante": { "type": "object", "additionalProperties": false, "required": ["nombre"], "properties": { "nombre": { "type": "string", "maxLength": 80 } } },
+    "mesa": {
+      "type": "object", "additionalProperties": false, "required": ["numero", "nombre", "identificador"],
+      "properties": {
+        "numero": { "type": ["integer", "null"], "minimum": 0, "description": "Primer número del nombre de la mesa (\"Mesa 12\" → 12). null si el nombre no tiene número." },
+        "nombre": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "identificador": { "type": "string", "minLength": 1, "maxLength": 80, "description": "Lo que el restaurante eligió usar como identificador: el número (por omisión) o el nombre. Si no hay número, el nombre." }
+      }
+    },
+    "personas": { "type": "integer", "minimum": 0, "description": "Cantidad de comensales." },
+    "comensales": {
+      "type": "array", "description": "Solo si el restaurante activó \"incluir nombres\". Por omisión no se manda.",
+      "items": { "type": "object", "additionalProperties": false, "required": ["nombre"], "properties": { "nombre": { "type": "string", "maxLength": 80 } } }
+    },
+    "lineas": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["platillo", "idExterno", "cantidad", "precioUnitarioCentavos", "moneda", "importeCentavos"],
+        "properties": {
+          "platillo": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "idExterno": { "type": ["string", "null"], "description": "Id del platillo en el POS de origen (el que el POS mandó en POST /api/pos/v1/menu). null si se capturó libre." },
+          "cantidad": { "type": "integer", "minimum": 1 },
+          "precioUnitarioCentavos": { "type": "integer", "minimum": 0 },
+          "moneda": { "type": "string", "pattern": "^[A-Z]{3}$" },
+          "importeCentavos": { "type": "integer", "minimum": 0, "description": "cantidad × precioUnitarioCentavos" }
+        }
+      }
+    },
+    "subtotalCentavos": { "type": "integer", "minimum": 0, "description": "Suma de los importes de las líneas. No incluye propinas." },
+    "propinas": {
+      "type": "object", "additionalProperties": false, "required": ["incluidas", "montoCentavos"],
+      "description": "Aparte de las líneas: los POS registran la propina como propina o pago aparte, no como venta de un platillo.",
+      "properties": { "incluidas": { "type": "boolean" }, "montoCentavos": { "type": "integer", "minimum": 0, "description": "0 si incluidas es false." } }
+    },
+    "totalCentavos": { "type": "integer", "minimum": 0, "description": "subtotalCentavos + propinas.montoCentavos" },
+    "moneda": { "type": "string", "pattern": "^[A-Z]{3}$", "description": "Moneda del total y de los pagos. Mesa cobra por CoDi, así que es MXN." },
+    "pagos": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["medio", "montoCentavos", "referenciaPey", "claveRastreo"],
+        "properties": {
+          "medio": { "enum": ["codi", "efectivo", "tarjeta"] },
+          "montoCentavos": { "type": "integer", "minimum": 0 },
+          "referenciaPey": { "type": ["string", "null"], "description": "Id del cobro en Pey, si lo hay." },
+          "claveRastreo": { "type": ["string", "null"], "description": "Clave de rastreo CoDi que Pey reportó, si la hay." }
+        }
+      }
+    },
+    "folio": { "type": "string", "minLength": 1, "maxLength": 120, "description": "Folio de Mesa (id de la mesa). Mesa no tiene numeración consecutiva." }
+  }
+}

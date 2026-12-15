@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="144.00000" height="144.00000" viewBox="0 0 144.00000 144.00000" role="img" aria-labelledby="title desc">
+  <title id="title">Mesa — simbolo, negro</title>
+  <desc id="desc">Mesa: Una cuenta, y cada quien paga lo suyo. Una mesa ovalada vista desde arriba, compartida en tres porciones de igual área con divisiones diagonales y esquinas redondeadas. Área de respeto mínima: 12 unidades por lado (15% de la altura nominal de 80 unidades del símbolo), integrada en el área de dibujo. Formas vectoriales sin fuentes externas.</desc>
+  <g id="simbolo" fill="black" transform="translate(72.0 72.0)"><path d="M -40 -35 C -52 -29 -60 -15.5 -60 0 C -60 22.1 -42.1 40 -20 40 C -17 40 -17 37 -18 32 L -34 -30 Q -35.6 -37 -40 -35 Z"/><path d="M -15.5 -40 L -1 -40 Q 5 -40 6.3 -34 L 20.8 33 Q 22.3 40 15.5 40 L 1 40 Q -5 40 -6.3 34 L -20.8 -33 Q -22.3 -40 -15.5 -40 Z" transform="scale(0.9432579574 1)"/><path d="M -40 -35 C -52 -29 -60 -15.5 -60 0 C -60 22.1 -42.1 40 -20 40 C -17 40 -17 37 -18 32 L -34 -30 Q -35.6 -37 -40 -35 Z" transform="rotate(180)"/></g>
+</svg>

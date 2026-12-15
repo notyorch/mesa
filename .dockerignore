@@ -1,0 +1,26 @@
+# Nada de esto entra a la imagen: secretos, datos, historial y archivos de trabajo.
+node_modules
+.git
+.github
+.env
+.env.*
+!.env.example
+..env*
+*.swp
+*.swo
+*~
+*.pem
+*.key
+data
+*.db
+*.db-wal
+*.db-shm
+wt
+video
+docs
+scripts
+contexto.md
+_to_delete
+*.log
+src/**/*.test.ts
+app/**/*.test.js
