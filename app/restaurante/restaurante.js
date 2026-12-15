@@ -60,9 +60,10 @@ function campo({ id, etiqueta, texto = true, prefijo, sufijo, ayuda, clase = "",
   return { el, input, error: (m) => { error.textContent = m ?? ""; error.hidden = !m; } };
 }
 function aviso(texto, tipo = "exito") {
-  const el = h("div", { class: `m-aviso m-aviso--${tipo}`, role: tipo === "error" ? "alert" : "status" }, texto);
+  // Un solo anuncio al lector: los errores salen como alert y lo demás por la región #anuncios (el aviso visual se oculta al lector).
+  const el = h("div", { class: `m-aviso m-aviso--${tipo}`, role: tipo === "error" ? "alert" : null, "aria-hidden": tipo === "error" ? null : "true" }, texto);
   zonaAvisos.append(el);
-  regionAnuncios.textContent = texto;
+  if (tipo !== "error") { regionAnuncios.textContent = ""; setTimeout(() => { regionAnuncios.textContent = texto; }, 50); }
   setTimeout(() => el.remove(), 5000);
 }
 async function ocupado(btn, accion) {

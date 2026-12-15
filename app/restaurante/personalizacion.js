@@ -101,6 +101,8 @@ export async function vistaPersonalizacion(ctx) {
   const errorBorrador = h("p", { class: "m-ayuda m-ayuda--error", role: "alert", hidden: true });
   function pedirPrevia() {
     clearTimeout(reloj);
+    // Con un nombre o sucursal inválido el campo ya lo dice; no se pide la vista previa para no repetir el error del servidor ("nombre: …").
+    if (validarTextos()) { seq++; errorBorrador.hidden = true; return; }
     reloj = setTimeout(async () => {
       const n = ++seq;
       try {
@@ -313,7 +315,7 @@ export async function vistaPersonalizacion(ctx) {
       try {
         est = await api("POST", "/restaurante/marca/deshacer", {});
         iniciar();
-        aviso("Volvimos a la versión anterior.");
+        aviso(est.origen === "respaldo" ? "Quitamos tu personalización: se usa la marca original del servidor." : "Volvimos a la versión anterior.");
         await ctx.alPublicar();
         sincronizar();
         pedirPrevia();

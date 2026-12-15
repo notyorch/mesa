@@ -35,7 +35,7 @@ export async function vistaMeseros({ h, boton, campo, api, aviso, falla, ocupado
       const r = await ocupado(alta, () => api("POST", "/restaurante/meseros", { nombre: fNombre.input.value.trim(), mesas: m.mesas }));
       fNombre.input.value = "";
       fMesas.input.value = "";
-      aviso(`${r.mesero.nombre} quedó dado de alta.`);
+      aviso(`${r.mesero.nombre} ya está en tu equipo.`);
       await recargar();
       mostrarAcceso(r.mesero, r.token);
     } catch (e) {
@@ -100,7 +100,8 @@ export async function vistaMeseros({ h, boton, campo, api, aviso, falla, ocupado
 
   function tarjeta(m) {
     const t = m.turno;
-    const estado = h("p", { class: "mesero-cuerpo", role: "status" });
+    // Sin role="status": el contador cambia cada minuto y el lector lo repetiría sin parar.
+    const estado = h("p", { class: "mesero-cuerpo" });
     const pintarEstado = () => {
       if (!t) return void (estado.textContent = "Sin turno.");
       const c = contadores(restanteSeg(t.fin, desfaseMs, Date.now()));
@@ -136,14 +137,14 @@ export async function vistaMeseros({ h, boton, campo, api, aviso, falla, ocupado
     if (m.tieneAcceso) acciones.append(confirmarDosClics("Revocar acceso", "Confirmar: revocar acceso", () => accion(api("DELETE", `/restaurante/meseros/${m.id}/token`), `Acceso de ${m.nombre} revocado.`, "No se revocó.")));
     const edicion = h("div", { hidden: true });
     acciones.append(boton("Editar", { variante: "fantasma", onclick: () => { edicion.hidden = !edicion.hidden; } }));
-    acciones.append(confirmarDosClics("Dar de baja", "Confirmar: dar de baja", () => accion(api("DELETE", `/restaurante/meseros/${m.id}`), `${m.nombre} dado de baja.`, "No se dio de baja.")));
+    acciones.append(confirmarDosClics("Dar de baja", "Confirmar: dar de baja", () => accion(api("DELETE", `/restaurante/meseros/${m.id}`), `${m.nombre} ya no está en tu equipo.`, "No se dio de baja.")));
     edicion.append(formEdicion(m, async (cambios, btn) => { await ocupado(btn, () => accion(api("PATCH", `/restaurante/meseros/${m.id}`, cambios), "Cambios guardados.", "No se guardó.")); }));
 
     return h("article", { class: "mesero-tarjeta", "aria-label": m.nombre },
       h("h3", {}, m.nombre),
       h("p", { class: "m-ayuda" }, `Atiende: ${m.mesas.join(", ")}.`),
       h("p", { class: "m-ayuda" }, m.tieneAcceso ? "Acceso por link activo." : "Sin acceso: genera un link nuevo."),
-      estado, acciones, panelTurno, edicion);
+      estado, panelTurno, acciones, edicion);
   }
 
   function formEdicion(m, guardar) {
@@ -178,7 +179,7 @@ export async function vistaMeseros({ h, boton, campo, api, aviso, falla, ocupado
     const minutos = paso("minutos", mm, PASO_MINUTOS, "min");
     const cajas = m.mesas.map((mesa, i) => h("label", { class: "m-chip turno-mesa", for: `${id}-mesa-${i}` }, h("input", { type: "checkbox", id: `${id}-mesa-${i}`, value: mesa, checked: true }), ` ${mesa}`));
     const error = h("p", { class: "m-ayuda m-ayuda--error", role: "alert", hidden: true });
-    const ir = boton("Activar turno", { variante: "primario" });
+    const ir = boton("Empezar el turno", { variante: "primario" });
     function pintar() {
       const p = partesDeMinutos(total);
       hh.textContent = String(p.horas);
@@ -189,6 +190,7 @@ export async function vistaMeseros({ h, boton, campo, api, aviso, falla, ocupado
       minutos.mas.disabled = total >= MAX_MINUTOS;
       resumen.textContent = `Duración: ${formatoHHMM(total)} (de ${formatoHHMM(MIN_MINUTOS)} a ${formatoHHMM(MAX_MINUTOS)}).`;
     }
+    for (const c of cajas) c.querySelector("input").addEventListener("change", () => { if (cajas.some((x) => x.querySelector("input").checked)) error.hidden = true; });
     ir.addEventListener("click", () => {
       const mesas = cajas.map((c) => c.querySelector("input")).filter((i) => i.checked).map((i) => i.value);
       error.hidden = mesas.length > 0;
