@@ -135,6 +135,8 @@ export async function rutasApi(
     return servicio.pagadaTradicional(p(req).mesa!, metodo);
   });
 
+  app.get("/mesas/:mesa/recibo", panel, async (req) => servicio.reciboMesa(p(req).mesa!));
+
   app.delete("/mesas/:mesa", panel, async (req) => servicio.eliminar(p(req).mesa!));
 
   app.post("/mesas/:mesa/cerrar", panel, async (req) => servicio.cerrar(p(req).mesa!));
@@ -145,6 +147,8 @@ export async function rutasApi(
   app.post("/mesas/:mesa/comensales", async (req, res) => res.code(201).send(servicio.unirse(p(req).mesa!, texto(b(req).nombre, "nombre", 40))));
 
   app.get("/mesas/:mesa/comensales/:comensal", async (req) => servicio.vistaComensal(p(req).mesa!, p(req).comensal!));
+
+  app.get("/mesas/:mesa/comensales/:comensal/recibo", async (req) => servicio.reciboComensal(p(req).mesa!, p(req).comensal!));
 
   app.put("/mesas/:mesa/comensales/:comensal/reclamos/:articulo", async (req) => servicio.reclamar(p(req).mesa!, p(req).comensal!, p(req).articulo!, true));
   app.delete("/mesas/:mesa/comensales/:comensal/reclamos/:articulo", async (req) => servicio.reclamar(p(req).mesa!, p(req).comensal!, p(req).articulo!, false));

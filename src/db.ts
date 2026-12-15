@@ -1,5 +1,5 @@
 // SQLite con node:sqlite (incluido en Node 24, sin dependencias). Dinero en centavos enteros.
-// Migraciones por user_version (1 = esquema inicial, 2 = reembolsado_en y propina_fija_centavos, 3 = alertas_pago, 4 = medio, codi_id, celular_final y comision_centavos). Este archivo es el único dueño del esquema: quien necesite
+// Migraciones por user_version (1 = esquema inicial, 2 = reembolsado_en y propina_fija_centavos, 3 = alertas_pago, 4 = medio, codi_id, celular_final y comision_centavos, 5 = datos del pago para el recibo). Este archivo es el único dueño del esquema: quien necesite
 // otra columna u otra tabla la pide en el issue #6 en vez de crear su propia migración.
 import { DatabaseSync } from "node:sqlite";
 import type { AlertaPago, Articulo, CobroPropio, ComensalApi, Mesa, Reclamo } from "./tipos.ts";
@@ -7,7 +7,7 @@ import type { CoberturaRegla } from "./reglas/pagos.ts";
 import { calcularCuenta } from "./reglas/cuenta.ts";
 import { articulosPrueba, comensalesPrueba, mesaPrueba, reclamosPrueba } from "./datos/prueba.ts";
 
-const VERSION = 4;
+const VERSION = 5;
 
 /** v1 → v2 (aditiva): bases creadas con el esquema inicial. Las nuevas ya traen estas columnas en ESQUEMA. */
 const MIGRACION_2 = `
@@ -21,6 +21,15 @@ const MIGRACION_4 = `
   ALTER TABLE cobros ADD COLUMN codi_id TEXT;
   ALTER TABLE cobros ADD COLUMN celular_final TEXT;
   ALTER TABLE cobros ADD COLUMN comision_centavos INTEGER;
+`;
+
+/** v4 → v5 (aditiva): datos del pago que Pey reporta, para el recibo simbólico. Lo que Pey no manda queda null. Sin CLABE ni datos personales. */
+const MIGRACION_5 = `
+  ALTER TABLE cobros ADD COLUMN rastreo TEXT;
+  ALTER TABLE cobros ADD COLUMN banco_pagador TEXT;
+  ALTER TABLE cobros ADD COLUMN pey_transaccion_id TEXT;
+  ALTER TABLE cobros ADD COLUMN metodo_pago TEXT;
+  ALTER TABLE cobros ADD COLUMN pagado_pey_en TEXT;
 `;
 
 /** v2 → v3 (aditiva): alertas de pago duplicado o de monto distinto (v1.4). Las bases nuevas ya la traen en ESQUEMA. */
@@ -98,6 +107,11 @@ const ESQUEMA = `
     codi_id TEXT,                         -- folio CoDi (20 dígitos) del push
     celular_final TEXT,                   -- SOLO los últimos 4 dígitos del celular; el número completo nunca se guarda
     comision_centavos INTEGER,            -- comisión que Pey sumó al pagador en el link (amountBreakdown.fee)
+    rastreo TEXT,                         -- clave de rastreo (metadata.trackingKey) del pago CoDi; null si Pey no la manda
+    banco_pagador TEXT,                   -- bankCode del banco del pagador
+    pey_transaccion_id TEXT,              -- transactionId de Pey
+    metodo_pago TEXT,                     -- paymentMethod de Pey (CODI, CARD…)
+    pagado_pey_en TEXT,                   -- datePaid de Pey (ISO); pagado_en es cuando Mesa lo registró
     expira_en TEXT,                       -- plazo de Mesa (R7); null = sin plazo
     error_detalle TEXT,
     creado_en TEXT NOT NULL,
@@ -153,7 +167,8 @@ export function abrirDb(ruta: string): DatabaseSync {
       else {
         if (actual <= 1) db.exec(MIGRACION_2);
         if (actual <= 2) db.exec(MIGRACION_3);
-        db.exec(MIGRACION_4);
+        if (actual <= 3) db.exec(MIGRACION_4);
+        db.exec(MIGRACION_5);
       }
       db.exec(`PRAGMA user_version = ${VERSION}`);
       db.exec("COMMIT");
@@ -178,7 +193,8 @@ export function transaccion<T>(db: DatabaseSync, f: () => T): T {
   }
 }
 
-export type CobroFila = CobroPropio & { mesaId: string; peyId: string | null; errorDetalle: string | null };
+export type DatosPagoPey = { rastreo: string | null; bancoPagador: string | null; peyTransaccionId: string | null; metodoPago: string | null; pagadoPeyEn: string | null };
+export type CobroFila = CobroPropio & DatosPagoPey & { mesaId: string; peyId: string | null; errorDetalle: string | null };
 export type ComensalFila = ComensalApi & { snapshotCentavos: number | null };
 
 export type MesaCompleta = {
@@ -205,7 +221,7 @@ export function leerMesa(db: DatabaseSync, id: string): MesaCompleta | null {
   const cobros = todo<Omit<CobroFila, "requiereReembolso"> & { requiereReembolso: number }>(
     `SELECT id, mesa_id AS mesaId, comensal_id AS comensalId, monto_centavos AS montoCentavos, consumo_centavos AS consumoCentavos,
             propina_centavos AS propinaCentavos, estado, cubre_cobro_id AS cubreCobroId, requiere_reembolso AS requiereReembolso, reembolsado_en AS reembolsadoEn,
-            pey_id AS peyId, enlace, qr, medio, celular_final AS celularFinal, comision_centavos AS comisionCentavos, expira_en AS expiraEn, error_detalle AS errorDetalle, creado_en AS creadoEn, pagado_en AS pagadoEn
+            pey_id AS peyId, enlace, qr, medio, celular_final AS celularFinal, comision_centavos AS comisionCentavos, rastreo, banco_pagador AS bancoPagador, pey_transaccion_id AS peyTransaccionId, metodo_pago AS metodoPago, pagado_pey_en AS pagadoPeyEn, expira_en AS expiraEn, error_detalle AS errorDetalle, creado_en AS creadoEn, pagado_en AS pagadoEn
      FROM cobros WHERE mesa_id = ? ORDER BY rowid`,
   ).map((c) => ({ ...c, requiereReembolso: c.requiereReembolso === 1 }));
   const coberturas = todo<Omit<CoberturaRegla, "activa"> & { activa: number }>(

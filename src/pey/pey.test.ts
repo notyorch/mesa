@@ -299,8 +299,8 @@ test("cliente real: consulta de estatus de un QR (respaldo) y montos a centavos"
     const t = await cliente.consultarQr("ID/C 1");
     assert.equal(f.vistas[0]!.url, "/transaction/codi/qr/ID%2FC%201");
     assert.deepEqual(t, [
-      { id: "01A", estado: "PAID", montoCentavos: 20350, pagadoEn: 1_800_000_000 },
-      { id: "01B", estado: "PENDING", montoCentavos: 110, pagadoEn: null },
+      { id: "01A", estado: "PAID", montoCentavos: 20350, pagadoEn: 1_800_000_000, rastreo: null, banco: null, metodo: null },
+      { id: "01B", estado: "PENDING", montoCentavos: 110, pagadoEn: null, rastreo: null, banco: null, metodo: null },
     ]);
     assert.equal(mxnACentavos(0.07 * 3), 21);
   } finally {

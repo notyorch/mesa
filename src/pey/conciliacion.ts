@@ -51,13 +51,13 @@ export function crearConciliador(op: OpcionesConciliacion) {
       for (const c of turno) {
         ultima.set(c.peyId, reloj().getTime());
         r.consultados++;
-        let txs: { id: string; estado: string; montoCentavos: number | null; comisionCentavos?: number | null }[];
+        let txs: { id: string; estado: string; montoCentavos: number | null; comisionCentavos?: number | null; pagadoEn?: number | null; rastreo?: string | null; banco?: string | null; metodo?: string | null }[];
         try {
           // Un cobro usa un solo medio: el push se consulta con `GET /transaction/{id}`; el link con `GET /payment-link/{id}` (solo trae transacciones pagadas).
           txs = c.medio === "pn"
             ? [await op.cliente.consultarTransaccion(c.peyId)]
             : c.medio === "link"
-              ? (await op.cliente.consultarEnlace(c.peyId)).transacciones.map((t) => ({ id: t.id, estado: "PAID", montoCentavos: t.montoCentavos, comisionCentavos: t.comisionCentavos }))
+              ? (await op.cliente.consultarEnlace(c.peyId)).transacciones.map((t) => ({ id: t.id, estado: "PAID", montoCentavos: t.montoCentavos, comisionCentavos: t.comisionCentavos, pagadoEn: t.pagadoEn, rastreo: t.rastreo, banco: t.banco, metodo: t.metodo }))
               : await op.cliente.consultarQr(c.peyId);
         } catch (e) {
           if (e instanceof ErrorPey && e.status === 429) {
@@ -76,7 +76,7 @@ export function crearConciliador(op: OpcionesConciliacion) {
         // Pey los da del más reciente al más antiguo: se aplican del más antiguo; el primero cuenta y los demás son duplicados.
         for (const t of [...txs].reverse()) {
           if (t.estado !== "PAID" || t.montoCentavos === null || t.montoCentavos <= 0) continue;
-          const res = op.servicio.registrarPago(c.cobroId, claveDePago(t.id, `consulta:${c.cobroId}`), { montoCentavos: t.montoCentavos, comisionCentavos: t.comisionCentavos });
+          const res = op.servicio.registrarPago(c.cobroId, claveDePago(t.id, `consulta:${c.cobroId}`), { montoCentavos: t.montoCentavos, comisionCentavos: t.comisionCentavos, pago: { transaccionId: t.id, rastreo: t.rastreo, banco: t.banco, pagadoEnSeg: t.pagadoEn, metodo: t.metodo } });
           if (res.resultado === "repetido" || res.resultado === "no_encontrado") continue;
           r.pagos++;
           log(`Conciliación: pago ${t.id.slice(0, 40)} del cobro ${c.cobroId} → ${res.resultado}${res.mesaCerrada ? " (mesa cerrada)" : ""}.`);

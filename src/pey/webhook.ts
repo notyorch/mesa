@@ -6,7 +6,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { Servicio } from "../api/servicio.ts";
-import { mxnACentavos, leerTransaccionesEnlace } from "./cliente.ts";
+import { mxnACentavos, leerTransaccionesEnlace, texto } from "./cliente.ts";
 
 /** Llave de idempotencia de un pago: `tx:<transactionId>` (docs/pey.md §8c); sin transactionId, el `webhook-id`. */
 export const claveDePago = (transactionId: unknown, respaldo: string): string =>
@@ -52,7 +52,8 @@ type Evento = {
   amount?: unknown;
   transactionId?: unknown;
   codiQrId?: unknown;
-  metadata?: { externalMetadata?: { cobroId?: unknown } } | null;
+  metadata?: { externalMetadata?: { cobroId?: unknown }; trackingKey?: unknown; bankCode?: unknown } | null;
+  datePaid?: unknown;
   // payment_link.status_updated (D:pl-wh): sin `amount` ni `metadata` de primer nivel; todo viene en `transactions[]`.
   paymentLinkId?: unknown;
   status?: unknown;
@@ -110,7 +111,7 @@ export function rutaWebhookPey(op: OpcionesWebhook) {
           resultados.push("sin_monto");
           continue;
         }
-        const r = servicio.registrarPago(cobroId, claveDePago(t.id, `${id}:${t.id}`), { montoCentavos: t.montoCentavos, comisionCentavos: t.comisionCentavos });
+        const r = servicio.registrarPago(cobroId, claveDePago(t.id, `${id}:${t.id}`), { montoCentavos: t.montoCentavos, comisionCentavos: t.comisionCentavos, pago: { transaccionId: t.id, rastreo: t.rastreo, banco: t.banco, pagadoEnSeg: t.pagadoEn, metodo: t.metodo } });
         log(`Webhook de Pey ${id}: payment_link.status_updated cobro ${cobroId} → ${r.resultado}${r.mesaCerrada ? " (mesa cerrada)" : ""}.`);
         resultados.push(r.resultado);
         cerrada ||= r.mesaCerrada;
@@ -167,7 +168,11 @@ export function rutaWebhookPey(op: OpcionesWebhook) {
       }
 
       // Misma llave que la conciliación por consulta (src/pey/conciliacion.ts): el pago se aplica una sola vez venga por donde venga.
-      const r = servicio.registrarPago(cobroId, claveDePago(ev.transactionId, id!), { montoCentavos: mxnACentavos(ev.amount) });
+      const r = servicio.registrarPago(cobroId, claveDePago(ev.transactionId, id!), {
+        montoCentavos: mxnACentavos(ev.amount),
+        // Datos para el recibo: `metadata.trackingKey` y `bankCode` (docs/pey.md §6). No se guarda `clabe`.
+        pago: { transaccionId: texto(ev.transactionId), rastreo: texto(ev.metadata?.trackingKey), banco: texto(ev.metadata?.bankCode), pagadoEnSeg: typeof ev.datePaid === "number" ? ev.datePaid : null, metodo: tipo.startsWith("codi.") ? "CODI" : null },
+      });
       // Un pago que no cuadra no cierra la mesa: queda para revisión del mesero/Jorge. Se responde 2xx igual (Pey no documenta reintentos).
       log(`Webhook de Pey ${id}: ${tipo} cobro ${cobroId} → ${r.resultado}${r.mesaCerrada ? " (mesa cerrada)" : ""}.`);
       return res.code(200).send({ ok: true, resultado: r.resultado, mesaCerrada: r.mesaCerrada });

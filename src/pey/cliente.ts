@@ -65,13 +65,13 @@ export type EnlacePey = {
   restanteCentavos: number | null;
   metodos: string[];
   /** Solo transacciones con `transactionId`; `montoCentavos` es la base (sin propina ni comisión de Pey) si viene, si no el total. */
-  transacciones: { id: string; montoCentavos: number | null; comisionCentavos: number | null; pagadoEn: number | null; metodo: string | null; cobroId: string | null }[];
+  transacciones: { id: string; montoCentavos: number | null; comisionCentavos: number | null; pagadoEn: number | null; metodo: string | null; cobroId: string | null; rastreo?: string | null; banco?: string | null }[];
 };
 
 /** Transacciones de un link tal como las traen el webhook y `GET /payment-link/{id}` (mismo objeto, docs/pey.md §3.3). Defensivo. */
 export function leerTransaccionesEnlace(crudo: unknown): EnlacePey["transacciones"] {
   if (!Array.isArray(crudo)) return [];
-  return crudo.flatMap((t: { transactionId?: unknown; amount?: unknown; amountBreakdown?: { base?: unknown; fee?: unknown } | null; datePaid?: unknown; paymentMethod?: unknown; metadata?: { externalMetadata?: { cobroId?: unknown } } | null } | null) => {
+  return crudo.flatMap((t: { transactionId?: unknown; amount?: unknown; amountBreakdown?: { base?: unknown; fee?: unknown } | null; datePaid?: unknown; paymentMethod?: unknown; metadata?: { externalMetadata?: { cobroId?: unknown }; trackingKey?: unknown; bankCode?: unknown } | null } | null) => {
     if (typeof t?.transactionId !== "string" || !t.transactionId) return [];
     // Con `hasTip` false no hay propina; la comisión (`fee`) puede sumarse al `amount`, por eso se prefiere `amountBreakdown.base`.
     const monto = typeof t.amountBreakdown?.base === "number" ? t.amountBreakdown.base : typeof t.amount === "number" ? t.amount : null;
@@ -83,11 +83,17 @@ export function leerTransaccionesEnlace(crudo: unknown): EnlacePey["transaccione
       pagadoEn: typeof t.datePaid === "number" ? t.datePaid : null,
       metodo: typeof t.paymentMethod === "string" ? t.paymentMethod.slice(0, 20) : null,
       cobroId: typeof cobroId === "string" && cobroId ? cobroId : null,
+      // Solo si Pey los manda (el OpenAPI de payment-link no los documenta; los de CoDi sí, en /transaction).
+      rastreo: texto(t.metadata?.trackingKey),
+      banco: texto(t.metadata?.bankCode),
     }];
   });
 }
 
-export type TransaccionPey = { id: string; estado: "PENDING" | "PAID" | "otro"; montoCentavos: number | null; pagadoEn: number | null };
+/** Texto o número corto de un campo de Pey; null si falta. */
+export const texto = (v: unknown): string | null => (typeof v === "string" && v ? v.slice(0, 40) : typeof v === "number" && Number.isFinite(v) ? String(v) : null);
+
+export type TransaccionPey = { id: string; estado: "PENDING" | "PAID" | "otro"; montoCentavos: number | null; pagadoEn: number | null; rastreo?: string | null; banco?: string | null; metodo?: string | null };
 
 /** Quita cualquier número de 10 dígitos de un texto de un tercero: el celular del comensal no debe llegar a errores ni logs. */
 export const sinCelulares = (t: string): string => t.replace(/\d{10,}/g, "[número]");
@@ -177,7 +183,7 @@ export function crearClientePey(op: OpcionesClientePey) {
 
     /** `GET /transaction/{id}`: respaldo del webhook `codi.pn.payment_received` (docs/pey.md §4). */
     async consultarTransaccion(peyId: string): Promise<TransaccionPey> {
-      const r = (await llamar("GET", `/transaction/${encodeURIComponent(peyId)}`)) as { id?: unknown; status?: unknown; amount?: unknown; amountBreakdown?: { base?: unknown } | null; datePaid?: unknown };
+      const r = (await llamar("GET", `/transaction/${encodeURIComponent(peyId)}`)) as { id?: unknown; status?: unknown; amount?: unknown; amountBreakdown?: { base?: unknown } | null; datePaid?: unknown; paymentMethod?: unknown; metadata?: { trackingKey?: unknown; bankCode?: unknown } | null };
       // Con comisión, `amount` es el total; `amountBreakdown.base` es lo que cobró Mesa.
       const monto = typeof r.amountBreakdown?.base === "number" ? r.amountBreakdown.base : typeof r.amount === "number" ? r.amount : null;
       return {
@@ -185,6 +191,9 @@ export function crearClientePey(op: OpcionesClientePey) {
         estado: r.status === "PAID" ? "PAID" : r.status === "PENDING" ? "PENDING" : "otro",
         montoCentavos: monto !== null && Number.isFinite(monto) ? mxnACentavos(monto) : null,
         pagadoEn: typeof r.datePaid === "number" ? r.datePaid : null,
+        rastreo: texto(r.metadata?.trackingKey),
+        banco: texto(r.metadata?.bankCode),
+        metodo: texto(r.paymentMethod),
       };
     },
 
@@ -240,13 +249,16 @@ export function crearClientePey(op: OpcionesClientePey) {
     async consultarQr(peyId: string): Promise<TransaccionPey[]> {
       const r = (await llamar("GET", `/transaction/codi/qr/${encodeURIComponent(peyId)}`)) as { items?: unknown };
       const items = Array.isArray(r.items) ? r.items : [];
-      return items.flatMap((t: { id?: unknown; status?: unknown; amount?: unknown; datePaid?: unknown }) =>
+      return items.flatMap((t: { id?: unknown; status?: unknown; amount?: unknown; datePaid?: unknown; paymentMethod?: unknown; metadata?: { trackingKey?: unknown; bankCode?: unknown } | null }) =>
         typeof t?.id === "string"
           ? [{
               id: t.id,
               estado: t.status === "PAID" ? "PAID" as const : t.status === "PENDING" ? "PENDING" as const : "otro" as const,
               montoCentavos: typeof t.amount === "number" ? mxnACentavos(t.amount) : null,
               pagadoEn: typeof t.datePaid === "number" ? t.datePaid : null,
+              rastreo: texto(t.metadata?.trackingKey),
+              banco: texto(t.metadata?.bankCode),
+              metodo: texto(t.paymentMethod),
             }]
           : [],
       );

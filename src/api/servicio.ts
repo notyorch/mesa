@@ -22,6 +22,9 @@ export type OpcionesServicio = {
   plazoCobroMs?: number;
 };
 
+/** Datos del pago que Pey reporta (todos opcionales). Se guardan solo si vienen; nunca la CLABE. */
+export type DatosPago = { transaccionId?: string | null; rastreo?: string | null; banco?: string | null; pagadoEnSeg?: number | null; metodo?: string | null };
+
 export type ResultadoWebhook = {
   resultado: "aplicado" | "repetido" | "duplicado" | "no_encontrado" | "monto_distinto" | "sin_cambio";
   mesaCerrada: boolean;
@@ -209,11 +212,11 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
   // ---------- vistas ----------
 
   const publico = (c: CobroFila): Cobro => {
-    const { mesaId: _m, peyId: _p, errorDetalle: _e, enlace: _en, qr: _q, medio: _me, celularFinal: _c, ...resto } = c;
+    const { mesaId: _m, peyId: _p, errorDetalle: _e, enlace: _en, qr: _q, medio: _me, celularFinal: _c, rastreo: _r, bancoPagador: _b, peyTransaccionId: _t, metodoPago: _mp, pagadoPeyEn: _pp, ...resto } = c;
     return resto;
   };
   const propio = (c: CobroFila): CobroPropio => {
-    const { mesaId: _m, peyId: _p, errorDetalle: _e, ...resto } = c;
+    const { mesaId: _m, peyId: _p, errorDetalle: _e, rastreo: _r, bancoPagador: _b, peyTransaccionId: _t, metodoPago: _mp, pagadoPeyEn: _pp, ...resto } = c;
     return resto;
   };
   const coberturaApi = (c: CoberturaRegla | null): Cobertura | null =>
@@ -253,6 +256,74 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
       cobro: v ? propio(suyos.find((x) => x.id === v.id)!) : null,
       cobros: suyos.map(propio),
       mesa: { id: d.mesa.id, estado: d.mesa.estado, cerrada: d.mesa.estado === "cerrada" },
+    };
+  }
+
+  // ---------- recibos simbólicos (no fiscales) ----------
+
+  const MEDIOS_RECIBO = { pn: "codi_push", qr: "codi_qr", link: "enlace" } as const;
+
+  /** Cómo se pagó un cobro de Pey. `medio` null en cobros anteriores a la v4: enlace si guardó `enlace`, si no QR. */
+  function pagoPeyDe(c: CobroFila) {
+    const medio = c.medio ?? (c.enlace ? "link" : "qr");
+    return {
+      tipo: "pey" as const,
+      medio: MEDIOS_RECIBO[medio],
+      metodoPago: c.metodoPago,
+      pagadoEn: c.pagadoPeyEn ?? c.pagadoEn,
+      claveRastreo: c.rastreo,
+      bancoPagador: c.bancoPagador,
+      transaccionPey: c.peyTransaccionId,
+      montoCentavos: c.montoCentavos,
+    };
+  }
+
+  /** Recibo de un comensal, o null si su parte no está pagada ni cubierta. */
+  function reciboComensalDe(d: MesaCompleta, cuenta: Cuenta, cierre: ReturnType<typeof cierreDe>, comensalId: string) {
+    const quien = comensalDe(d, comensalId);
+    const fila = cuenta.comensales.find((x) => x.comensalId === comensalId)!;
+    const parte = cierre.partes[comensalId];
+    if (parte !== "pagado" && parte !== "cubierto") return null;
+    const v = cobroVigente(d.cobros, comensalId);
+    const propioPagado = v !== null && v.estado === "pagado" && !v.requiereReembolso;
+    let pago: ReturnType<typeof pagoPeyDe> | { tipo: "cubierto_por_comensal"; cubiertoPor: { comensalId: string; nombre: string }; pago: ReturnType<typeof pagoPeyDe> } | { tipo: "tradicional"; metodo: "efectivo" | "tarjeta" } | { tipo: "sin_cobro" };
+    if (!v || fila.totalCentavos === 0) pago = { tipo: "sin_cobro" };
+    else if (propioPagado) pago = pagoPeyDe(d.cobros.find((c) => c.id === v.id)!);
+    else {
+      const cob = d.coberturas.find((x) => x.cobroOrigenId === v.id && x.activa)!;
+      if (cob.tipo === "tradicional") pago = { tipo: "tradicional", metodo: cob.metodo! };
+      else {
+        const otro = d.cobros.find((c) => c.id === cob.cobroId)!;
+        pago = { tipo: "cubierto_por_comensal", cubiertoPor: { comensalId: otro.comensalId, nombre: comensalDe(d, otro.comensalId).nombre }, pago: pagoPeyDe(otro) };
+      }
+    }
+    // Lo que este comensal pagó por otros (cobros de cobertura suyos, pagados y vigentes).
+    const cubrio = d.coberturas
+      .filter((x) => x.tipo === "comensal" && x.activa)
+      .flatMap((x) => {
+        const cobroCob = d.cobros.find((c) => c.id === x.cobroId);
+        const origen = d.cobros.find((c) => c.id === x.cobroOrigenId);
+        if (!cobroCob || !origen || cobroCob.comensalId !== comensalId || cobroCob.estado !== "pagado" || cobroCob.requiereReembolso) return [];
+        return [{ comensalId: origen.comensalId, nombre: comensalDe(d, origen.comensalId).nombre, montoCentavos: cobroCob.montoCentavos, pago: pagoPeyDe(cobroCob) }];
+      });
+    // Reembolsos: pagos de más (alertas) y pagos tardíos que ya no hacían falta, de los cobros de este comensal.
+    const suyos = new Set(d.cobros.filter((c) => c.comensalId === comensalId).map((c) => c.id));
+    const alertas = [
+      ...d.alertas.filter((a) => a.comensalId === comensalId).map((a) => ({ tipo: a.tipo as string, montoCentavos: a.montoCentavos, resuelta: a.resueltaEn !== null })),
+      ...d.cobros.filter((c) => suyos.has(c.id) && c.requiereReembolso).map((c) => ({ tipo: "pago_tardio", montoCentavos: c.montoCentavos, resuelta: c.reembolsadoEn !== null })),
+    ];
+    return {
+      folio: v?.id ?? null,
+      mesa: { id: d.mesa.id, nombre: d.mesa.nombre, creadaEn: d.mesa.creadaEn, cerradaEn: d.mesa.cerradaEn },
+      comensal: { id: quien.id, nombre: quien.nombre },
+      partes: fila.partes.map((p) => ({ nombre: p.nombre, montoCentavos: p.montoCentavos, origen: p.origen, entre: p.entre, compartido: p.entre > 1 })),
+      consumoCentavos: fila.consumoCentavos,
+      propinaCentavos: fila.propinaCentavos,
+      totalCentavos: fila.totalCentavos,
+      pago,
+      cubrio,
+      alertas,
+      generadoEn: ahora(),
     };
   }
 
@@ -296,6 +367,48 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
     cobrosAConciliar,
 
     existeMesa: (id: string) => leerMesa(db, id) !== null,
+
+    /** Recibo simbólico de un comensal (sin token). 409 `recibo_no_disponible` si su parte no está pagada ni cubierta. */
+    reciboComensal(mesaId: string, comensalId: string) {
+      expirarVencidos();
+      const d = cargar(mesaId);
+      comensalDe(d, comensalId);
+      const cuenta = cuentaDe(d);
+      const r = reciboComensalDe(d, cuenta, cierreDe(d, cuenta), comensalId);
+      if (!r) throw new ErrorApi(409, "recibo_no_disponible", "Tu recibo estará listo cuando tu parte esté pagada o cubierta.");
+      return r;
+    },
+
+    /** Recibo simbólico de la mesa (mesero). Solo con la mesa cerrada: resume a todos y el total cobrado por medio. */
+    reciboMesa(mesaId: string) {
+      const d = cargar(mesaId);
+      if (d.mesa.estado !== "cerrada") throw new ErrorApi(409, "recibo_no_disponible", "El recibo de la mesa estará listo cuando la mesa esté cerrada.");
+      const cuenta = cuentaDe(d);
+      const cierre = cierreDe(d, cuenta);
+      const comensales = d.comensales.flatMap((c) => reciboComensalDe(d, cuenta, cierre, c.id) ?? []);
+      // Por medio: cada parte cuenta con el medio que la pagó (el del cobro de quien la cubrió, o efectivo/tarjeta).
+      const porMedio = new Map<string, { montoCentavos: number; comensales: number }>();
+      for (const r of comensales) {
+        if (r.totalCentavos === 0) continue;
+        const p = r.pago;
+        const medio = p.tipo === "pey" ? p.medio : p.tipo === "cubierto_por_comensal" ? p.pago.medio : p.tipo === "tradicional" ? p.metodo : "sin_cobro";
+        const x = porMedio.get(medio) ?? { montoCentavos: 0, comensales: 0 };
+        x.montoCentavos += r.totalCentavos;
+        x.comensales += 1;
+        porMedio.set(medio, x);
+      }
+      return {
+        mesa: { id: d.mesa.id, nombre: d.mesa.nombre, creadaEn: d.mesa.creadaEn, cerradaEn: d.mesa.cerradaEn },
+        comensales,
+        consumoCentavos: cuenta.consumoCentavos,
+        propinaCentavos: cuenta.propinaCentavos,
+        totalCentavos: cuenta.totalCentavos,
+        cobradoCentavos: cierre.cubiertoCentavos,
+        porMedio: [...porMedio].map(([medio, x]) => ({ medio, ...x })),
+        alertas: comensales.flatMap((c) => c.alertas.map((a) => ({ ...a, comensal: c.comensal.nombre }))),
+        generadoEn: ahora(),
+      };
+    },
 
     /** Mesas más recientes primero, con su avance de cobro. */
     listarMesas(limite: number) {
@@ -648,7 +761,7 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
     // ---------- hooks del webhook (src/pey/) ----------
 
     /** Idempotente por `eventoId`. Aplica el pago y evalúa el cierre R6 en la misma transacción. */
-    registrarPago(cobroId: string, eventoId: string, extra: { montoCentavos?: number; comisionCentavos?: number | null } = {}): ResultadoWebhook {
+    registrarPago(cobroId: string, eventoId: string, extra: { montoCentavos?: number; comisionCentavos?: number | null; pago?: DatosPago } = {}): ResultadoWebhook {
       return ejecutar((s) => {
         const registrar = (resultado: string) =>
           db.prepare("INSERT INTO eventos_webhook (evento_id, cobro_id, tipo, resultado, recibido_en) VALUES (?, ?, 'pago', ?, ?)").run(eventoId, cobroId, resultado, ahora());
@@ -691,7 +804,11 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
             comensalDe(d, fila.comensal_id).listo;
           reembolso = sirve ? 0 : 1;
         }
-        db.prepare("UPDATE cobros SET estado = 'pagado', pagado_en = ?, requiere_reembolso = ? WHERE id = ?").run(ahora(), reembolso, cobroId);
+        const dp = extra.pago;
+        const pagadoPey = typeof dp?.pagadoEnSeg === "number" && Number.isFinite(dp.pagadoEnSeg) && dp.pagadoEnSeg > 0 ? new Date(dp.pagadoEnSeg * 1000).toISOString() : null;
+        const t = (v: string | null | undefined, max: number) => (typeof v === "string" && v ? v.slice(0, max) : null);
+        db.prepare("UPDATE cobros SET estado = 'pagado', pagado_en = ?, requiere_reembolso = ?, rastreo = ?, banco_pagador = ?, pey_transaccion_id = ?, metodo_pago = ?, pagado_pey_en = ? WHERE id = ?")
+          .run(ahora(), reembolso, t(dp?.rastreo, 40), t(dp?.banco, 10), t(dp?.transaccionId, 80), t(dp?.metodo, 20), pagadoPey, cobroId);
         emitir(s, fila.mesa_id, "cobro_pagado", { cobroId, comensalId: fila.comensal_id, requiereReembolso: reembolso === 1 });
         const cerrada = revisarMesa(fila.mesa_id, s);
         registrar("aplicado");
