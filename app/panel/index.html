@@ -1,13 +1,14 @@
 <!doctype html>
-<html lang="es-MX" data-theme="noche">
+<html lang="es-MX" data-theme="noche" data-marca-nombre="{{marca:nombre}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#130b24">
   <meta name="referrer" content="no-referrer">
-  <title>Mesa · Panel del mesero</title>
+  <title>{{marca:nombre}} · Panel del mesero</title>
   <link rel="stylesheet" href="/diseno/tokens.css">
   <link rel="stylesheet" href="/diseno/bundle.css">
+  <link rel="stylesheet" href="/marca.css">
   <link rel="stylesheet" href="/app/panel/panel.css">
   <link rel="stylesheet" href="/app/recibo/recibo.css">
   <script defer src="/diseno/bundle.js"></script>
@@ -15,10 +16,12 @@
   <script defer type="module" src="/app/panel/panel.js"></script>
 </head>
 <body>
+  <!--marca:cabecera-->
   <main id="panel" class="panel" tabindex="-1">
     <p class="mesero-fila">Poniendo la mesa…</p>
   </main>
   <div role="status" class="m-oculto" id="anuncios"></div>
   <div class="m-avisos" id="avisos"></div>
+  <!--marca:pie-->
 </body>
 </html>

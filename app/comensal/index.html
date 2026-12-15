@@ -1,23 +1,26 @@
 <!doctype html>
-<html lang="es-MX" data-theme="dia">
+<html lang="es-MX" data-theme="dia" data-marca-nombre="{{marca:nombre}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f6f1ff">
-  <title>Mesa</title>
+  <title>{{marca:nombre}}</title>
   <link rel="stylesheet" href="/diseno/tokens.css">
   <link rel="stylesheet" href="/diseno/bundle.css">
+  <link rel="stylesheet" href="/marca.css">
   <link rel="stylesheet" href="/app/comensal/comensal.css">
   <link rel="stylesheet" href="/app/recibo/recibo.css">
   <script defer src="/diseno/bundle.js"></script>
   <script type="module" src="/app/comensal/comensal.js"></script>
 </head>
 <body>
+  <!--marca:cabecera-->
   <div id="barra-red"></div>
   <main class="pantalla" id="pantalla" aria-busy="true"></main>
   <div class="m-barra-accion" id="accion" hidden></div>
   <div class="m-avisos" id="avisos"></div>
   <p class="solo-lector" id="anuncio" role="status"></p>
+  <!--marca:pie-->
   <noscript><p class="movil-cuerpo">Mesa necesita JavaScript para mostrar tu cuenta.</p></noscript>
 </body>
 </html>

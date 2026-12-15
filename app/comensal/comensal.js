@@ -538,7 +538,7 @@ function pintar() {
     const d = st.datos, v = st.vista;
     partes = { unirse: () => pUnirse(d), eligiendo: () => pEligiendo(d), revisar: () => pRevisar(d), pagar: () => pPagar(d, v), pagado: () => pPagado(d, v),
       vencido: () => pVencido(d, v), cubierto: () => pCubierto(d, v), sin_cobro: () => pSinCobro(d), cerrada: () => pCerrada(d) }[nombre]();
-    document.title = `Mesa · ${d.mesa.nombre}`;
+    document.title = `${document.documentElement.dataset.marcaNombre || "Mesa"} · ${d.mesa.nombre}`;
   }
   raiz.replaceChildren(...partes.cuerpo.flat().filter(Boolean));
   accion.replaceChildren(...(partes.accion ?? []).filter(Boolean));

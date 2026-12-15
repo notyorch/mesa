@@ -5,6 +5,7 @@ import { crearApp } from "./app.ts";
 import { configurarPey } from "./pey/config.ts";
 import { iniciarRelojExpiracion } from "./pey/reloj.ts";
 import { iniciarConciliacion } from "./pey/conciliacion.ts";
+import { cargarMarca } from "./marca/marca.ts";
 
 const puerto = Number(process.env.PORT ?? 3000);
 const host = process.env.HOST ?? "127.0.0.1";
@@ -26,8 +27,13 @@ const pey = configurarPey(process.env, {
 for (const a of pey.advertencias) console.warn(a);
 console.log(`Pey: modo ${pey.modo}, medio ${pey.medio}.`);
 
+// Marca (white label): nunca tumba el arranque; lo que falle se avisa aquí.
+const marca = cargarMarca(process.env);
+for (const a of marca.advertencias) console.warn(`Marca: ${a}`);
+console.log(`Marca: ${marca.nombre} (${marca.origen}).`);
+
 const limitePorMinuto = Number(process.env.LIMITE_PETICIONES_POR_MINUTO) || undefined;
-const app = crearApp(db, { panelToken, limitePorMinuto, puerto: pey.puerto, extensiones: pey.extensiones });
+const app = crearApp(db, { marca, panelToken, limitePorMinuto, puerto: pey.puerto, extensiones: pey.extensiones });
 // R7: al arrancar y cada 30 s vence lo que lleva más de 10 minutos pendiente.
 iniciarRelojExpiracion(app.servicio);
 // Respaldo del webhook: consulta a Pey los cobros pendientes cada PEY_CONSULTA_CADA_SEG (15 por omisión; 0 la apaga).
