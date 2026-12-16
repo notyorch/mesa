@@ -1,6 +1,6 @@
 // Panel del restaurante (#36). Contrato: docs/api.md (v1.10) y docs/restaurante.md. Diseño: diseno/README.md.
 // Todo lo que viene del servidor entra al DOM con textContent o atributos, nunca con HTML armado a mano.
-// El token vive solo en sessionStorage y en la cabecera X-Restaurante-Token. La API key de Pey no pasa por esta interfaz.
+// El token vive en sessionStorage (se borra al cerrar la pestaña) o, si la persona marca "Mantener la sesión", en localStorage de este dispositivo; viaja en la cabecera X-Restaurante-Token. La API key de Pey no pasa por esta interfaz.
 import {
   ES_CODI, MONEDAS, NOMBRES_MEDIO, NOMBRES_MONEDA, anchosDesglose, barrasPorDia, cifra, diaCorto, duracion, huellaCorta, pesos, porcentaje, rangoPreset, textoPrecio, textoTendencia, validarPrecio,
 } from "./vista.js";
@@ -15,13 +15,16 @@ const SVG = "http://www.w3.org/2000/svg";
 
 const logo = (color) => h("img", { class: `marca-img marca-img--${color}`, src: `/diseno/logo/horizontal-${color}.svg`, alt: "Mesa", width: "116", height: "28" });
 
-function guardado(valor) {
+const CLAVE_TOKEN = "mesa.restaurante.token";
+/** Sin argumentos lee; con `null` borra de los dos almacenes; con un valor lo guarda (en localStorage si `persistente`). */
+function guardado(valor, persistente = false) {
   try {
-    if (valor === undefined) return sessionStorage.getItem("mesa.restaurante.token") ?? "";
-    if (valor === null) sessionStorage.removeItem("mesa.restaurante.token");
-    else sessionStorage.setItem("mesa.restaurante.token", valor);
+    if (valor === undefined) return sessionStorage.getItem(CLAVE_TOKEN) ?? localStorage.getItem(CLAVE_TOKEN) ?? "";
+    sessionStorage.removeItem(CLAVE_TOKEN);
+    localStorage.removeItem(CLAVE_TOKEN);
+    if (valor !== null) (persistente ? localStorage : sessionStorage).setItem(CLAVE_TOKEN, valor);
   } catch {
-    // Sin sessionStorage: funciona, pero pide el token al recargar.
+    // Sin almacenamiento del navegador: funciona, pero pide el token al recargar.
   }
   return "";
 }
@@ -115,8 +118,10 @@ function pantallaAcceso(mensaje) {
   const f = campo({ id: "token", etiqueta: "Token del restaurante", type: "password", autocomplete: "off", spellcheck: "false", required: true });
   const error = h("p", { class: "m-ayuda m-ayuda--error", role: "alert", hidden: !mensaje }, mensaje ?? "");
   const entrar = boton("Entrar", { variante: "primario", type: "submit" });
+  const mantener = h("input", { type: "checkbox", id: "mantener-sesion", checked: true });
   const form = h("form", { class: "formulario", novalidate: true }, f.el,
-    h("p", { class: "m-ayuda" }, "Se guarda solo en esta pestaña y se borra al cerrarla. Es distinto del token del mesero."), error, entrar);
+    h("label", { class: "m-chip", for: "mantener-sesion" }, mantener, " Mantener la sesión en este dispositivo"),
+    h("p", { class: "m-ayuda" }, "Con la casilla marcada no tendrás que escribir el token otra vez; desmárcala en un equipo compartido. Salir siempre la borra. Es distinto del token del mesero."), error, entrar);
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const valor = f.input.value.trim();
@@ -134,7 +139,7 @@ function pantallaAcceso(mensaje) {
       error.hidden = false;
       return;
     }
-    guardado(token);
+    guardado(token, mantener.checked);
     principal();
   });
   raiz.replaceChildren(h("section", { class: "tarjeta" }, h("h1", { class: "mesero-titulo" }, "Panel del restaurante"), form));

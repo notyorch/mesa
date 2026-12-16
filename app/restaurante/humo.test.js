@@ -96,3 +96,13 @@ test("Personalización: barra de pestañas fija, Opciones avanzadas cerrado por 
   const ctl = pers.slice(pers.indexOf("const controles = h("));
   assert.doesNotMatch(ctl, /seccion\("t-pers-(colores|tipografia)"/);
 });
+
+test("la pantalla de acceso ofrece mantener la sesión: localStorage solo si se marca la casilla y Salir lo borra", async () => {
+  const js = await texto("/app/restaurante/restaurante.js");
+  assert.match(js, /id: "mantener-sesion"/);
+  assert.match(js, /guardado\(token, mantener\.checked\)/);
+  assert.match(js, /\(persistente \? localStorage : sessionStorage\)\.setItem\(CLAVE_TOKEN, valor\)/);
+  // Salir (cerrarSesion) borra el token de los dos almacenes.
+  assert.match(js, /function cerrarSesion\(mensaje\) \{\s*token = "";\s*guardado\(null\);/);
+  assert.match(js, /sessionStorage\.removeItem\(CLAVE_TOKEN\);\s*localStorage\.removeItem\(CLAVE_TOKEN\);/);
+});
