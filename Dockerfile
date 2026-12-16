@@ -3,7 +3,6 @@ FROM caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9
 
 FROM node:24-slim
 # Metadatos OCI. VERSION y REVISION los pasa el workflow de release (docker build --build-arg VERSION=0.2.0 --build-arg REVISION=<sha>).
-# Sin LICENSE en el repo todavía, así que no se declara org.opencontainers.image.licenses.
 ARG VERSION=dev
 ARG REVISION=desconocida
 LABEL org.opencontainers.image.title="Mesa" \
@@ -11,6 +10,7 @@ LABEL org.opencontainers.image.title="Mesa" \
       org.opencontainers.image.source="https://github.com/notyorch/mesa" \
       org.opencontainers.image.url="https://github.com/notyorch/mesa" \
       org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.licenses="AGPL-3.0-only" \
       org.opencontainers.image.revision="${REVISION}"
 WORKDIR /app
 COPY package.json package-lock.json ./

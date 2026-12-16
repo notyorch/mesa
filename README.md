@@ -134,3 +134,7 @@ Trabajen solo dentro de `app/comensal/` o `app/panel/`. Pidan los montos al back
 ## Docker
 
 Desde la 0.2.0 la imagen `ghcr.io/notyorch/mesa:<versión>` (amd64 y arm64) es todo en uno: Mesa y Caddy con TLS automático (ver "Instalar en un minuto"). Cada release también publica el paquete `mesa-instalador-<versión>.tar.gz` con un instalador interactivo y respaldos (mismo contenedor, con `docker compose`). El código del arranque está en `docker/` (`secretos.ts` y `arranque.ts`; pruebas en `src/imagen-todo-en-uno.test.ts`). Guía: [`instalador/README.md`](instalador/README.md). `Dockerfile` y `docker-compose.yml` (en la raíz) sirven para construir y probar la imagen desde el código; ese compose apaga el Caddy interno (`MESA_PROXY_INTERNO=0`) porque espera un proxy TLS delante. La verificación TLS opcional vive en `scripts/verificar-tls.ts` (pruebas en `src/verificar-tls.test.ts`).
+
+## Licencia
+
+Mesa es software libre bajo **AGPL-3.0-only** (texto en [`LICENSE`](LICENSE)). © 2026 el equipo de Mesa (Jorge Vargas, Isabella Cuevas, David Martín e Isabella Morales). Quien ofrezca Mesa, modificado, como servicio en red debe publicar su código fuente a los usuarios de ese servicio (AGPL §13). Los titulares también ofrecen licencias comerciales: escríbeles por el repositorio. Para contribuir, ver [`CONTRIBUTING.md`](CONTRIBUTING.md).

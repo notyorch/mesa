@@ -12,7 +12,7 @@ Imagen todo en uno y sin dominio preconfigurado. Refs #5
 - **Variables nuevas:** `MESA_DOMINIO`, `MESA_CORREO`, `MESA_TLS_INTERNO` (certificado interno, pruebas) y `MESA_PROXY_INTERNO=0` (apaga Caddy; lo usa el `docker-compose.yml` de la raíz).
 - **Paquete instalable simplificado:** el compose de `instalador/` tiene un solo servicio con la nueva imagen; desaparecen `Caddyfile` y los perfiles `verificar-tls` y `vigilar-tls` (ahora `docker compose exec mesa mesa-verificar-tls`). El `.env` de instalaciones de 0.1.0 usa variables distintas (`MESA_SITIO`, `MESA_CADDY_*`): vuelve a ejecutar `./instalar.sh` para regenerarlo (conserva tokens y llave).
 - **Sin URL preconfigurada:** los ejemplos de instalador, README, documentación y scripts usan `mesa.turestaurante.com`; ningún archivo distribuido trae un dominio propio del equipo.
-- **Licencia:** AGPL-3.0-only (`LICENSE`), con `CONTRIBUTING.md` y acuerdo de contribuidor (plantilla por revisar con un abogado).
+- **Licencia: AGPL-3.0-only** (modelo open core). `LICENSE` con el texto oficial, `"license"` en `package.json`, etiqueta OCI `licenses` en la imagen, sección "Licencia" en el README y `CONTRIBUTING.md` con el acuerdo de contribuidor (plantilla por revisar con un abogado). Revisión de compatibilidad de terceros en `docs/terceros.md`.
 - Sin cambios en el API (`docs/api.md`).
 
 ## 0.1.0 (15 de diciembre de 2026)
