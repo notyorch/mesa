@@ -7,17 +7,21 @@ import { transaccion } from "../db.ts";
 import { ErrorCsv, MAX_CSV_BYTES, parsearCsv } from "./csv.ts";
 import { MONEDAS, errorDePrecio, esMoneda, type Moneda } from "./monedas.ts";
 
-export type Platillo = { id: string; nombre: string; precioCentavos: number; moneda: Moneda; categoria: string; activo: boolean; idExterno: string | null; creadoEn: string };
+export type Platillo = { id: string; nombre: string; precioCentavos: number; moneda: Moneda; categoria: string; activo: boolean; idExterno: string | null; creadoEn: string;
+  /** Cuántos artículos de mesas lo usan. Con usos > 0, "borrar" lo archiva. */ usos: number;
+  /** Cuándo se archivó (ISO 8601); null = vigente. Un archivado no se ofrece en ningún menú pero conserva historial, ranking y gráficas. */ archivadoEn: string | null };
 
 export const MAX_FILAS_MENU = 1000;
 export const MAX_PRECIO_CENTAVOS = 10_000_000;
 
-const COLUMNAS = "id, nombre, precio_centavos AS precioCentavos, moneda, categoria, activo, id_externo AS idExterno, creado_en AS creadoEn";
+const COLUMNAS = "id, nombre, precio_centavos AS precioCentavos, moneda, categoria, activo, id_externo AS idExterno, creado_en AS creadoEn, archivado_en AS archivadoEn, (SELECT COUNT(*) FROM articulos WHERE menu_id = menu.id) AS usos";
 const aPlatillo = (f: Omit<Platillo, "activo"> & { activo: number }): Platillo => ({ ...f, activo: f.activo === 1 });
 const nuevoId = () => randomBytes(6).toString("base64url");
 
-export function listarMenu(db: DatabaseSync, soloActivos: boolean): Platillo[] {
-  const filas = db.prepare(`SELECT ${COLUMNAS} FROM menu ${soloActivos ? "WHERE activo = 1" : ""} ORDER BY categoria COLLATE NOCASE, nombre COLLATE NOCASE, id`).all();
+const FILTROS = { activos: "WHERE activo = 1 AND archivado_en IS NULL", vigentes: "WHERE archivado_en IS NULL", archivados: "WHERE archivado_en IS NOT NULL" };
+/** `activos` es lo que se ofrece para cobrar; `vigentes` también trae los inactivos (la hoja del menú); `archivados` es la sección de archivados. */
+export function listarMenu(db: DatabaseSync, filtro: keyof typeof FILTROS): Platillo[] {
+  const filas = db.prepare(`SELECT ${COLUMNAS} FROM menu ${FILTROS[filtro]} ORDER BY categoria COLLATE NOCASE, nombre COLLATE NOCASE, id`).all();
   return (filas as Parameters<typeof aPlatillo>[0][]).map(aPlatillo);
 }
 
@@ -29,7 +33,9 @@ function leer(db: DatabaseSync, id: string): Platillo {
 
 /** Un nombre ya usado (sin distinguir mayúsculas) por otro platillo: 409, para que la hoja de cálculo avise en la fila. */
 function exigirNombreLibre(db: DatabaseSync, nombre: string, salvoId: string | null): void {
-  if (db.prepare("SELECT 1 FROM menu WHERE lower(nombre) = ? AND id IS NOT ?").get(nombre.toLowerCase(), salvoId)) throw new ErrorApi(409, "platillo_duplicado", "Ya hay un platillo con ese nombre.");
+  const otro = db.prepare("SELECT archivado_en AS archivadoEn FROM menu WHERE lower(nombre) = ? AND id IS NOT ?").get(nombre.toLowerCase(), salvoId) as { archivadoEn: string | null } | undefined;
+  if (otro?.archivadoEn) throw new ErrorApi(409, "platillo_archivado", "Hay un platillo archivado con ese nombre. Restáuralo desde Archivados.");
+  if (otro) throw new ErrorApi(409, "platillo_duplicado", "Ya hay un platillo con ese nombre.");
 }
 function exigirPrecioValido(moneda: Moneda, precioCentavos: number): void {
   if (precioCentavos <= 0) throw peticionInvalida('"precioCentavos" debe ser mayor que 0.');
@@ -49,27 +55,39 @@ export function crearPlatillo(db: DatabaseSync, p: { nombre: string; precioCenta
 /** Cambia un platillo. Los artículos ya capturados conservan el nombre y el precio con que se agregaron. */
 export function editarPlatillo(db: DatabaseSync, id: string, c: Partial<Pick<Platillo, "nombre" | "precioCentavos" | "moneda" | "categoria" | "activo">>): Platillo {
   const n = { ...leer(db, id), ...c };
+  if (n.archivadoEn) throw new ErrorApi(409, "platillo_archivado", "Este platillo está archivado. Restáuralo para editarlo.");
   exigirPrecioValido(n.moneda, n.precioCentavos);
   exigirNombreLibre(db, n.nombre, id);
   db.prepare("UPDATE menu SET nombre = ?, precio_centavos = ?, moneda = ?, categoria = ?, activo = ? WHERE id = ?").run(n.nombre, n.precioCentavos, n.moneda, n.categoria, n.activo ? 1 : 0, id);
   return leer(db, id);
 }
 
-/** Borra el platillo; si ya hay artículos que lo referencian solo se desactiva, para no perder las analíticas. */
-export function borrarPlatillo(db: DatabaseSync, id: string): { ok: true; archivado: boolean } {
+/**
+ * Si el platillo nunca se usó en una mesa, se borra de verdad. Si ya hay artículos que lo referencian, se archiva (`archivado_en`, y queda inactivo):
+ * deja de ofrecerse, pero el historial, el ranking y las gráficas lo conservan. Se puede restaurar.
+ */
+export function borrarPlatillo(db: DatabaseSync, id: string, ahora: string): { ok: true; archivado: boolean } {
   leer(db, id);
   if (db.prepare("SELECT 1 FROM articulos WHERE menu_id = ? LIMIT 1").get(id)) {
-    db.prepare("UPDATE menu SET activo = 0 WHERE id = ?").run(id);
+    db.prepare("UPDATE menu SET activo = 0, archivado_en = COALESCE(archivado_en, ?) WHERE id = ?").run(ahora, id);
     return { ok: true, archivado: true };
   }
   db.prepare("DELETE FROM menu WHERE id = ?").run(id);
   return { ok: true, archivado: false };
 }
 
+/** Saca un platillo de Archivados. Vuelve activo, para que reaparezca en el menú del mesero. */
+export function restaurarPlatillo(db: DatabaseSync, id: string): Platillo {
+  const p = leer(db, id);
+  if (!p.archivadoEn) throw new ErrorApi(409, "platillo_no_archivado", "Este platillo no está archivado.");
+  db.prepare("UPDATE menu SET archivado_en = NULL, activo = 1 WHERE id = ?").run(id);
+  return leer(db, id);
+}
+
 // ---------- importación (CSV y POS) ----------
 
 export type FilaMenu = { nombre: string; precioCentavos: number; moneda: Moneda; categoria: string; activo: boolean; idExterno: string | null };
-export type ResultadoFila = { fila: number; accion: "crear" | "actualizar" | null; platillo: FilaMenu | null; error: string | null };
+export type ResultadoFila = { fila: number; accion: "crear" | "actualizar" | "restaurar" | null; platillo: FilaMenu | null; error: string | null };
 
 const SI = new Set(["1", "si", "sí", "true", "verdadero", "activo", "yes"]);
 const NO = new Set(["0", "no", "false", "falso", "inactivo"]);
@@ -135,30 +153,36 @@ export function planearMenu(db: DatabaseSync, crudas: { fila: number; datos: Rec
   if (crudas.length > MAX_FILAS_MENU) throw new ErrorCsv(`Máximo ${MAX_FILAS_MENU} filas por envío.`);
   const nombres = new Set((db.prepare("SELECT lower(nombre) AS n FROM menu").all() as { n: string }[]).map((x) => x.n));
   const externos = new Set((db.prepare("SELECT id_externo AS e FROM menu WHERE id_externo IS NOT NULL").all() as { e: string }[]).map((x) => x.e));
+  // Un platillo archivado con el mismo nombre (o idExterno) se restaura en vez de duplicarse; las filas siguientes del mismo lote ya lo encuentran vigente.
+  const nombresArchivados = new Set((db.prepare("SELECT lower(nombre) AS n FROM menu WHERE archivado_en IS NOT NULL").all() as { n: string }[]).map((x) => x.n));
+  const externosArchivados = new Set((db.prepare("SELECT id_externo AS e FROM menu WHERE archivado_en IS NOT NULL AND id_externo IS NOT NULL").all() as { e: string }[]).map((x) => x.e));
   return crudas.map(({ fila, datos }) => {
     const v = datos.__sobran ? { error: "La fila trae más columnas de las esperadas. Si el nombre lleva comas, enciérralo entre comillas." } : validarFilaMenu(datos);
     if ("error" in v) return { fila, accion: null, platillo: null, error: v.error };
     const f = v.fila;
-    const existe = (f.idExterno !== null && externos.has(f.idExterno)) || nombres.has(f.nombre.toLowerCase());
-    nombres.add(f.nombre.toLowerCase());
+    const nombre = f.nombre.toLowerCase();
+    const existe = (f.idExterno !== null && externos.has(f.idExterno)) || nombres.has(nombre);
+    const archivado = (f.idExterno !== null && externosArchivados.has(f.idExterno)) || (!(f.idExterno !== null && externos.has(f.idExterno)) && nombresArchivados.has(nombre));
+    nombres.add(nombre);
     if (f.idExterno !== null) externos.add(f.idExterno);
-    return { fila, accion: existe ? "actualizar" : "crear", platillo: f, error: null };
+    if (archivado) { nombresArchivados.delete(nombre); if (f.idExterno !== null) externosArchivados.delete(f.idExterno); }
+    return { fila, accion: archivado ? "restaurar" : existe ? "actualizar" : "crear", platillo: f, error: null };
   });
 }
 
-/** Guarda un plan sin errores. Empareja por `idExterno` y, si no, por nombre (sin distinguir mayúsculas); no duplica. */
-export function aplicarMenu(db: DatabaseSync, plan: ResultadoFila[], ahora: string): { creados: number; actualizados: number } {
-  let creados = 0, actualizados = 0;
+/** Guarda un plan sin errores. Empareja por `idExterno` y, si no, por nombre (sin distinguir mayúsculas); no duplica. Un platillo archivado que coincide se restaura. */
+export function aplicarMenu(db: DatabaseSync, plan: ResultadoFila[], ahora: string): { creados: number; actualizados: number; restaurados: number } {
+  let creados = 0, actualizados = 0, restaurados = 0;
   transaccion(db, () => {
     for (const r of plan) {
       const f = r.platillo!;
-      const fila = (f.idExterno !== null ? db.prepare("SELECT id FROM menu WHERE id_externo = ?").get(f.idExterno) : undefined)
-        ?? db.prepare("SELECT id FROM menu WHERE lower(nombre) = ? ORDER BY id LIMIT 1").get(f.nombre.toLowerCase());
+      const fila = (f.idExterno !== null ? db.prepare("SELECT id, archivado_en AS archivadoEn FROM menu WHERE id_externo = ?").get(f.idExterno) : undefined)
+        ?? db.prepare("SELECT id, archivado_en AS archivadoEn FROM menu WHERE lower(nombre) = ? ORDER BY id LIMIT 1").get(f.nombre.toLowerCase());
       if (fila) {
-        const id = (fila as { id: string }).id;
-        db.prepare("UPDATE menu SET nombre = ?, precio_centavos = ?, moneda = ?, categoria = ?, activo = ?, id_externo = COALESCE(id_externo, ?) WHERE id = ?")
+        const { id, archivadoEn } = fila as { id: string; archivadoEn: string | null };
+        db.prepare("UPDATE menu SET nombre = ?, precio_centavos = ?, moneda = ?, categoria = ?, activo = ?, id_externo = COALESCE(id_externo, ?), archivado_en = NULL WHERE id = ?")
           .run(f.nombre, f.precioCentavos, f.moneda, f.categoria, f.activo ? 1 : 0, f.idExterno, id);
-        actualizados++;
+        if (archivadoEn) restaurados++; else actualizados++;
       } else {
         db.prepare("INSERT INTO menu (id, nombre, precio_centavos, moneda, categoria, activo, id_externo, creado_en) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
           .run(nuevoId(), f.nombre, f.precioCentavos, f.moneda, f.categoria, f.activo ? 1 : 0, f.idExterno, ahora);
@@ -166,5 +190,5 @@ export function aplicarMenu(db: DatabaseSync, plan: ResultadoFila[], ahora: stri
       }
     }
   });
-  return { creados, actualizados };
+  return { creados, actualizados, restaurados };
 }

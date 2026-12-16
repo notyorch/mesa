@@ -2,8 +2,9 @@
 // Todo lo que viene del servidor entra al DOM con textContent o atributos, nunca con HTML armado a mano.
 // El token vive en sessionStorage (se borra al cerrar la pestaña) o, si la persona marca "Mantener la sesión", en localStorage de este dispositivo; viaja en la cabecera X-Restaurante-Token. La API key de Pey no pasa por esta interfaz.
 import {
-  ES_CODI, MONEDAS, NOMBRES_MEDIO, NOMBRES_MONEDA, anchosDesglose, barrasPorDia, cifra, diaCorto, duracion, huellaCorta, pesos, porcentaje, rangoPreset, textoPrecio, textoTendencia, validarPrecio,
+  ES_CODI, MONEDAS, NOMBRES_MEDIO, NOMBRES_MONEDA, anchosDesglose, barrasPorDia, cifra, diaCorto, dinero, duracion, huellaCorta, pesos, porcentaje, rangoPreset, textoPrecio, textoTendencia, validarPrecio,
 } from "./vista.js";
+import { barrasPedidos, geometriaEstimacion, pedidosTexto, textoInsuficiente } from "./vista-platillos.js";
 import { vistaPersonalizacion } from "./personalizacion.js";
 import { vistaMeseros } from "./meseros.js";
 
@@ -284,22 +285,130 @@ function graficaDesglose(desglose) {
 
 // ---------- platillos ----------
 
+const TOP_GRAFICA = 5;
+const SIN_PEDIDOS = "Todavía no hay pedidos en este periodo.";
+
+/** Barras de pedidos por día con su descripción para el lector de pantalla y su tabla alternativa. */
+function graficaPedidos(titulo, dias, valores, idBase) {
+  const W = 720, H = 160;
+  const { max, barras } = barrasPedidos(valores, W, H);
+  const svg = s("svg", { viewBox: `0 0 ${W} ${H + 22}`, role: "img", "aria-labelledby": `t-${idBase} d-${idBase}` },
+    s("title", { id: `t-${idBase}` }, titulo),
+    s("desc", { id: `d-${idBase}` }, dias.map((d, i) => `${diaCorto(d)}: ${pedidosTexto(valores[i])}`).join(". ")));
+  for (const b of barras) if (b.h) svg.append(s("rect", { class: "barra-plato", x: b.x, y: b.y, width: b.w, height: b.h }));
+  svg.append(s("line", { class: "eje", x1: 0, x2: W, y1: H, y2: H }));
+  const tope = s("text", { x: 0, y: 11 });
+  tope.textContent = `Máximo ${max}`;
+  svg.append(tope);
+  const cada = Math.ceil(dias.length / 8);
+  dias.forEach((d, i) => { if (i % cada === 0) { const t = s("text", { x: Math.round((i * W) / dias.length), y: H + 16 }); t.textContent = diaCorto(d); svg.append(t); } });
+  const tabla = h("details", {}, h("summary", {}, "Ver en tabla"),
+    h("div", { class: "tabla-scroll" }, h("table", { class: "tabla" },
+      h("thead", {}, h("tr", {}, h("th", {}, "Día"), h("th", { class: "num" }, "Pedidos"))),
+      h("tbody", {}, dias.map((d, i) => h("tr", {}, h("td", {}, diaCorto(d)), h("td", { class: "num" }, pedidosTexto(valores[i]))))))));
+  return h("section", { class: "grafica", "aria-label": titulo }, h("h3", {}, titulo),
+    max ? svg : h("p", { class: "m-ayuda" }, SIN_PEDIDOS),
+    h("div", { class: "leyenda" }, h("span", {}, h("i", { class: "barra-plato" }), "Pedidos reales")), tabla);
+}
+
+function estadoPendiente(texto) {
+  const el = h("span", { class: "m-estado m-estado--pendiente m-estado--grande" }, icono("reloj"), texto);
+  Mesa.pintarIconos(el);
+  return h("p", { role: "status" }, el);
+}
+
+/** Historial de 28 días y, si hay suficientes pedidos, la estimación de los próximos 7 días (línea punteada y banda de rango). */
+function graficaEstimacion(e) {
+  const W = 720, H = 180;
+  const g = geometriaEstimacion(e.historial, e.proyeccion, W, H);
+  const titulo = `Estimación de pedidos: ${e.platillo.nombre}`;
+  const desc = e.historial.map((p) => `${diaCorto(p.dia)}: ${p.pedidos}${p.parcial ? " (hoy, el día sigue)" : ""}`).join(". ")
+    + (e.proyeccion ? `. Estimación: ${e.proyeccion.map((p) => `${diaCorto(p.dia)}: ${pedidosTexto(p.estimado)} (de ${pedidosTexto(p.min)} a ${pedidosTexto(p.max)})`).join(". ")}` : "");
+  const svg = s("svg", { viewBox: `0 0 ${W} ${H + 22}`, role: "img", "aria-labelledby": "t-est d-est" }, s("title", { id: "t-est" }, titulo), s("desc", { id: "d-est" }, desc));
+  if (e.proyeccion) svg.append(s("path", { class: "est-banda", d: g.banda }));
+  for (const b of g.barras) if (b.h) svg.append(s("rect", { class: b.parcial ? "barra-hoy" : "barra-plato", x: b.x, y: b.y, width: b.w, height: b.h }));
+  svg.append(s("line", { class: "eje", x1: 0, x2: W, y1: H, y2: H }));
+  const tope = s("text", { x: 0, y: 11 });
+  tope.textContent = `Máximo ${g.max}`;
+  svg.append(tope);
+  if (e.proyeccion) {
+    svg.append(s("line", { class: "est-corte", x1: g.xProyeccion, x2: g.xProyeccion, y1: 0, y2: H }), s("path", { class: "est-linea", d: g.linea }));
+    e.proyeccion.forEach((p, i) => svg.append(s("circle", { class: "est-punto", cx: Math.round((e.historial.length + i) * g.paso + g.paso / 2), cy: Math.round(H - (p.estimado / g.max) * H), r: 4 })));
+    const t = s("text", { x: Math.min(g.xProyeccion + 6, W - 70), y: 24 });
+    t.textContent = "Estimación";
+    svg.append(t);
+  }
+  const todos = [...e.historial.map((p) => ({ dia: p.dia, reales: `${p.pedidos}${p.parcial ? " (hoy, en curso)" : ""}`, est: "", rango: "" })),
+    ...(e.proyeccion ?? []).map((p) => ({ dia: p.dia, reales: "", est: pedidosTexto(p.estimado), rango: `${pedidosTexto(p.min)} a ${pedidosTexto(p.max)}` }))];
+  const cada = Math.ceil(todos.length / 9);
+  todos.forEach((p, i) => { if (i % cada === 0) { const t = s("text", { x: Math.round(i * g.paso), y: H + 16 }); t.textContent = diaCorto(p.dia); svg.append(t); } });
+  const tabla = h("details", {}, h("summary", {}, "Ver en tabla"),
+    h("div", { class: "tabla-scroll" }, h("table", { class: "tabla" },
+      h("thead", {}, h("tr", {}, h("th", {}, "Día"), h("th", { class: "num" }, "Pedidos"), h("th", { class: "num" }, "Estimación"), h("th", { class: "num" }, "Rango"))),
+      h("tbody", {}, todos.map((p) => h("tr", {}, h("td", {}, diaCorto(p.dia)), h("td", { class: "num" }, p.reales || "—"), h("td", { class: "num" }, p.est || "—"), h("td", { class: "num" }, p.rango || "—")))))));
+  return h("section", { class: "grafica", "aria-label": titulo }, h("h3", {}, titulo),
+    e.platillo.archivado ? h("p", { class: "m-ayuda" }, "Este platillo está archivado: el historial se conserva.") : null,
+    e.proyeccion
+      ? h("p", { class: "m-ayuda" }, h("strong", {}, "Estimación. "), `${e.metodo} No es inteligencia artificial ni una promesa: es lo que pasó en promedio.`)
+      : estadoPendiente(textoInsuficiente(e)),
+    svg,
+    h("div", { class: "leyenda" },
+      h("span", {}, h("i", { class: "barra-plato" }), "Pedidos reales"),
+      h("span", {}, h("i", { class: "barra-hoy" }), "Hoy (el día sigue en curso)"),
+      e.proyeccion ? h("span", {}, h("i", { class: "est-linea-muestra" }), "Estimación (punteada)") : null,
+      e.proyeccion ? h("span", {}, h("i", { class: "est-banda-muestra" }), "Rango: ± una desviación estándar") : null),
+    tabla);
+}
+
 async function vistaPlatillos() {
   const sec = h("section", { class: "rest", "aria-labelledby": "t-plat" });
   const cuerpo = h("div", { class: "rest" });
-  async function cargar() {
-    const r = await api("GET", `/restaurante/platillos?${consultaRango()}`);
-    if (r.sinDatos) return cuerpo.replaceChildren(h("p", { class: "cifra" }, h("span", { class: "cifra__valor" }, "Sin datos"),
+  let elegido = null; // menuId del platillo tocado; null = los 5 primeros juntos
+  let ranking = null;
+  let estimacion = null;
+
+  function pintar() {
+    if (ranking.sinDatos) return cuerpo.replaceChildren(h("p", { class: "cifra" }, h("span", { class: "cifra__valor" }, "Sin datos"),
       h("span", { class: "cifra__nota" }, "Aún no hay artículos agregados desde el menú en este periodo. Los de captura libre no cuentan aquí.")));
-    cuerpo.replaceChildren(h("div", { class: "grafica" }, h("div", { class: "tabla-scroll" }, h("table", { class: "tabla" },
+    const tabla = h("div", { class: "grafica" }, h("div", { class: "tabla-scroll" }, h("table", { class: "tabla" },
       h("caption", { class: "m-oculto" }, "Platillos más pedidos"),
       h("thead", {}, h("tr", {}, h("th", {}, "#"), h("th", {}, "Platillo"), h("th", { class: "num" }, "Veces"), h("th", { class: "num" }, "Ingreso"), h("th", {}, "Contra el periodo anterior"))),
-      h("tbody", {}, r.platillos.map((p, i) => h("tr", {}, h("td", {}, String(i + 1)), h("td", {}, p.nombre), h("td", { class: "num" }, String(p.veces)),
-        h("td", { class: "num" }, pesos(p.ingresoCentavos)), h("td", {}, `${textoTendencia(p)} (${p.vecesAnterior} antes)`))))))));
+      h("tbody", {}, ranking.platillos.map((p, i) => h("tr", {}, h("td", {}, String(i + 1)),
+        h("td", {}, h("button", { class: "m-chip rest__plato", type: "button", "aria-pressed": String(elegido === p.menuId), onclick: () => elegir(elegido === p.menuId ? null : p.menuId) }, p.nombre),
+          p.archivado ? h("span", { class: "m-ayuda" }, " (archivado)") : null),
+        h("td", { class: "num" }, String(p.veces)), h("td", { class: "num" }, pesos(p.ingresoCentavos)), h("td", {}, `${textoTendencia(p)} (${p.vecesAnterior} antes)`)))))));
+    const sel = ranking.platillos.find((p) => p.menuId === elegido);
+    const top = ranking.platillos.slice(0, TOP_GRAFICA);
+    const valores = sel ? sel.porDia : ranking.dias.map((_, i) => top.reduce((a, p) => a + p.porDia[i], 0));
+    const titulo = sel ? `Pedidos por día: ${sel.nombre}` : `Pedidos por día: los ${top.length === 1 ? "primeros" : top.length} platillos más pedidos juntos`;
+    cuerpo.replaceChildren(tabla, graficaPedidos(titulo, ranking.dias, valores, "ped"),
+      !sel ? h("p", { class: "m-ayuda" }, "Toca un platillo de la tabla para ver su serie diaria y su estimación de los próximos 7 días.")
+        : estimacion ? graficaEstimacion(estimacion) : h("p", { class: "m-ayuda" }, "Calculando la estimación…"));
+  }
+  async function traerEstimacion() {
+    estimacion = elegido ? await api("GET", `/restaurante/platillos/${encodeURIComponent(elegido)}/estimacion`) : null;
+  }
+  async function cargar() {
+    ranking = await api("GET", `/restaurante/platillos?${consultaRango()}`);
+    if (elegido && !ranking.platillos.some((p) => p.menuId === elegido)) elegido = null;
+    await traerEstimacion();
+    pintar();
+  }
+  async function elegir(id) {
+    elegido = id;
+    estimacion = null;
+    pintar();
+    try { await traerEstimacion(); } catch (e) { return falla(e); }
+    if (elegido === id) pintar();
   }
   sec.append(h("h2", { id: "t-plat" }, "Platillos más pedidos"), selectorRango(() => cargar().catch((e) => falla(e))), cuerpo,
-    h("p", { class: "m-ayuda" }, "Es un conteo de los platillos del menú agregados a las mesas, comparado con el periodo anterior de la misma duración. No es una predicción."));
+    h("p", { class: "m-ayuda" }, "La tabla es un conteo de los platillos del menú agregados a las mesas, comparado con el periodo anterior de la misma duración. La estimación es un promedio por día de la semana, no inteligencia artificial. Se actualiza sola cada 30 segundos con los pedidos nuevos."));
   await cargar();
+  // Se recalcula con los pedidos nuevos mientras la pestaña está a la vista; se detiene al salir de ella.
+  const reloj = setInterval(() => {
+    if (!sec.isConnected) return clearInterval(reloj);
+    if (document.visibilityState === "visible") cargar().catch(() => {});
+  }, 30_000);
   return sec;
 }
 
@@ -336,7 +445,7 @@ async function vistaMenu() {
   function crearFila(p) {
     const n = ++contador;
     const f = {
-      id: p?.id ?? null, enCurso: false, repetir: false,
+      id: p?.id ?? null, enCurso: false, repetir: false, usos: p?.usos ?? 0,
       ultimo: p ? { nombre: p.nombre, precio: textoPrecio(p.precioCentavos, p.moneda ?? "MXN"), moneda: p.moneda ?? "MXN", categoria: p.categoria, activo: p.activo } : { nombre: "", precio: "", moneda: "MXN", categoria: "", activo: true },
     };
     const idEstado = `hoja-estado-${n}`;
@@ -345,12 +454,16 @@ async function vistaMenu() {
     const inMoneda = h("select", { class: "hoja__entrada", "data-col": "moneda" }, MONEDAS.map((m) => h("option", { value: m, title: NOMBRES_MONEDA[m] }, m)));
     const inCategoria = h("input", { class: "hoja__entrada", type: "text", maxlength: "40", autocomplete: "off", list: "m-cat-lista", "data-col": "categoria", "aria-describedby": idEstado });
     const inActivo = h("input", { class: "hoja__casilla", type: "checkbox", "data-col": "activo" });
+    // La casilla lleva palabra además de la marca: "Activo" o "Inactivo" (no solo color ni solo la forma).
+    const textoActivo = h("span", { class: "hoja__activo-texto", "aria-hidden": "true" });
+    const pintarActivo = () => { textoActivo.textContent = inActivo.checked ? "Activo" : "Inactivo"; };
+    inActivo.addEventListener("change", pintarActivo);
     const estado = h("span", { class: "hoja__estado", id: idEstado, "aria-live": "polite" });
     const celdaAcciones = h("td", { "data-label": "Acciones" });
     const campos = { nombre: inNombre, precio: inPrecio, moneda: inMoneda, categoria: inCategoria };
     const tr = h("tr", {},
       h("td", { "data-label": "Platillo" }, inNombre), h("td", { "data-label": "Precio", class: "num" }, inPrecio), h("td", { "data-label": "Moneda" }, inMoneda),
-      h("td", { "data-label": "Categoría" }, inCategoria), h("td", { "data-label": "Activo" }, inActivo), celdaAcciones);
+      h("td", { "data-label": "Categoría" }, inCategoria), h("td", { "data-label": "Activo" }, h("span", { class: "hoja__activo" }, inActivo, textoActivo)), celdaAcciones);
     f.tr = tr;
 
     const nombreActual = () => f.ultimo.nombre || "nuevo platillo";
@@ -362,10 +475,10 @@ async function vistaMenu() {
       inMoneda.title = NOMBRES_MONEDA[inMoneda.value] ?? "";
       inCategoria.setAttribute("aria-label", `Categoría de ${x}`);
       inActivo.setAttribute("aria-label", `Activo: ${x}`);
-      if (f.borrar) f.borrar.setAttribute("aria-label", `Borrar ${x}`);
+      if (f.borrar && !f.borrar.dataset.confirmar) f.borrar.setAttribute("aria-label", `${verbo()} ${x}`);
     }
     function ponerValores() {
-      inNombre.value = f.ultimo.nombre; inPrecio.value = f.ultimo.precio; inMoneda.value = f.ultimo.moneda; inCategoria.value = f.ultimo.categoria; inActivo.checked = f.ultimo.activo;
+      inNombre.value = f.ultimo.nombre; inPrecio.value = f.ultimo.precio; inMoneda.value = f.ultimo.moneda; inCategoria.value = f.ultimo.categoria; inActivo.checked = f.ultimo.activo; pintarActivo();
       etiquetar();
     }
     const leer = () => ({ nombre: inNombre.value.trim(), precio: inPrecio.value.trim(), moneda: inMoneda.value, categoria: inCategoria.value.trim(), activo: inActivo.checked });
@@ -426,22 +539,40 @@ async function vistaMenu() {
       }
     }
 
+    // Un platillo que ya se usó en mesas no se borra: se archiva. El botón lo dice y pide un segundo toque para confirmar.
+    const verbo = () => (f.usos > 0 ? "Archivar" : "Borrar");
+    let temporizador = null;
     function ponerBorrar() {
-      f.borrar = boton("Borrar", { onclick: (ev) => borrar(ev.currentTarget) });
+      f.borrar = boton(verbo(), { onclick: (ev) => pedirConfirmacion(ev.currentTarget) });
       f.borrar.classList.remove("m-boton--mesero");
       celdaAcciones.append(f.borrar);
       etiquetar();
+    }
+    function reposoBorrar() {
+      clearTimeout(temporizador);
+      f.borrar.replaceChildren(verbo());
+      f.borrar.removeAttribute("data-confirmar");
+      etiquetar();
+    }
+    function pedirConfirmacion(btn) {
+      if (btn.dataset.confirmar) { clearTimeout(temporizador); return borrar(btn); }
+      btn.dataset.confirmar = "1";
+      btn.replaceChildren(f.usos > 0 ? "¿Archivar? Toca otra vez" : "¿Borrar? Toca otra vez");
+      btn.setAttribute("aria-label", f.usos > 0 ? `Confirmar: archivar ${nombreActual()}. Se conserva en Archivados.` : `Confirmar: borrar ${nombreActual()} para siempre`);
+      regionAnuncios.textContent = btn.getAttribute("aria-label");
+      temporizador = setTimeout(reposoBorrar, 5000);
     }
     async function borrar(btn) {
       try {
         const r = await ocupado(btn, () => api("DELETE", `/restaurante/menu/${encodeURIComponent(f.id)}`));
         const nombre = f.ultimo.nombre;
         const siguiente = tr.nextElementSibling?.querySelector("[data-col=nombre]");
-        aviso(r.archivado ? `${nombre} ya se usó en mesas: quedó inactivo.` : `Borraste ${nombre}.`);
-        if (r.archivado) await recargar(); // el platillo sigue en la hoja, ahora inactivo
+        aviso(r.archivado ? `${nombre} ya se usó en mesas: se archivó, no se borró. Sigue en el historial y en las gráficas; lo encuentras en Archivados.` : `Borraste ${nombre}.`);
+        if (r.archivado) await recargar(); // sale de la hoja y aparece en Archivados
         else { filas.delete(f); tr.remove(); actualizarResumen(); }
         (siguiente?.isConnected ? siguiente : cuerpo.querySelector("[data-col=nombre]"))?.focus();
       } catch (e) {
+        reposoBorrar();
         falla(e, "No se borró.");
       }
     }
@@ -482,11 +613,43 @@ async function vistaMenu() {
   }
 
   async function recargar() {
-    const { platillos } = await api("GET", "/restaurante/menu");
+    const { platillos, archivados } = await api("GET", "/restaurante/menu");
     filas.clear();
     cuerpo.replaceChildren(...platillos.map((p) => crearFila(p).tr));
     agregarBorrador();
+    pintarArchivados(archivados);
     actualizarResumen();
+  }
+
+  // Archivados: platillos que ya se usaron en mesas y se "borraron". No se ofrecen en ningún menú, pero siguen en el historial y las gráficas.
+  const archivadosCuerpo = h("tbody");
+  const archivadosTitulo = h("summary", {}, "Archivados (0)");
+  const archivadosVacio = h("p", { class: "m-ayuda" }, "No hay platillos archivados.");
+  const archivadosSec = h("details", { class: "grafica" }, archivadosTitulo,
+    h("p", { class: "m-ayuda" }, "Platillos que ya se usaron en mesas. No aparecen en el menú del mesero, pero sus pedidos siguen en el ranking y las gráficas. Al restaurar uno vuelve activo."),
+    archivadosVacio,
+    h("div", { class: "tabla-scroll" }, h("table", { class: "tabla", id: "tabla-archivados" },
+      h("caption", { class: "m-oculto" }, "Platillos archivados"),
+      h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Platillo"), h("th", { scope: "col", class: "num" }, "Precio"), h("th", { scope: "col" }, "Categoría"), h("th", { scope: "col" }, "Archivado"), h("th", { scope: "col" }, "Acciones"))),
+      archivadosCuerpo)));
+  function pintarArchivados(lista) {
+    archivadosTitulo.textContent = `Archivados (${lista.length})`;
+    archivadosVacio.hidden = lista.length > 0;
+    archivadosSec.querySelector(".tabla-scroll").hidden = lista.length === 0;
+    archivadosCuerpo.replaceChildren(...lista.map((p) => {
+      const restaurar = boton("Restaurar", { "aria-label": `Restaurar ${p.nombre}`, onclick: (ev) => restaurarPlatillo(p, ev.currentTarget) });
+      restaurar.classList.remove("m-boton--mesero");
+      return h("tr", {}, h("td", {}, p.nombre), h("td", { class: "num" }, dinero(p.precioCentavos, p.moneda)), h("td", {}, p.categoria || "—"), h("td", {}, diaCorto(p.archivadoEn.slice(0, 10))), h("td", {}, restaurar));
+    }));
+  }
+  async function restaurarPlatillo(p, btn) {
+    try {
+      await ocupado(btn, () => api("POST", `/restaurante/menu/${encodeURIComponent(p.id)}/restaurar`));
+      aviso(`${p.nombre} se restauró y quedó activo.`);
+      await recargar();
+    } catch (e) {
+      falla(e, "No se restauró.");
+    }
   }
 
   const encabezado = (texto, clase) => h("th", { scope: "col", class: clase }, texto);
@@ -498,8 +661,9 @@ async function vistaMenu() {
     h("h2", { id: "t-menu" }, "Menú del restaurante"),
     h("section", { class: "grafica", "aria-labelledby": "t-hoja" },
       h("h3", { id: "t-hoja" }, "Platillos"),
-      h("p", { class: "m-ayuda" }, "Escribe en cualquier celda: cada fila se guarda sola al salir de la celda. Enter guarda y pasa a la siguiente, Esc cancela la celda. Para agregar un platillo, llena la fila vacía del final."),
+      h("p", { class: "m-ayuda" }, "Activo marca si se ofrece al mesero; Inactivo lo deja en el menú sin ofrecerlo. Borrar un platillo que ya se usó en mesas lo archiva (sección Archivados, abajo). Escribe en cualquier celda: cada fila se guarda sola al salir de la celda. Enter guarda y pasa a la siguiente, Esc cancela la celda. Para agregar un platillo, llena la fila vacía del final."),
       h("div", { class: "tabla-scroll" }, tabla), sugerencias, resumenMonedas, avisoMoneda),
+    archivadosSec,
     importador(recargar));
   await recargar();
   return sec;
@@ -533,11 +697,11 @@ function importador(alGuardar) {
     try {
       const r = await ocupado(confirmar ? guardar : previa, () => api("POST", "/restaurante/menu/importar", { csv: area.value, confirmar }).catch((e) => { if (e.codigo === "csv_con_errores") return e.datos; throw e; }));
       resultado.replaceChildren(
-        h("p", { class: "mesero-cuerpo" }, r.guardado ? `Listo: ${r.creados} nuevos y ${r.actualizados} actualizados.` : `${r.validas} filas válidas y ${r.errores} con error.${r.errores ? " Corrige el archivo y vuelve a revisarlo; no se guarda nada con errores." : ""}`),
+        h("p", { class: "mesero-cuerpo" }, r.guardado ? `Listo: ${r.creados} nuevos, ${r.actualizados} actualizados${r.restaurados ? ` y ${r.restaurados} restaurados de Archivados` : ""}.` : `${r.validas} filas válidas y ${r.errores} con error.${r.errores ? " Corrige el archivo y vuelve a revisarlo; no se guarda nada con errores." : ""}`),
         h("div", { class: "tabla-scroll" }, h("table", { class: "tabla" },
           h("thead", {}, h("tr", {}, h("th", {}, "Fila"), h("th", {}, "Qué pasa"), h("th", {}, "Platillo"), h("th", { class: "num" }, "Precio"))),
           h("tbody", {}, r.filas.map((f) => h("tr", { class: f.error ? "fila-error" : null }, h("td", {}, String(f.fila)),
-            h("td", {}, f.error ? `Error: ${f.error}` : f.accion === "crear" ? "Se agrega" : "Se actualiza"), h("td", {}, f.platillo?.nombre ?? "—"), h("td", { class: "num" }, f.platillo ? pesos(f.platillo.precioCentavos) : "—")))))));
+            h("td", {}, f.error ? `Error: ${f.error}` : f.accion === "crear" ? "Se agrega" : f.accion === "restaurar" ? "Se restaura (estaba archivado)" : "Se actualiza"), h("td", {}, f.platillo?.nombre ?? "—"), h("td", { class: "num" }, f.platillo ? pesos(f.platillo.precioCentavos) : "—")))))));
       if (r.guardado) { aviso("Menú guardado."); area.value = ""; archivo.value = ""; nombreArchivo.textContent = "Ningún archivo elegido"; alGuardar(); }
       else guardar.hidden = r.errores > 0 || r.validas === 0;
     } catch (e) {
@@ -547,7 +711,7 @@ function importador(alGuardar) {
   guardar.addEventListener("click", () => revisar(true));
   return h("section", { class: "grafica formulario", "aria-labelledby": "t-csv" },
     h("h3", { id: "t-csv" }, "Importar desde un CSV"),
-    h("p", { class: "m-ayuda" }, "Columnas: nombre, precio (con punto decimal), categoria y activo (sí/no); con encabezado puedes agregar moneda (MXN por omisión: USD, EUR, JPY…). UTF-8, hasta 1000 filas. Si el nombre ya existe, se actualiza en vez de duplicarse."),
+    h("p", { class: "m-ayuda" }, "Columnas: nombre, precio (con punto decimal), categoria y activo (sí/no); con encabezado puedes agregar moneda (MXN por omisión: USD, EUR, JPY…). UTF-8, hasta 1000 filas. Si el nombre ya existe, se actualiza en vez de duplicarse; si estaba en Archivados, se restaura."),
     h("div", { class: "fila-botones" }, archivo, elegir, nombreArchivo,
       h("a", { class: "m-boton m-boton--fantasma", href: "/app/restaurante/menu-ejemplo.csv", download: "menu-ejemplo.csv" }, "Descargar menu-ejemplo.csv")),
     h("p", { class: "m-ayuda" }, "También puedes arrastrar el archivo sobre el cuadro de texto o pegar el contenido."), area, h("div", { class: "fila-botones" }, previa, guardar), resultado);

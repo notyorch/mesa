@@ -6,9 +6,10 @@ import { ErrorApi, noEncontrado, peticionInvalida } from "../api/errores.ts";
 import { mismoToken } from "../api/rutas.ts";
 import { leerMesa } from "../db.ts";
 import { platillos, resumen } from "./analiticas.ts";
+import { estimacionDePlatillo } from "./estimacion.ts";
 import { ErrorCsv } from "./csv.ts";
 import {
-  aplicarMenu, borrarPlatillo, crearPlatillo, editarPlatillo, filasDeCsv, listarMenu, MAX_FILAS_MENU, MAX_PRECIO_CENTAVOS, planearMenu, type ResultadoFila,
+  aplicarMenu, borrarPlatillo, crearPlatillo, editarPlatillo, filasDeCsv, listarMenu, MAX_FILAS_MENU, MAX_PRECIO_CENTAVOS, planearMenu, restaurarPlatillo, type ResultadoFila,
 } from "./menu.ts";
 import { MONEDAS, MONEDA_COBRABLE, esMoneda, type Moneda } from "./monedas.ts";
 import { listarPos, mesaPos } from "./pos.ts";
@@ -77,9 +78,9 @@ const conRango = <T>(f: () => T): T => {
   }
 };
 
-function respuestaPlan(plan: ResultadoFila[], guardado: { creados: number; actualizados: number } | null) {
+function respuestaPlan(plan: ResultadoFila[], guardado: { creados: number; actualizados: number; restaurados: number } | null) {
   const errores = plan.filter((r) => r.error !== null).length;
-  return { filas: plan, validas: plan.length - errores, errores, guardado: guardado !== null, creados: guardado?.creados ?? 0, actualizados: guardado?.actualizados ?? 0 };
+  return { filas: plan, validas: plan.length - errores, errores, guardado: guardado !== null, creados: guardado?.creados ?? 0, actualizados: guardado?.actualizados ?? 0, restaurados: guardado?.restaurados ?? 0 };
 }
 
 export async function rutasRestaurante(app: FastifyInstance, db: DatabaseSync, o: OpcionesRestaurante): Promise<void> {
@@ -143,13 +144,15 @@ export async function rutasRestaurante(app: FastifyInstance, db: DatabaseSync, o
     const { desde, hasta } = q(req);
     return platillos(db, conRango(() => leerRango(desde, hasta, o.ahora())));
   });
+  /** Historial de 28 días y estimación de 7 días de un platillo (método en `metodo`; sin proyección si hay pocos pedidos). Se recalcula en cada petición. */
+  app.get("/restaurante/platillos/:id/estimacion", rest, async (req) => estimacionDePlatillo(db, (req.params as Q).id!, o.ahora()));
 
   // ----- menú -----
   app.get("/restaurante/menu", rest, async () => {
-    const platillos = listarMenu(db, false);
+    const platillos = listarMenu(db, "vigentes");
     const porMoneda: Record<string, number> = {};
     for (const p of platillos) porMoneda[p.moneda] = (porMoneda[p.moneda] ?? 0) + 1; // se cuenta por moneda; no se suman precios de monedas distintas
-    return { platillos, monedas: MONEDAS, porMoneda };
+    return { platillos, archivados: listarMenu(db, "archivados"), monedas: MONEDAS, porMoneda };
   });
   app.post("/restaurante/menu", rest, async (req, res) => {
     const b = cuerpo(req);
@@ -171,7 +174,8 @@ export async function rutasRestaurante(app: FastifyInstance, db: DatabaseSync, o
     if (Object.keys(cambios).length === 0) throw peticionInvalida("Indica al menos un campo para cambiar.");
     return { platillo: editarPlatillo(db, (req.params as Q).id!, cambios) };
   });
-  app.delete("/restaurante/menu/:id", rest, async (req) => borrarPlatillo(db, (req.params as Q).id!));
+  app.delete("/restaurante/menu/:id", rest, async (req) => borrarPlatillo(db, (req.params as Q).id!, ahora()));
+  app.post("/restaurante/menu/:id/restaurar", rest, async (req) => ({ platillo: restaurarPlatillo(db, (req.params as Q).id!) }));
 
   /** Importación por CSV: `confirmar: false` (por omisión) solo valida y muestra la vista previa; `true` guarda si no hay errores. */
   app.post("/restaurante/menu/importar", rest, async (req, res) => {
@@ -334,7 +338,7 @@ export async function rutasRestaurante(app: FastifyInstance, db: DatabaseSync, o
     if (!mismoToken(o.panelToken, recibido)) throw new ErrorApi(401, "token_invalido", "Falta el token del mesero o es incorrecto.");
   } }, async () => {
     // Solo se cobra en pesos (CoDi cobra en MXN): los platillos en otra moneda no se ofrecen aquí; `omitidos` dice cuántos quedaron fuera.
-    const activos = listarMenu(db, true);
+    const activos = listarMenu(db, "activos");
     const cobrables = activos.filter((p) => p.moneda === MONEDA_COBRABLE);
     return { platillos: cobrables.map(({ id, nombre, precioCentavos, categoria }) => ({ id, nombre, precioCentavos, categoria })), omitidos: activos.length - cobrables.length };
   });

@@ -15,7 +15,8 @@ const ANCHOS = [390, 768, 1180, 1366];
 const TEMAS = ["dia", "noche"];
 
 const PANEL = "panel-falso-solo-para-pruebas", REST = "restaurante-falso-solo-para-pruebas";
-const app = crearApp(abrirDb(":memory:"), {
+const db = abrirDb(":memory:");
+const app = crearApp(db, {
   panelToken: PANEL,
   restaurante: { token: REST, pey: { modo: "doble", medio: "qr", apiKey: false, secretoWebhook: false, urlPublica: null }, webhookPos: { url: "https://pos.ejemplo.test/hook", secreto: "secreto-falso" } },
 });
@@ -67,6 +68,15 @@ try {
   const nombres = [["Tacos al pastor con piña y cebolla de la casa", 8550, "Platos fuertes"], ["Agua de horchata", 3500, "Bebidas"], ["Flan napolitano", 6000, "Postres"]];
   const menu = [];
   for (const [nombre, precioCentavos, categoria] of nombres) menu.push((await api("POST", "/restaurante/menu", { nombre, precioCentavos, categoria }, rest)).platillo);
+  // Historial: el primer platillo con pedidos en 20 días (alcanza para la estimación); el segundo con solo 2 (no alcanza).
+  const sembrarPedidos = (menuId, haceDias, cuantos, i) => {
+    const mesaId = `h${i}`, ms = Date.now() - haceDias * 86_400_000;
+    db.prepare("INSERT INTO mesas (id, nombre, estado, creada_en) VALUES (?, ?, 'cerrada', ?)").run(mesaId, mesaId, new Date(ms).toISOString());
+    for (let k = 0; k < cuantos; k++) db.prepare("INSERT INTO articulos (id, mesa_id, nombre, monto_centavos, orden, menu_id) VALUES (?, ?, 'x', 1000, ?, ?)").run(`${mesaId}-${k}`, mesaId, k + 1, menuId);
+  };
+  for (let d = 1; d <= 20; d++) sembrarPedidos(menu[0].id, d, 1 + (d % 4), d);
+  sembrarPedidos(menu[1].id, 2, 1, 101);
+  sembrarPedidos(menu[1].id, 3, 1, 102);
   const mesa = (await api("POST", "/mesas", { nombre: "Cumpleaños de la familia Hernández-Villanueva en terraza", comensalesEsperados: 2 }, mesero)).mesa.id;
   for (const m of menu) await api("POST", `/mesas/${mesa}/articulos`, { menuId: m.id }, mesero);
   const det = await api("GET", `/mesas/${mesa}`);
@@ -86,9 +96,29 @@ try {
   await p.click("button.m-chip:has-text('Platillos')");
   await p.waitForSelector(".tabla, .cifra__valor:has-text('Sin datos')");
   await barrido("03-platillos");
+  await p.click(".tabla .rest__plato >> nth=0");
+  await p.waitForSelector("svg[aria-labelledby='t-est d-est'] .est-linea");
+  await barrido("03b-platillos-estimacion");
+  const peligro = await p.evaluate(() => [...document.querySelectorAll(".grafica text")].some((t) => t.textContent === "Estimación"));
+  if (!peligro) { fallos++; console.log("FALLA: la gráfica no rotula Estimación"); }
+  await p.click(".tabla .rest__plato >> nth=2");
+  await p.waitForSelector("text=Aún no hay suficientes pedidos para estimar");
+  if (await p.locator(".est-linea").count()) { fallos++; console.log("FALLA: hay proyección con pocos pedidos"); }
+  await barrido("03c-platillos-pocos-datos");
   await p.click("button.m-chip:has-text('Menú')");
   await p.waitForSelector(".hoja [data-col=nombre]");
   await barrido("04-menu");
+  // Archivar un platillo usado: botón "Archivar" con segundo toque, aparece en Archivados y se restaura.
+  const flan = p.locator(".hoja tbody tr").nth(2); // Postres: Flan napolitano
+  if ((await flan.locator(".m-boton").last().textContent()).trim() !== "Archivar") { fallos++; console.log("FALLA: el botón de un platillo usado no dice Archivar"); }
+  await flan.locator(".m-boton").last().click();
+  await p.waitForSelector("button:has-text('Toca otra vez')");
+  await flan.locator(".m-boton").last().click();
+  await p.waitForSelector("summary:has-text('Archivados (1)')");
+  await p.click("summary:has-text('Archivados (1)')");
+  await barrido("04b-archivados");
+  await p.click("button:has-text('Restaurar')");
+  await p.waitForSelector("summary:has-text('Archivados (0)')");
   // Hoja: agregar con el teclado en la fila vacía, editar una celda, validar en línea, Esc y duplicado
   const fila = (i) => p.locator(".hoja tbody tr").nth(i);
   const ultima = p.locator(".hoja tbody tr").last();

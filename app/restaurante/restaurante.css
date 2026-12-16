@@ -33,8 +33,8 @@
 @media (max-width: 1024px) { .rest { padding: var(--espacio-4); } }
 
 /* Hoja del menú: tabla editable. Cada celda es un campo; en celular (<= 560 px) cada fila pasa a una tarjeta apilada. */
-.tabla-scroll > .tabla.hoja { min-width: 62rem; table-layout: fixed; }
-.hoja th:nth-child(2) { width: 8rem; } .hoja th:nth-child(3) { width: 7rem; } .hoja th:nth-child(4) { width: 12rem; } .hoja th:nth-child(5) { width: 5rem; } .hoja th:nth-child(6) { width: 13rem; }
+.tabla-scroll > .tabla.hoja { min-width: 66rem; table-layout: fixed; }
+.hoja th:nth-child(2) { width: 8rem; } .hoja th:nth-child(3) { width: 7rem; } .hoja th:nth-child(4) { width: 12rem; } .hoja th:nth-child(5) { width: 9rem; } .hoja th:nth-child(6) { width: 13rem; }
 .hoja td, .hoja th { vertical-align: middle; overflow-wrap: normal; }
 .hoja__entrada { width: 100%; box-sizing: border-box; min-height: var(--tactil-minimo); font: inherit; font-size: 16px; line-height: 24px; color: var(--tinta); background: var(--superficie);
   border: 2px solid var(--linea); border-radius: var(--radio-s); padding: 0 var(--espacio-3); }
@@ -42,8 +42,14 @@
 .hoja__entrada:hover { border-color: var(--linea-control); }
 .hoja__entrada:focus { border-color: var(--linea-control); outline: 3px solid var(--foco); outline-offset: 2px; }
 .hoja__entrada[aria-invalid="true"] { border-color: var(--error); background: var(--error-fondo); }
-.hoja__casilla { width: 24px; height: 24px; accent-color: var(--primario); }
+/* Casilla propia: caja con borde de tinta (AA en día y noche) y, al marcarla, relleno primario con una palomita. Se distingue por la forma, y la palabra "Activo/Inactivo" va al lado. */
+.hoja__casilla { appearance: none; -webkit-appearance: none; flex: none; width: 24px; height: 24px; margin: 0; box-sizing: border-box; cursor: pointer; background-color: var(--superficie);
+  border: 2px solid var(--linea-control); border-radius: var(--radio-s); background-repeat: no-repeat; background-position: center; background-size: 18px 18px; }
+.hoja__casilla:checked { background-color: var(--primario); border-color: var(--linea-control); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7' fill='none' stroke='%23ffffff' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+[data-theme="noche"] .hoja__casilla:checked { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7' fill='none' stroke='%231c1233' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 .hoja__casilla:focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
+.hoja__activo { display: inline-flex; align-items: center; gap: var(--espacio-2); font-weight: 700; }
+@media (forced-colors: active) { .hoja__casilla:checked { background-color: Highlight; } }
 .hoja__estado { display: block; margin-bottom: var(--espacio-2); min-height: 1px; }
 .hoja__estado .m-estado { white-space: normal; }
 .hoja .m-boton { padding: 0 var(--espacio-4); min-height: var(--tactil-minimo); }
@@ -161,3 +167,19 @@
 .turno-mesas { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: var(--espacio-2); }
 .turno-mesa { display: inline-flex; align-items: center; gap: var(--espacio-2); }
 .turno-selector, .turno-selector .formulario { min-width: 0; }
+
+/* Gráficas de platillos (v1.20): barras de pedidos, historial y estimación punteada con banda de rango. Solo tokens. */
+.grafica .barra-plato { fill: var(--primario); }
+.grafica .barra-hoy { fill: var(--primario-suave); stroke: var(--primario); stroke-width: 2; stroke-dasharray: 4 3; }
+.grafica .est-linea { fill: none; stroke: var(--pendiente); stroke-width: 3; stroke-dasharray: 7 5; stroke-linecap: round; }
+.grafica .est-banda { fill: var(--pendiente); fill-opacity: 0.18; stroke: var(--pendiente); stroke-width: 1; stroke-dasharray: 2 3; }
+.grafica .est-punto { fill: var(--superficie); stroke: var(--pendiente); stroke-width: 3; }
+.grafica .est-corte { stroke: var(--linea-control); stroke-width: 1; stroke-dasharray: 2 4; }
+.leyenda .barra-plato { background: var(--primario); }
+.leyenda .barra-hoy { background: var(--primario-suave); border: 2px dashed var(--primario); box-sizing: border-box; }
+.leyenda .est-linea-muestra { background: none; border-top: 3px dashed var(--pendiente); height: 0; width: 1.5em; vertical-align: 0.3em; border-radius: 0; }
+.leyenda .est-banda-muestra { background: var(--pendiente-fondo); border: 2px dotted var(--pendiente); box-sizing: border-box; }
+.rest__plato { text-align: left; white-space: normal; }
+details.grafica > summary { cursor: pointer; font-family: var(--font-display); font-size: 20px; line-height: 26px; font-weight: 800; min-height: var(--tactil-minimo); display: flex; align-items: center; }
+details.grafica > summary:focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
+.rest p > .m-estado { white-space: normal; max-width: 100%; }

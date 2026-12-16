@@ -269,13 +269,13 @@ test("migración v9 → v10 sobre una copia con datos: agrega marca_guardada y n
   const copia = join(dir, "copia.db");
   copyFileSync(origen, copia);
   const db = abrirDb(copia);
-  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 12);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 13);
   assert.equal((db.prepare("SELECT nombre FROM mesas WHERE id = 'm1'").get() as { nombre: string }).nombre, "Vieja");
   assert.equal((db.prepare("SELECT COUNT(*) AS n FROM marca_guardada").get() as { n: number }).n, 0);
   db.prepare("INSERT INTO marca_guardada (ranura, config_json, publicada_en) VALUES ('actual', '{}', 'x')").run();
   assert.throws(() => db.prepare("INSERT INTO marca_guardada (ranura, config_json, publicada_en) VALUES ('otra', '{}', 'x')").run(), /CHECK/);
   db.close();
-  assert.equal((abrirDb(copia).prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 12); // reabrir no migra otra vez
+  assert.equal((abrirDb(copia).prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 13); // reabrir no migra otra vez
   assert.equal((new DatabaseSync(origen).prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 9); // el original quedó igual
 });
 

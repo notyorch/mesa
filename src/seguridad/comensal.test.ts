@@ -139,10 +139,10 @@ test("migración v11 → v12 sobre una copia con datos: agrega token_hash, conse
     assert.ok(!(v11.prepare("PRAGMA table_info(comensales)").all() as { name: string }[]).some((x) => x.name === "token_hash"));
     v11.close();
     const db = abrirDb(ruta);
-    assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 12);
+    assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 13);
     assert.deepEqual(db.prepare("SELECT id, nombre, token_hash FROM comensales ORDER BY orden").all().map((f) => ({ ...f })), [{ id: "c1", nombre: "Ana", token_hash: null }, { id: "c2", nombre: "Beto", token_hash: null }]);
     db.close();
-    assert.equal((abrirDb(ruta).prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 12, "reabrir no migra otra vez");
+    assert.equal((abrirDb(ruta).prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 13, "reabrir no migra otra vez");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
