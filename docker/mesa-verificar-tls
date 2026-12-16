@@ -1,0 +1,3 @@
+#!/bin/sh
+# Verificación opcional del certificado TLS que sirve Caddy dentro de este contenedor.
+exec node /app/docker/herramientas.ts verificar-tls "$@"

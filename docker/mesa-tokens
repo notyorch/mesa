@@ -1,0 +1,3 @@
+#!/bin/sh
+# Vuelve a mostrar PANEL_TOKEN y RESTAURANTE_TOKEN (la llave maestra no se muestra).
+exec node /app/docker/herramientas.ts tokens "$@"

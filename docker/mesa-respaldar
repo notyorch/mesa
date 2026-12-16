@@ -1,0 +1,3 @@
+#!/bin/sh
+# Copia consistente de la base (VACUUM INTO) en /datos/respaldos, sin detener Mesa.
+exec node /app/docker/herramientas.ts respaldar "$@"
