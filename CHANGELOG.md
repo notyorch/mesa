@@ -2,6 +2,10 @@
 
 Formato: una sección por versión, de la más nueva a la más vieja.
 
+## 0.2.2 (16 de diciembre de 2026)
+
+- El panel del restaurante ofrece "Mantener la sesión en este dispositivo" (marcada por omisión): el token se guarda en el navegador y no se pierde al cerrar la pestaña. Desmarcada, vive solo en la pestaña como antes. Salir lo borra en los dos casos.
+
 ## 0.2.1 (16 de diciembre de 2026)
 
 - La raíz del sitio (`/`) lleva al panel del restaurante (`/restaurante`) con una redirección 302. Antes respondía 404.
