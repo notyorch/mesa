@@ -2,6 +2,44 @@
 
 *Una cuenta, y cada quien paga lo suyo.* Contexto, reglas y plan en [`AGENTS.md`](AGENTS.md). Diseño en [`diseno/README.md`](diseno/README.md).
 
+## Instalar en un minuto
+
+Un solo contenedor trae Mesa y Caddy (HTTPS automático con Let's Encrypt):
+
+```bash
+docker run -d --name mesa --restart unless-stopped \
+  -p 80:80 -p 443:443 -v mesa-datos:/datos \
+  -e MESA_DOMINIO=mesa.turestaurante.com -e MESA_CORREO=tu@correo.com \
+  -e PEY_API_KEY=... -e PEY_WEBHOOK_SECRET=... \
+  ghcr.io/notyorch/mesa:0.2.0
+```
+
+Cambia `mesa.turestaurante.com` por tu dominio (es solo un ejemplo: Mesa no trae ningún dominio preconfigurado). En vez de varios `-e` puedes usar `--env-file mesa.env`; lo que pases con `-e` gana sobre el archivo.
+
+**Requisitos:** un servidor Linux (amd64 o arm64) con Docker y 1 GB de RAM; un registro DNS **A** de tu dominio hacia la IP del servidor; puertos **80 y 443** abiertos a internet (Let's Encrypt los usa).
+
+- **Puertos 80 y 443:** el binario de Caddy lleva `setcap cap_net_bind_service`, así que escucha directo en 80 y 443 dentro del contenedor como usuario sin privilegios (`node`) y no hace falta mapear otros puertos. Si tu entorno no permite esa capacidad, publica `-p 80:80 -p 443:443` con `--cap-add NET_BIND_SERVICE` o `--sysctl net.ipv4.ip_unprivileged_port_start=0`.
+- **Sin `MESA_DOMINIO`:** solo HTTP en el puerto 80, sin certificado. El log lo avisa: es para pruebas, porque Pey exige https para el webhook.
+- **Tokens y llave maestra:** la primera vez Mesa genera `PANEL_TOKEN`, `RESTAURANTE_TOKEN` y `MESA_LLAVE_MAESTRA` aleatorios (distintos), los guarda en `/datos/secretos.env` (permiso 600) y **imprime los dos tokens una sola vez** en el log (`docker logs mesa`). La llave maestra nunca se imprime. Mesa nunca imprime `PEY_API_KEY` ni `PEY_WEBHOOK_SECRET`. Si pasas esas variables con `-e`, se usan tal cual.
+- **URLs:** el log muestra `/panel`, `/restaurante` y la URL del webhook para el portal de Pey (`https://<dominio>/webhooks/pey`). `MESA_URL_PUBLICA` sale de `MESA_DOMINIO` si no la das.
+- **Datos:** la base, los certificados de Caddy, los secretos y los respaldos viven en el volumen `/datos`.
+
+**Ver los tokens otra vez:** `docker exec mesa mesa-tokens`.
+
+**Respaldar:** `docker exec mesa mesa-respaldar` deja una copia consistente en `/datos/respaldos/` (se copia fuera con `docker cp mesa:/datos/respaldos/<archivo> .`). Respalda aparte `/datos/secretos.env` (trae la llave maestra).
+
+**Actualizar:** el volumen conserva todo.
+
+```bash
+docker pull ghcr.io/notyorch/mesa:0.2.1
+docker rm -f mesa
+# y el mismo docker run de arriba, con la versión nueva
+```
+
+**Verificar TLS (opcional):** `docker exec mesa mesa-verificar-tls`. Para que corra solo cada 12 horas dentro del mismo contenedor, agrega `-e MESA_TLS_CADA_HORAS=12`; el resultado sale en `docker logs mesa`.
+
+Otras variables: `MESA_TLS_INTERNO=1` (certificado interno de Caddy, para pruebas con un dominio `.localhost`), `MESA_PROXY_INTERNO=0` (apaga Caddy y deja a Mesa en el puerto 3000; úsalo si ya tienes tu propio proxy) y las de Pey de la sección siguiente. `PEY_MODO=real` es el modo por omisión; para probar sin Pey agrega `-e PEY_MODO=doble -e NODE_ENV=development`. El paquete `instalador/` hace lo mismo con `docker compose` y un asistente.
+
 ## Levantar en local
 
 Requiere **Node 24** (usa `node:sqlite` y ejecuta TypeScript sin compilar).
@@ -37,7 +75,7 @@ Variables (copia `.env.example` a `.env`; `npm run dev` lo carga solo; con `npm 
 | `PEY_BASE_URL` | Opcional. Por omisión `https://api.pey.mx` (único ambiente documentado) |
 | `PEY_WEBHOOK_SECRET` | Secreto de firma del webhook (se ve al crear el webhook en el portal). Sin él, `POST /webhooks/pey` responde 503 |
 | `PEY_MEDIO` | `push_notification` (por omisión: push CoDi), `link` o `qr`. Un cobro usa un solo medio. Con `push_notification` el comensal da su celular al pagar y acepta la solicitud en la app de su banco. **`link`: Pey puede sumar una comisión al pagador** (en una prueba, un cobro de $0.05 mostró $2.55); úsalo solo si lo aceptas. Un QR no se puede escanear desde la misma pantalla |
-| `MESA_URL_PUBLICA` | Base HTTPS pública de Mesa, sin barra final (por ejemplo `https://mesa.ichkin.com`). No es secreto. Solo la exige `PEY_MEDIO=link`; con `push_notification` no hace falta. Con `link` Pey la exige para `successUrl` y `backUrl`. Si falta, el servidor arranca con una advertencia y solo falla al crear un cobro por link (502 "Falta configurar la URL pública de Mesa") |
+| `MESA_URL_PUBLICA` | Base HTTPS pública de Mesa, sin barra final (por ejemplo `https://mesa.turestaurante.com`). No es secreto. Solo la exige `PEY_MEDIO=link`; con `push_notification` no hace falta. Con `link` Pey la exige para `successUrl` y `backUrl`. Si falta, el servidor arranca con una advertencia y solo falla al crear un cobro por link (502 "Falta configurar la URL pública de Mesa") |
 | `PEY_CONSULTA_CADA_SEG` | Cada cuántos segundos la conciliación por consulta pregunta a Pey por los cobros pendientes. Vacío = 15; `0` la apaga. Solo en modo `real` y con `PEY_API_KEY` |
 
 **Cobro por push CoDi (`PEY_MEDIO=push_notification`, medio por omisión).** Al tocar "Listo", el comensal escribe su celular de 10 dígitos ("Te llegará una solicitud de pago CoDi en la app de tu banco. Solo se usa para enviarte este cobro."). Mesa llama `POST /codi/pn` con `amount` en pesos, `phoneNumber`, `concept` (máx. 40), `expiration` 600 (R7) y `metadata` {cobroId, mesaId, comensalId}; Pey responde `{transactionId, codiId}`. `transactionId` se guarda como `pey_id` y `codiId` en `codi_id` (migración `user_version` 4, que conserva los datos). **Privacidad:** el número completo solo viaja a Pey en ese `POST`; no se guarda en la base, no sale en logs, errores ni respuestas del API, y la app lo guarda solo en la memoria de la pestaña. De la base solo queda `celular_final` (últimos 4 dígitos) para mostrar "Enviado al ****1234". Si Pey rechaza el número (400 de parámetros) el comensal ve "No pudimos enviar la solicitud…" (422 `celular_rechazado`), su selección queda sin bloquear y puede reintentar con otro número. La pantalla de espera dice "Abre la app de tu banco y acepta la solicitud de $X" con el monto exacto. "Reenviar la solicitud" (`POST …/reenviar`) solo crea otro push si el anterior venció o falló (409 `cobro_vigente` si sigue vivo), para no cobrar doble. El webhook `codi.pn.payment_received` (campos: `amount`, `apiKeyId`, `bankAccountId`, `concept`, `datePaid`, `metadata` con `externalMetadata`, `numRef`, `transactionId`, `type`; sin `codiQrId` ni `codiId`) ubica el cobro por `metadata.externalMetadata.cobroId` o por `transactionId` = `pey_id`, y aplica el pago con la llave `tx:<transactionId>`. La conciliación consulta `GET /transaction/{id}` (`PENDING` o `PAID`, `amountBreakdown.base`). Pey no cancela un push: Mesa lo vence con su reloj de 10 min y un pago tardío queda como pago tardío (`requiereReembolso` si ya no hacía falta).
@@ -95,4 +133,8 @@ Trabajen solo dentro de `app/comensal/` o `app/panel/`. Pidan los montos al back
 
 ## Docker
 
-Desde la 0.1.0 Mesa se instala con Docker: cada release publica la imagen `ghcr.io/notyorch/mesa:<versión>` (amd64 y arm64) y el paquete `mesa-instalador-<versión>.tar.gz` con un instalador interactivo, Caddy con TLS automático y respaldos. Guía: [`instalador/README.md`](instalador/README.md). `Dockerfile` y `docker-compose.yml` (en la raíz) siguen sirviendo para construir y probar la imagen desde el código. La verificación TLS opcional vive en `scripts/verificar-tls.ts` (pruebas en `src/verificar-tls.test.ts`).
+Desde la 0.2.0 la imagen `ghcr.io/notyorch/mesa:<versión>` (amd64 y arm64) es todo en uno: Mesa y Caddy con TLS automático (ver "Instalar en un minuto"). Cada release también publica el paquete `mesa-instalador-<versión>.tar.gz` con un instalador interactivo y respaldos (mismo contenedor, con `docker compose`). El código del arranque está en `docker/` (`secretos.ts` y `arranque.ts`; pruebas en `src/imagen-todo-en-uno.test.ts`). Guía: [`instalador/README.md`](instalador/README.md). `Dockerfile` y `docker-compose.yml` (en la raíz) sirven para construir y probar la imagen desde el código; ese compose apaga el Caddy interno (`MESA_PROXY_INTERNO=0`) porque espera un proxy TLS delante. La verificación TLS opcional vive en `scripts/verificar-tls.ts` (pruebas en `src/verificar-tls.test.ts`).
+
+## Licencia
+
+Mesa es software libre bajo **AGPL-3.0-only** (texto en [`LICENSE`](LICENSE)). © 2026 el equipo de Mesa (Jorge Vargas, Isabella Cuevas, David Martín e Isabella Morales). Quien ofrezca Mesa, modificado, como servicio en red debe publicar su código fuente a los usuarios de ese servicio (AGPL §13). Los titulares también ofrecen licencias comerciales: escríbeles por el repositorio. Para contribuir, ver [`CONTRIBUTING.md`](CONTRIBUTING.md).

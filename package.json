@@ -1,7 +1,8 @@
 {
   "name": "mesa",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
+  "license": "AGPL-3.0-only",
   "description": "Mesa: paga cada quien lo suyo con CoDi. Una cuenta por mesa.",
   "type": "module",
   "engines": {

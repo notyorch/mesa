@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://mesa.ichkin.com/docs/contrato-pos.schema.json",
+  "$id": "https://raw.githubusercontent.com/notyorch/mesa/main/docs/contrato-pos.schema.json",
   "title": "mesa.pos.v1 · evento mesa.cerrada",
   "description": "Cuerpo JSON que Mesa envía al POS cuando una mesa se cierra. Montos en centavos enteros; moneda ISO 4217. Sin datos personales de comensales. La API key del POS NO va aquí: va en la cabecera Authorization.",
   "type": "object",
