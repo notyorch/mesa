@@ -99,6 +99,8 @@ export function crearApp(db: DatabaseSync, opciones: OpcionesApp = {}) {
   app.register(fastifyStatic, { root: join(raiz, "app"), prefix: "/app/", decorateReply: false });
 
   rutasMarca(app, viva);
+  // La raíz lleva al panel del restaurante (302: se puede cambiar después sin que el navegador lo recuerde para siempre).
+  app.get("/", async (_req, res) => res.redirect("/restaurante", 302));
   app.get("/m/:mesa", async (_req, res) => res.type("text/html").send(rellenarHtml(html("app/comensal/index.html"), viva.actual)));
   app.get("/panel", async (_req, res) => res.type("text/html").send(rellenarHtml(html("app/panel/index.html"), viva.actual)));
   // App instalable del mesero (#52): el manifest y el service worker salen de rutas propias para fijar su tipo y su alcance (/panel).
