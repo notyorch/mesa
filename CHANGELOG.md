@@ -2,6 +2,16 @@
 
 Formato: una sección por versión, de la más nueva a la más vieja.
 
+## 0.3.0 (16 de diciembre de 2026)
+
+Gráficas y estimación de platillos, archivo de platillos usados y casilla Activo. Refs #36
+
+- **Gráficas en "Platillos más pedidos":** pedidos por día del periodo elegido (los 5 primeros juntos; al tocar un platillo, su serie), con tabla alternativa y descripción para el lector de pantalla. SVG propio, sin dependencias.
+- **Estimación de los próximos 7 días por platillo** (`GET /api/restaurante/platillos/:id/estimacion`, v1.20): promedio por día de la semana de los últimos 28 días completos, con banda de ± una desviación estándar. Se rotula "Estimación", se dibuja punteada y no se muestra con menos de 7 días con pedidos o 10 pedidos ("Aún no hay suficientes pedidos para estimar (llevas X de Y)"). No es IA. La pestaña se actualiza sola cada 30 segundos.
+- **Borrar platillo:** causa de "se quedan ahí": un platillo ya usado en mesas solo se desactivaba (seguía en la hoja con la casilla vacía). Ahora, si nunca se usó se borra; si ya se usó se **archiva** (columna `menu.archivado_en`, migración v13), con botón "Archivar", segundo toque y aviso claro. Sección plegable "Archivados (N)" con "Restaurar". Los archivados no salen en el menú del mesero ni se pueden agregar a mesas, pero conservan historial, ranking y gráficas. La importación (CSV y POS) restaura un archivado con el mismo nombre o `idExterno`. Los platillos que quedaron inactivos con el comportamiento anterior no se archivan solos.
+- **Casilla Activo:** los platillos de la captura estaban realmente inactivos (no era solo un fallo visual), pero la casilla nativa casi no se distinguía en modo noche. Ahora es una casilla propia con borde de contraste, palomita al marcarla y la palabra "Activo" o "Inactivo" al lado.
+- Esquema: `user_version` 13 (aditiva). API: v1.20 en `docs/api.md`.
+
 ## 0.2.2 (16 de diciembre de 2026)
 
 - El panel del restaurante ofrece "Mantener la sesión en este dispositivo" (marcada por omisión): el token se guarda en el navegador y no se pierde al cerrar la pestaña. Desmarcada, vive solo en la pestaña como antes. Salir lo borra en los dos casos.

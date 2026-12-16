@@ -216,13 +216,13 @@ test("migración v10 → v11 sobre una copia con datos: conserva todo y agrega m
     o.exec(`VACUUM INTO '${copia}'`);
     o.close();
     const db = abrirDb(copia);
-    assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 12);
+    assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 13);
     assert.deepEqual({ ...(db.prepare("SELECT nombre, mesero_id FROM mesas").get() as object) }, { nombre: "Mesa 1", mesero_id: null });
     assert.deepEqual({ ...(db.prepare("SELECT monto_centavos AS m, estado, mesero_id FROM cobros").get() as object) }, { m: 5500, estado: "pagado", mesero_id: null });
     assert.equal((db.prepare("SELECT COUNT(*) AS n FROM meseros").get() as { n: number }).n, 0);
     assert.equal((db.prepare("SELECT COUNT(*) AS n FROM turnos").get() as { n: number }).n, 0);
     db.close();
-    assert.equal((abrirDb(copia).prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 12); // reabrir no migra otra vez
+    assert.equal((abrirDb(copia).prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 13); // reabrir no migra otra vez
     assert.equal((new DatabaseSync(origen).prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 10); // el original quedó igual
   } finally {
     rmSync(dir, { recursive: true, force: true });

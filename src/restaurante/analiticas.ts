@@ -66,11 +66,11 @@ export function resumen(db: DatabaseSync, r: Rango) {
   };
 }
 
-type FilaPlatillo = { menuId: string; nombre: string; veces: number; ingresoCentavos: number };
+type FilaPlatillo = { menuId: string; nombre: string; archivado: number; veces: number; ingresoCentavos: number };
 
 function platillosDe(db: DatabaseSync, r: Rango): Map<string, FilaPlatillo> {
   const filas = db.prepare(
-    `SELECT a.menu_id AS menuId, mn.nombre AS nombre, COUNT(*) AS veces, SUM(a.monto_centavos) AS ingresoCentavos
+    `SELECT a.menu_id AS menuId, mn.nombre AS nombre, mn.archivado_en IS NOT NULL AS archivado, COUNT(*) AS veces, SUM(a.monto_centavos) AS ingresoCentavos
      FROM articulos a JOIN mesas m ON m.id = a.mesa_id JOIN menu mn ON mn.id = a.menu_id
      WHERE a.menu_id IS NOT NULL AND m.creada_en >= ? AND m.creada_en < ?
      GROUP BY a.menu_id`,
@@ -78,20 +78,33 @@ function platillosDe(db: DatabaseSync, r: Rango): Map<string, FilaPlatillo> {
   return new Map(filas.map((f) => [f.menuId, f]));
 }
 
+function pedidosPorDia(db: DatabaseSync, r: Rango): Map<string, number> {
+  const filas = db.prepare(
+    `SELECT a.menu_id AS menuId, date(m.creada_en, '-6 hours') AS dia, COUNT(*) AS n FROM articulos a JOIN mesas m ON m.id = a.mesa_id
+     WHERE a.menu_id IS NOT NULL AND m.creada_en >= ? AND m.creada_en < ? GROUP BY a.menu_id, dia`,
+  ).all(iso(r.desdeMs), iso(r.hastaMs)) as { menuId: string; dia: string; n: number }[];
+  return new Map(filas.map((f) => [`${f.menuId}|${f.dia}`, f.n]));
+}
+
 /**
  * Ranking de platillos del menú: veces pedido e ingreso (suma de los precios de los artículos, sin propina) y su cambio contra el periodo
  * anterior de la misma duración. Es un conteo y una comparación, no un modelo ni una predicción.
  */
 export function platillos(db: DatabaseSync, r: Rango) {
+  const dias = diasDe(r);
   const largo = r.hastaMs - r.desdeMs;
   const anterior: Rango = { desdeMs: r.desdeMs - largo, hastaMs: r.desdeMs };
   const actual = platillosDe(db, r);
   const previo = platillosDe(db, anterior);
+  const diarios = pedidosPorDia(db, r);
   const lista = [...actual.values()].map((f) => {
     const antes = previo.get(f.menuId);
     const vecesAnterior = antes?.veces ?? 0;
     return {
       ...f,
+      archivado: f.archivado === 1,
+      /** Pedidos de cada día del rango (uno por elemento de `dias`, con ceros). Suma = `veces`. */
+      porDia: dias.map((d) => diarios.get(`${f.menuId}|${d}`) ?? 0),
       vecesAnterior,
       ingresoAnteriorCentavos: antes?.ingresoCentavos ?? 0,
       /** Cambio de las veces pedido contra el periodo anterior, en puntos base; null si antes no se pidió (`tendencia: "nuevo"`). */
@@ -103,6 +116,7 @@ export function platillos(db: DatabaseSync, r: Rango) {
     rango: { desde: iso(r.desdeMs), hasta: iso(r.hastaMs) },
     anterior: { desde: iso(anterior.desdeMs), hasta: iso(anterior.hastaMs) },
     sinDatos: lista.length === 0,
+    dias,
     platillos: lista,
   };
 }

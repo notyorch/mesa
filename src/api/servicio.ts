@@ -56,7 +56,7 @@ export function crearServicio(db: DatabaseSync, opciones: OpcionesServicio) {
   /** Resuelve el nombre y el precio de un artículo nuevo; con `menuId` los toma del platillo activo del menú. */
   function resolverArticulo(a: ArticuloNuevo): { nombre: string; montoCentavos: number; menuId: string | null } {
     if (a.menuId === undefined) return { nombre: a.nombre!, montoCentavos: a.montoCentavos!, menuId: null };
-    const f = db.prepare("SELECT nombre, precio_centavos AS precio, moneda FROM menu WHERE id = ? AND activo = 1").get(a.menuId) as { nombre: string; precio: number; moneda: string } | undefined;
+    const f = db.prepare("SELECT nombre, precio_centavos AS precio, moneda FROM menu WHERE id = ? AND activo = 1 AND archivado_en IS NULL").get(a.menuId) as { nombre: string; precio: number; moneda: string } | undefined;
     if (!f) throw noEncontrado("este platillo del menú");
     // CoDi y Pey cobran solo en MXN y Mesa no convierte monedas: un platillo en otra moneda no se puede agregar a una mesa.
     if (f.moneda !== "MXN") throw new ErrorApi(400, "moneda_no_cobrable", `Este platillo está en ${f.moneda}. Solo se pueden cobrar platillos en pesos (CoDi cobra en MXN).`);

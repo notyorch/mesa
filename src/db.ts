@@ -1,5 +1,5 @@
 // SQLite con node:sqlite (incluido en Node 24, sin dependencias). Dinero en centavos enteros.
-// Migraciones por user_version (1 = esquema inicial, 2 = reembolsado_en y propina_fija_centavos, 3 = alertas_pago, 4 = medio, codi_id, celular_final y comision_centavos, 5 = datos del pago para el recibo, 6 = menu y articulos.menu_id, 7 = menu.moneda, 8 = pos_config y llaves_mesa, 9 = medio 'pn' pasa a 'push_notification', 10 = marca_guardada, 11 = meseros, turnos y mesero_id). Este archivo es el único dueño del esquema: quien necesite
+// Migraciones por user_version (1 = esquema inicial, 2 = reembolsado_en y propina_fija_centavos, 3 = alertas_pago, 4 = medio, codi_id, celular_final y comision_centavos, 5 = datos del pago para el recibo, 6 = menu y articulos.menu_id, 7 = menu.moneda, 8 = pos_config y llaves_mesa, 9 = medio 'pn' pasa a 'push_notification', 10 = marca_guardada, 11 = meseros, turnos y mesero_id, 12 = token por comensal, 13 = menu.archivado_en). Este archivo es el único dueño del esquema: quien necesite
 // otra columna u otra tabla la pide en el issue #6 en vez de crear su propia migración.
 import { DatabaseSync } from "node:sqlite";
 import type { AlertaPago, Articulo, CobroPropio, ComensalApi, Mesa, Reclamo } from "./tipos.ts";
@@ -7,7 +7,7 @@ import type { CoberturaRegla } from "./reglas/pagos.ts";
 import { calcularCuenta } from "./reglas/cuenta.ts";
 import { articulosPrueba, comensalesPrueba, mesaPrueba, reclamosPrueba } from "./datos/prueba.ts";
 
-const VERSION = 12;
+const VERSION = 13;
 
 /**
  * v8 → v9 (aditiva): el medio `pn` se llama `push_notification`. SQLite no cambia un CHECK con ALTER; se reescribe su texto en el esquema
@@ -166,6 +166,12 @@ function migracion12(db: DatabaseSync): void {
   if (!columnas.some((c) => c.name === "token_hash")) db.exec("ALTER TABLE comensales ADD COLUMN token_hash TEXT");
 }
 
+/** v12 → v13 (aditiva): un platillo ya usado en mesas no se borra, se archiva (`archivado_en`); conserva el historial, el ranking y las gráficas. Tolerante a repetirse. */
+function migracion13(db: DatabaseSync): void {
+  const columnas = db.prepare("PRAGMA table_info(menu)").all() as { name: string }[];
+  if (!columnas.some((c) => c.name === "archivado_en")) db.exec("ALTER TABLE menu ADD COLUMN archivado_en TEXT");
+}
+
 const ESQUEMA = `
   CREATE TABLE menu (                     -- menú predefinido del restaurante (#36)
     id TEXT PRIMARY KEY,
@@ -175,7 +181,8 @@ const ESQUEMA = `
     activo INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0,1)),
     id_externo TEXT,                      -- id del platillo en el POS de origen, para sincronizar sin duplicar
     creado_en TEXT NOT NULL,
-    moneda TEXT NOT NULL DEFAULT 'MXN'    -- ISO 4217 (v7)
+    moneda TEXT NOT NULL DEFAULT 'MXN',   -- ISO 4217 (v7)
+    archivado_en TEXT                     -- ISO 8601; null = vigente. Un platillo usado en mesas se archiva en vez de borrarse (v13)
   );
   CREATE UNIQUE INDEX menu_id_externo ON menu(id_externo) WHERE id_externo IS NOT NULL;
   CREATE TABLE mesas (
@@ -312,6 +319,7 @@ export function abrirDb(ruta: string): DatabaseSync {
         if (actual <= 9) db.exec(MARCA_GUARDADA);
         if (actual <= 10) migracion11(db);
         if (actual <= 11) migracion12(db);
+        if (actual <= 12) migracion13(db);
       }
       db.exec(`PRAGMA user_version = ${VERSION}`);
       db.exec("COMMIT");
