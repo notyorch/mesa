@@ -70,7 +70,7 @@ echo "Configurando $ARCHIVO (no se muestra lo que escribes)."
 pedir PEY_API_KEY "API key de Pey"
 pedir PEY_WEBHOOK_SECRET "Secreto del webhook de Pey (whsec_...)"
 pedir_medio
-pedir_visible MESA_URL_PUBLICA "URL pública de Mesa con https, sin barra final; solo hace falta con enlace de pago (ej. https://mesa.ichkin.com)"
+pedir_visible MESA_URL_PUBLICA "URL pública de Mesa con https, sin barra final; solo hace falta con enlace de pago (ej. https://mesa.turestaurante.com)"
 
 if ! grep -qE '^PANEL_TOKEN=.+' "$ARCHIVO"; then
   guardar PANEL_TOKEN "$(head -c 24 /dev/urandom | base64 | tr -d '/+=\n')"

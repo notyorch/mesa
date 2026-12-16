@@ -1,6 +1,6 @@
 {
   "name": "mesa",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Mesa: paga cada quien lo suyo con CoDi. Una cuenta por mesa.",
   "type": "module",

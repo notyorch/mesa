@@ -11,6 +11,8 @@ services:
     environment:
       DB_PATH: /datos/mesa.db
       TRUST_PROXY: "1"
+      # Este compose ya espera un proxy TLS delante (127.0.0.1:3000): se apaga el Caddy interno de la imagen.
+      MESA_PROXY_INTERNO: "0"
     volumes:
       - mesa-datos:/datos
     read_only: true

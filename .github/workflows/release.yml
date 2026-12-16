@@ -1,5 +1,5 @@
 name: Release
-# Al empujar un tag vX.Y.Z: corre tipos y pruebas, publica la imagen en ghcr.io/notyorch/mesa:<versión> y :latest,
+# Al empujar un tag vX.Y.Z: corre tipos y pruebas, publica la imagen todo en uno (Mesa + Caddy, desde 0.2.0) en ghcr.io/notyorch/mesa:<versión> y :latest,
 # y adjunta al release de GitHub el paquete mesa-instalador-<versión>.tar.gz (carpeta instalador/).
 # No usa secretos de Pey; solo GITHUB_TOKEN. La primera vez, el paquete de GHCR nace privado: hazlo público en
 # https://github.com/users/notyorch/packages/container/mesa/settings para que el instalador pueda bajarlo sin iniciar sesión.
@@ -82,7 +82,7 @@ jobs:
           version="${{ steps.version.outputs.version }}"
           carpeta="mesa-instalador-$version"
           rm -rf "$carpeta"; mkdir "$carpeta"
-          cp instalador/docker-compose.yml instalador/Caddyfile instalador/comun.sh instalador/instalar.sh instalador/actualizar.sh instalador/respaldar.sh instalador/README.md "$carpeta/"
+          cp instalador/docker-compose.yml instalador/comun.sh instalador/instalar.sh instalador/actualizar.sh instalador/respaldar.sh instalador/README.md "$carpeta/"
           chmod +x "$carpeta"/*.sh
           echo "$version" > "$carpeta/VERSION"
           # El compose del paquete queda fijado a la versión del release.

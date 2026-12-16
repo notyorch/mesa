@@ -1,5 +1,5 @@
-// Verificación opcional del certificado TLS que sirve Mesa (release 0.1.0). Sin dependencias: solo node:tls, node:https y node:crypto.
-// Uso en el compose del instalador: `docker compose --profile verificar-tls run --rm verificar-tls`.
+// Verificación opcional del certificado TLS que sirve Mesa (release 0.1.0; incluida en la imagen desde la 0.2.0). Sin dependencias: solo node:tls, node:https y node:crypto.
+// Uso en la imagen: `docker exec mesa mesa-verificar-tls`.
 // Variables: MESA_DOMINIO (obligatoria), MESA_TLS_DESTINO (a dónde conectar; por omisión el dominio), MESA_TLS_PUERTO (443),
 // MESA_TLS_CA (archivo PEM de una CA extra, p. ej. la interna de Caddy en pruebas locales), MESA_TLS_CADDY_DIR (carpeta de datos de Caddy
 // montada en solo lectura; de ahí sale la huella del certificado que Caddy guardó), MESA_TLS_DIAS_AVISO (15),

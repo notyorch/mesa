@@ -39,26 +39,24 @@ chmod 600 "$ARCHIVO_ENV"
 if [ "$CONFIGURAR" = 1 ]; then
   if [ "$LOCAL" = 1 ]; then
     DOMINIO="mesa.localhost"
-    guardar MESA_DOMINIO "$DOMINIO"; guardar MESA_SITIO "$DOMINIO"; guardar MESA_CADDY_TLS "tls internal"; guardar MESA_CADDY_GLOBAL ""
+    guardar MESA_DOMINIO "$DOMINIO"; guardar MESA_TLS_INTERNO 1; guardar MESA_URL_PUBLICA "https://$DOMINIO:8443"
     guardar MESA_BIND 127.0.0.1; guardar MESA_HTTP_PUERTO 8080; guardar MESA_HTTPS_PUERTO 8443
     guardar MESA_NODE_ENV development; guardar PEY_MODO doble; guardar PEY_MEDIO push_notification
-    # Para verificar-tls dentro de la red de Docker, con la CA interna de Caddy.
-    guardar MESA_TLS_DESTINO caddy; guardar MESA_TLS_PUERTO 443; guardar MESA_TLS_CA /caddy/caddy/pki/authorities/local/root.crt
     echo "Modo local: Pey SIMULADO, certificado interno de Caddy, https://$DOMINIO:8443"
   else
     echo
-    DOMINIO="$(preguntar "Dominio público de Mesa (ej. mesa.ichkin.com; Enter = sin dominio, solo HTTP por IP, sin TLS): " "$(valor MESA_DOMINIO)")"
+    DOMINIO="$(preguntar "Dominio público de Mesa (ej. mesa.turestaurante.com; Enter = sin dominio, solo HTTP por IP, sin TLS): " "$(valor MESA_DOMINIO)")"
     if [ -n "$DOMINIO" ]; then
       [[ "$DOMINIO" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}$ ]] || { echo "Dominio no válido: $DOMINIO" >&2; exit 1; }
       CORREO="$(preguntar "Correo para Let's Encrypt (avisos de vencimiento) [$(valor MESA_CORREO)]: " "$(valor MESA_CORREO)")"
       [[ "$CORREO" =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ ]] || { echo "Correo no válido." >&2; exit 1; }
-      guardar MESA_DOMINIO "$DOMINIO"; guardar MESA_CORREO "$CORREO"; guardar MESA_SITIO "$DOMINIO"; guardar MESA_CADDY_GLOBAL "email $CORREO"
+      guardar MESA_DOMINIO "$DOMINIO"; guardar MESA_CORREO "$CORREO"
       guardar MESA_URL_PUBLICA "https://$DOMINIO"
     else
       echo "  Sin dominio no hay TLS ni URL https para el webhook de Pey: úsalo solo para probar."
-      guardar MESA_DOMINIO ""; guardar MESA_SITIO ":80"; guardar MESA_CADDY_GLOBAL ""; guardar MESA_URL_PUBLICA ""
+      guardar MESA_DOMINIO ""; guardar MESA_URL_PUBLICA ""
     fi
-    guardar MESA_CADDY_TLS ""; guardar MESA_BIND 0.0.0.0; guardar MESA_HTTP_PUERTO 80; guardar MESA_HTTPS_PUERTO 443
+    guardar MESA_TLS_INTERNO 0; guardar MESA_BIND 0.0.0.0; guardar MESA_HTTP_PUERTO 80; guardar MESA_HTTPS_PUERTO 443
     guardar MESA_NODE_ENV production; guardar PEY_MODO real
 
     echo
@@ -82,7 +80,7 @@ if [ "$CONFIGURAR" = 1 ]; then
   [ -n "$(valor RESTAURANTE_TOKEN)" ] || { guardar RESTAURANTE_TOKEN "$(aleatorio 32)"; echo "  RESTAURANTE_TOKEN generado."; }
   # Llave maestra de los secretos en reposo (AES-256-GCM). Si se pierde, los secretos guardados en la base no se pueden descifrar.
   [ -n "$(valor MESA_LLAVE_MAESTRA)" ] || { guardar MESA_LLAVE_MAESTRA "$(openssl rand -base64 32 | tr -d '\n')"; echo "  MESA_LLAVE_MAESTRA generada (no se muestra)."; }
-  [ -n "$(valor MESA_VERSION)" ] || guardar MESA_VERSION "$(cat VERSION 2>/dev/null || echo 0.1.0)"
+  [ -n "$(valor MESA_VERSION)" ] || guardar MESA_VERSION "$(cat VERSION 2>/dev/null || echo 0.2.0)"
 fi
 
 DOMINIO="$(valor MESA_DOMINIO)"
@@ -118,7 +116,7 @@ Mesa está corriendo.
   Webhook para Pey:      $BASE/webhooks/pey   (regístralo en el portal de Pey)
   Tokens de acceso:      están en $(pwd)/$ARCHIVO_ENV (PANEL_TOKEN y RESTAURANTE_TOKEN). Léelos con: grep -E '^(PANEL|RESTAURANTE)_TOKEN=' $ARCHIVO_ENV
   Respalda aparte MESA_LLAVE_MAESTRA (en el mismo .env) y la base con ./respaldar.sh.
-Opcional: verificar el certificado TLS con: docker compose --profile verificar-tls run --rm verificar-tls
+Opcional: verificar el certificado TLS con: docker compose exec mesa mesa-verificar-tls
 EOF
 [ "$LOCAL" = 0 ] && [ -z "$DOMINIO" ] && echo "AVISO: sin dominio corres sin TLS y Pey exige una URL https para el webhook."
 exit 0

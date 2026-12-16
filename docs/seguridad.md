@@ -65,23 +65,23 @@ Todas las respuestas llevan (`src/seguridad/cabeceras.ts`): `Content-Security-Po
 
 ## 6. Lista de verificación de despliegue
 
-**Atajo (0.1.0): el paquete instalable.** `instalador/` (se descarga del release como `mesa-instalador-<versión>.tar.gz`) cumple casi toda esta lista sin pasos manuales: `instalar.sh` genera `PANEL_TOKEN`, `RESTAURANTE_TOKEN` y `MESA_LLAVE_MAESTRA` con `openssl rand`, pide las claves de Pey sin eco, escribe `.env` con permiso 600, levanta Mesa sin publicar el 3000 detrás de Caddy (TLS automático, 80 y 443) y avisa si el DNS no apunta al servidor. Quedan por tu cuenta: el firewall (solo 80 y 443; SSH restringido), IMDSv2 en EC2, `respaldar.sh` programado y copiado fuera del servidor, y el respaldo aparte de la llave maestra. La verificación opcional del certificado (`docker compose --profile verificar-tls run --rm verificar-tls`) revisa cadena, nombre, fechas, TLS 1.2+ y 1.3, HSTS y que el certificado servido sea el mismo que Caddy guardó (detecta un certificado cambiado por un intermediario). Detalles en [`instalador/README.md`](../instalador/README.md).
+**Atajo (0.2.0): la imagen todo en uno y el paquete instalable.** La imagen `ghcr.io/notyorch/mesa` lleva Mesa y Caddy (TLS automático) y se arranca con un `docker run` (README, "Instalar en un minuto"): sin `MESA_DOMINIO` solo sirve HTTP y avisa que es para pruebas; la primera vez genera `PANEL_TOKEN`, `RESTAURANTE_TOKEN` y `MESA_LLAVE_MAESTRA` aleatorios en `/datos/secretos.env` (600) y no imprime la llave maestra ni las claves de Pey. Con `docker exec mesa mesa-tokens` se vuelven a ver los tokens. El paquete `instalador/` usa la misma imagen: `instalador/` (se descarga del release como `mesa-instalador-<versión>.tar.gz`) cumple casi toda esta lista sin pasos manuales: `instalar.sh` genera `PANEL_TOKEN`, `RESTAURANTE_TOKEN` y `MESA_LLAVE_MAESTRA` con `openssl rand`, pide las claves de Pey sin eco, escribe `.env` con permiso 600, levanta Mesa sin publicar el 3000, detrás del Caddy de la imagen (TLS automático, 80 y 443) y avisa si el DNS no apunta al servidor. Quedan por tu cuenta: el firewall (solo 80 y 443; SSH restringido), IMDSv2 en EC2, `respaldar.sh` programado y copiado fuera del servidor, y el respaldo aparte de la llave maestra. La verificación opcional del certificado (`docker exec mesa mesa-verificar-tls`) revisa cadena, nombre, fechas, TLS 1.2+ y 1.3, HSTS y que el certificado servido sea el mismo que Caddy guardó (detecta un certificado cambiado por un intermediario). Detalles en [`instalador/README.md`](../instalador/README.md).
 
 **Variables (en `.env` del servidor, nunca en git)**
 - [ ] `PANEL_TOKEN` y `RESTAURANTE_TOKEN`: distintos, de 24+ caracteres, generados (`openssl rand -base64 32`).
 - [ ] `PEY_API_KEY`, `PEY_WEBHOOK_SECRET` (el servidor avisa si faltan), `PEY_MODO=real` (o vacío).
 - [ ] `MESA_LLAVE_MAESTRA` generada con `npm run configurar` y respaldada aparte de la base.
-- [ ] `MESA_URL_PUBLICA=https://mesa.ichkin.com` si usas enlace de pago.
+- [ ] `MESA_URL_PUBLICA=https://mesa.turestaurante.com` si usas enlace de pago.
 - [ ] `POS_PERMITIR_RED_LOCAL` sin definir (solo desarrollo).
 - [ ] `TRUST_PROXY=1` (ya lo fija `docker-compose.yml`); `SEMBRAR_PRUEBA=0`.
 - [ ] El `.env` con permisos `600` y fuera del contexto de build (`.dockerignore` ya lo excluye).
 
 **TLS y red**
-- [ ] Proxy TLS (Caddy o nginx; en AWS, ALB o Caddy en la instancia) con certificado válido en `mesa.ichkin.com`, redirección de 80 a 443, TLS 1.2 como mínimo.
+- [ ] Proxy TLS (Caddy o nginx; en AWS, ALB o Caddy en la instancia) con certificado válido en `mesa.turestaurante.com`, redirección de 80 a 443, TLS 1.2 como mínimo.
 - [ ] El proxy envía `X-Forwarded-For` y `X-Forwarded-Proto`, y reenvía `/webhooks/pey` sin tocar el cuerpo (la firma se calcula sobre los bytes exactos).
 - [ ] Firewall/grupo de seguridad: **entrada solo 443** (y 80 si el proxy lo usa para el certificado; SSH 22 solo desde tu IP o por SSM). El 3000 no se publica: `docker-compose.yml` lo liga a `127.0.0.1`.
 - [ ] Salida: solo 443 (Pey y el POS). EC2: IMDSv2 obligatorio con `HttpPutResponseHopLimit=1`.
-- [ ] Después del primer despliegue, comprueba: `curl -sI https://mesa.ichkin.com/panel` trae `strict-transport-security` y `content-security-policy`; `curl -s -o /dev/null -w '%{http_code}' https://mesa.ichkin.com/api/mesas` da 401; `curl http://<ip-publica>:3000` no conecta.
+- [ ] Después del primer despliegue, comprueba: `curl -sI https://mesa.turestaurante.com/panel` trae `strict-transport-security` y `content-security-policy`; `curl -s -o /dev/null -w '%{http_code}' https://mesa.turestaurante.com/api/mesas` da 401; `curl http://<ip-publica>:3000` no conecta.
 
 **Contenedor**
 - [ ] `docker compose up -d --build`; `docker compose ps` muestra `healthy` (HEALTHCHECK a `/salud`).

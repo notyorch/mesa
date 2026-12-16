@@ -2,6 +2,19 @@
 
 Formato: una sección por versión, de la más nueva a la más vieja.
 
+## 0.2.0 (16 de diciembre de 2026)
+
+Imagen todo en uno y sin dominio preconfigurado. Refs #5
+
+- **Imagen `ghcr.io/notyorch/mesa` todo en uno:** Mesa y Caddy (binario oficial de `caddy:2-alpine`, fijado por digest) en un contenedor sin root. Un solo comando `docker run` con `MESA_DOMINIO` y `MESA_CORREO` da HTTPS automático; sin `MESA_DOMINIO` sirve solo HTTP en el puerto 80 y avisa que es para pruebas. Todo en un volumen `/datos`.
+- **Autoconfiguración:** si faltan `PANEL_TOKEN`, `RESTAURANTE_TOKEN` o `MESA_LLAVE_MAESTRA`, los genera aleatorios y distintos, los guarda en `/datos/secretos.env` (600) y muestra los tokens una vez en el log (la llave maestra no se imprime). Las variables `-e` o `--env-file` siempre ganan. `MESA_URL_PUBLICA` se deriva de `MESA_DOMINIO`.
+- **Comandos dentro de la imagen:** `mesa-tokens`, `mesa-respaldar` (VACUUM INTO a `/datos/respaldos`) y `mesa-verificar-tls`; `MESA_TLS_CADA_HORAS` repite la verificación en el mismo contenedor. HEALTHCHECK de Mesa y de Caddy. Si Mesa o Caddy mueren, el contenedor sale con error para que Docker lo reinicie.
+- **Variables nuevas:** `MESA_DOMINIO`, `MESA_CORREO`, `MESA_TLS_INTERNO` (certificado interno, pruebas) y `MESA_PROXY_INTERNO=0` (apaga Caddy; lo usa el `docker-compose.yml` de la raíz).
+- **Paquete instalable simplificado:** el compose de `instalador/` tiene un solo servicio con la nueva imagen; desaparecen `Caddyfile` y los perfiles `verificar-tls` y `vigilar-tls` (ahora `docker compose exec mesa mesa-verificar-tls`). El `.env` de instalaciones de 0.1.0 usa variables distintas (`MESA_SITIO`, `MESA_CADDY_*`): vuelve a ejecutar `./instalar.sh` para regenerarlo (conserva tokens y llave).
+- **Sin URL preconfigurada:** los ejemplos de instalador, README, documentación y scripts usan `mesa.turestaurante.com`; ningún archivo distribuido trae un dominio propio del equipo.
+- **Licencia:** AGPL-3.0-only (`LICENSE`), con `CONTRIBUTING.md` y acuerdo de contribuidor (plantilla por revisar con un abogado).
+- Sin cambios en el API (`docs/api.md`).
+
 ## 0.1.0 (15 de diciembre de 2026)
 
 Primera versión instalable. Refs #5

@@ -1,82 +1,31 @@
 # Paquete instalable de Mesa. Lo usa instalar.sh; no necesitas editarlo (la configuración está en .env).
+# Desde 0.2.0 la imagen es todo en uno: lleva Mesa y Caddy (TLS automático de Let's Encrypt), así que hay un solo servicio.
+# Es el mismo contenedor que `docker run ... ghcr.io/notyorch/mesa` (ver el README del repositorio).
 name: mesa
 
 services:
   mesa:
-    image: ghcr.io/notyorch/mesa:${MESA_VERSION:-0.1.0}
+    image: ghcr.io/notyorch/mesa:${MESA_VERSION:-0.2.0}
     restart: unless-stopped
     init: true
-    # Sin `ports`: solo Caddy (misma red de Docker) llega a Mesa. Nunca publiques el 3000 a internet.
+    # Solo se publican 80 y 443 (Caddy). Mesa escucha en 127.0.0.1 dentro del contenedor: el puerto 3000 nunca se expone.
+    ports:
+      - "${MESA_BIND:-0.0.0.0}:${MESA_HTTP_PUERTO:-80}:80"
+      - "${MESA_BIND:-0.0.0.0}:${MESA_HTTPS_PUERTO:-443}:443"
     env_file:
       - path: .env
         required: false
     environment:
       NODE_ENV: ${MESA_NODE_ENV:-production}
-      DB_PATH: /datos/mesa.db
-      TRUST_PROXY: "1"
     volumes:
       - mesa-datos:/datos
     read_only: true
     tmpfs:
       - /tmp
     cap_drop: [ALL]
-    security_opt:
-      - no-new-privileges:true
-
-  caddy:
-    image: caddy:2-alpine
-    restart: unless-stopped
-    depends_on:
-      mesa:
-        condition: service_healthy
-    ports:
-      - "${MESA_BIND:-0.0.0.0}:${MESA_HTTP_PUERTO:-80}:80"
-      - "${MESA_BIND:-0.0.0.0}:${MESA_HTTPS_PUERTO:-443}:443"
-    environment:
-      MESA_SITIO: ${MESA_SITIO:-:80}
-      MESA_CADDY_GLOBAL: ${MESA_CADDY_GLOBAL:-}
-      MESA_CADDY_TLS: ${MESA_CADDY_TLS:-}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy-datos:/data
-      - caddy-config:/config
-    cap_drop: [ALL]
     cap_add: [NET_BIND_SERVICE]
     security_opt:
       - no-new-privileges:true
 
-  # --- Opcional: verificación del certificado TLS. Mesa funciona igual sin esto. ---
-  # Una vez:        docker compose --profile verificar-tls run --rm verificar-tls
-  # Cada N horas:   MESA_TLS_CADA_HORAS=12 docker compose --profile vigilar-tls up -d vigilar-tls   (el resultado queda en `docker compose logs vigilar-tls`)
-  verificar-tls: &verificar
-    image: ghcr.io/notyorch/mesa:${MESA_VERSION:-0.1.0}
-    profiles: [verificar-tls]
-    command: ["node", "scripts/verificar-tls.ts"]
-    environment: &verificar-entorno
-      MESA_DOMINIO: ${MESA_DOMINIO:-}
-      MESA_TLS_DESTINO: ${MESA_TLS_DESTINO:-}
-      MESA_TLS_PUERTO: ${MESA_TLS_PUERTO:-443}
-      MESA_TLS_CA: ${MESA_TLS_CA:-}
-      MESA_TLS_CADA_HORAS: "0"
-      MESA_TLS_CADDY_DIR: /caddy/caddy
-    # Caddy guarda sus datos con permiso 0700 de root: para leer el certificado guardado hay que ser root. Sin capacidades, solo lectura y solo-lectura en el volumen.
-    user: "0:0"
-    volumes:
-      - caddy-datos:/caddy:ro
-    read_only: true
-    cap_drop: [ALL]
-    security_opt:
-      - no-new-privileges:true
-  vigilar-tls:
-    <<: *verificar
-    profiles: [vigilar-tls]
-    restart: unless-stopped
-    init: true
-    environment:
-      <<: *verificar-entorno
-      MESA_TLS_CADA_HORAS: ${MESA_TLS_CADA_HORAS:-12}
-
 volumes:
   mesa-datos:
-  caddy-datos:
-  caddy-config:
