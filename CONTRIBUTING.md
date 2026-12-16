@@ -15,7 +15,7 @@ Gracias por querer ayudar. Antes de escribir código lee [`AGENTS.md`](AGENTS.md
 
 ## Licencia del proyecto
 
-Mesa se distribuye bajo **AGPL-3.0-only** (ver [`LICENSE`](LICENSE)). Los titulares del proyecto (Jorge Vargas, Isabella Cuevas, David Martín e Isabella Morales) también pueden ofrecer licencias comerciales.
+Mesa se distribuye bajo **AGPL-3.0-only** (ver [`LICENSE`](LICENSE)). Los titulares del proyecto (Jorge Vargas, Isabella Cuevas y David Martín) también pueden ofrecer licencias comerciales.
 
 ## Acuerdo de licencia del contribuidor
 
