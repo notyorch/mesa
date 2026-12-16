@@ -171,3 +171,10 @@ test("logo SVG: se rechazan referencias numéricas que esconden javascript:, ani
   }
   assert.throws(() => logoDeBytes(Buffer.from('<!DOCTYPE svg [<!ENTITY x "y">]><svg xmlns="http://www.w3.org/2000/svg"/>')), /SVG se rechazó/);
 });
+
+test("la raíz lleva al panel del restaurante", async () => {
+  const { j } = montar();
+  const r = await j("GET", "/");
+  assert.equal(r.status, 302);
+  assert.equal(r.headers.location, "/restaurante");
+});

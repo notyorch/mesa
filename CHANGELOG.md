@@ -2,6 +2,10 @@
 
 Formato: una sección por versión, de la más nueva a la más vieja.
 
+## 0.2.1 (16 de diciembre de 2026)
+
+- La raíz del sitio (`/`) lleva al panel del restaurante (`/restaurante`) con una redirección 302. Antes respondía 404.
+
 ## 0.2.0 (16 de diciembre de 2026)
 
 Imagen todo en uno y sin dominio preconfigurado. Refs #5
